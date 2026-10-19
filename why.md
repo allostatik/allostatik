@@ -6,6 +6,8 @@ The value was never in any single answer. It's in the relationship: the decision
 
 Allostatik is a foundational layer to support that relationship: a small set of files you own that keep your AI's context sharp, consistent, and current across conversations, context windows, and surfaces. Every session builds on the last. Nothing resets.
 
+**Allostatik is the relationship between you and AI, written down in a form both of you can read.**
+
 ## How it works
 
 Session rituals ensure the context persists throughout your project. Open, work, close: every session ends where the next one begins. The rhythm is MAPE-K (Monitor, Analyze, Plan, Execute, over a shared Knowledge base), a control loop from autonomic computing, run as ritual. The name reads out of that loop: allostat + I + K. The I is the interpretive human gate — observations get interpreted against current context, not just compared against fixed targets, and nothing executes without your sign-off. It is the one deliberate modification to standard MAPE-K, and it is what makes double-loop learning possible. The K is the Knowledge base: the files you own. Both letters were already in the written system before the name existed — they name what was there, not a story grafted on.

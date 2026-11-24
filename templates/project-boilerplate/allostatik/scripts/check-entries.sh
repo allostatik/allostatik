@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-check-entries v0.3.15 sha256:92c3add36da4
+# BEGIN allostatik-check-entries v0.3.15 sha256:2bccda7bd571
 # check-entries.sh -- checks on a record kept as one file per entry (D367, D372, D373).
 # Run from the project root:  sh allostatik/scripts/check-entries.sh MODE [ARGS]
 #
@@ -34,7 +34,7 @@
 #   converted COMMIT         The conversion from the old files lost no byte (D373, D380). COMMIT holds
 #                            the old decisions.md, observations.md and log.md. For each one there,
 #                            allostatik/record-conversion/NAME.list names its pieces in order, one
-#                            line each, "<old start line> <path from the project root>"; joined, the
+#                            line each, the old start line, a space, the path from the project root; joined, the
 #                            pieces must rebuild the old file byte for byte (cmp), and each piece must
 #                            start on the line after the one before it ends, so the list is also the
 #                            lookup for an old line reference. Prints SAME or DIFFERENT per file.
@@ -91,7 +91,7 @@ fresh() {
       b=${f##*/s}; printf '%s\n' "$b" | sed -n 's/^\([0-9][0-9.]*\)-outcomes.*/\1/p; s/^\([0-9][0-9]*\)-[0-9][0-9]*-outcomes.*/\1/p'
     done | sort -n | tail -1)
   elif [ -f "$A/log.md" ]; then
-    newest=$(sed -n 's/^Session \([0-9][0-9]*\) outcomes.*/\1/p' "$A/log.md" | sort -n | tail -1)
+    newest=$(awk '$1 == "Session" && $2 ~ /^[0-9]/ { print $2 + 0 }' "$A/log.md" | sort -n | tail -1)   # "Session 12 outcomes", "Session 12 (date): ..." (s153)
   else
     echo "no log: neither $A/log/ nor $A/log.md"; exit 1
   fi
@@ -126,33 +126,43 @@ stamps() {
               "state-check $A/scripts/state-check.sh #" "build-index $A/scripts/build-index.sh #" \
               "check-entries $A/scripts/check-entries.sh #"; do
     set -- $spec; name=$1; file=$2; open=$3
-    [ -f "$file" ] || continue
     case "$name" in claude-md|agents-md) tag="allostatik" ;; *) tag="allostatik-$name" ;; esac
-    b=$(awk -v m="$open BEGIN $tag " 'index($0, m) == 1 { print NR; exit }' "$file")   # the tag, then a space: not a longer name
-    if [ -z "$b" ]; then                           # no markers: the adopter's own CLAUDE.md or AGENTS.md, not a region;
-      [ "$open" = "#" ] || continue              # but a script with none is not the script as shipped (Part 1)
-      echo "region $name ($file): no BEGIN marker, so not the script as shipped"; bad=1; continue
+    if [ ! -f "$file" ]; then                      # a fence or a script may be absent (Part 1); the routine may not
+      [ "$name" = part1 ] || continue
+      echo "region part1 ($file): the file is missing"; bad=1; continue
     fi
-    e=$(awk -v m="$open END allostatik" -v b="$b" 'NR > b && index($0, m) == 1 { print NR; exit }' "$file")
+    # Marker lines are this region's own: its tag, then a space; an END is the tag alone, or in
+    # markdown the tag and a space. So no region ends at another's END (s153).
+    b=$(awk -v m="$open BEGIN $tag " 'index($0, m) == 1 { print NR; exit }' "$file")
+    e=$(awk -v m="$open END $tag" -v o="$open" -v b="${b:-0}" '{ sub(/\r$/, "") }
+      NR > b && ($0 == m || (o == "<!--" && index($0, m " ") == 1)) { print NR; exit }' "$file")
+    if [ -z "$b" ]; then
+      [ -z "$e" ] || { echo "region $name ($file): no BEGIN marker, only an END"; bad=1; continue; }
+      case "$name" in
+        claude-md|agents-md) continue ;;             # no markers: the adopter's own file, not a region
+        part1) echo "region part1 ($file): no markers, so not the routine as shipped"; bad=1; continue ;;
+        *) echo "region $name ($file): no BEGIN marker, so not the script as shipped"; bad=1; continue ;;
+      esac
+    fi
     [ -n "$e" ] || { echo "region $name ($file): a BEGIN marker with no END"; bad=1; continue; }
     if [ "$open" = "#" ]; then                     # a script runs whole, so nothing but its #! line may sit outside the region (s152)
       x=$(awk -v b="$b" -v e="$e" '{ sub(/\r$/, "") } (NR < b && !(NR == 1 && /^#!/)) || (NR > e && NF) { print NR; exit }' "$file")
       [ -z "$x" ] || { echo "region $name ($file): line $x is outside its markers, so not the script as shipped"; bad=1; continue; }
     fi
-    stamp=$(sed -n "${b}p" "$file" | sed -n 's/.*sha256:\([0-9a-f]\{12\}\).*/\1/p')
-    [ -n "$stamp" ] || { echo "region $name ($file): no stamp on its BEGIN marker"; bad=1; continue; }
-    hash=$(sed -n "$((b + 1)),$((e - 1))p" "$file" | tr -d '\r' | h12)
+    # the stamp is the marker's own field, the fifth, never a hash written later in its comment (s153)
+    stamp=$(awk -v b="$b" 'NR == b { sub(/\r$/, ""); s = $5; if (substr(s, 1, 7) == "sha256:") print substr(s, 8); exit }' "$file")
+    printf '%s\n' "$stamp" | grep -qx '[0-9a-f]\{12\}' || { echo "region $name ($file): no stamp on its BEGIN marker"; bad=1; continue; }
+    # the body, CRLF read as LF and a lone CR kept as content, as the stamp's definition says (s153)
+    hash=$(sed -n "$((b + 1)),$((e - 1))p" "$file" | awk '{ sub(/\r$/, ""); print }' | h12)
     printf '%s\n' "$hash" | grep -qx '[0-9a-f]\{12\}' ||    # else an empty hash matches any permission entry (s152)
       { echo "region $name ($file): no sha256 tool gave a hash here, so the check is un-runnable, not passed"; bad=1; continue; }
     [ "$hash" = "$stamp" ] && continue
+    # a permission is one line naming the region and this hash, not marked superseded
     found=""
-    for f in "$A"/decisions/*.md; do
+    for f in "$A"/decisions/*.md "$A/decisions.md"; do
       [ -f "$f" ] || continue
-      grep -qF "Upgrade-kept customization (region $name" "$f" && grep -qF "sha256:$hash" "$f" && { found=1; break; }
+      grep -F "Upgrade-kept customization (region $name," "$f" | grep -F "sha256:$hash" | grep -vF '[SUPERSEDED' | grep -q . && { found=1; break; }
     done
-    if [ -z "$found" ] && [ -f "$A/decisions.md" ]; then
-      grep -F "Upgrade-kept customization (region $name" "$A/decisions.md" | grep -qF "sha256:$hash" && found=1
-    fi
     [ -n "$found" ] && continue
     echo "unrecorded fork: region $name ($file) hashes to $hash, its stamp says $stamp, and no permission entry names sha256:$hash"
     bad=1
@@ -174,9 +184,14 @@ converted() {
     L="$A/record-conversion/$name.list"
     [ -f "$L" ] || { echo "$name.md: DIFFERENT (no $L)"; bad=1; continue; }
     : > "$T/new"; expect=1; lookup=0
-    while read -r start path; do
+    while read -r start path || [ -n "$start" ]; do   # a last line with no newline is still read (s153)
       [ -n "$start" ] || continue
       path=$(printf '%s' "$path" | tr -d '\r')
+      case "$path" in                               # a piece is a record file, never an old file or one outside the record
+        "$A"/decisions.md|"$A"/observations.md|"$A"/log.md|*..*) echo "$name.md: $path is not a piece"; bad=1; lookup=1; continue ;;
+        "$A"/*) ;;
+        *) echo "$name.md: $path is outside $A/"; bad=1; lookup=1; continue ;;
+      esac
       [ -f "$path" ] || { echo "$name.md: missing piece $path"; bad=1; lookup=1; continue; }
       [ "$start" = "$expect" ] || { echo "$name.md: $path starts at line $start, but the piece before it ends at line $((expect - 1))"; lookup=1; }
       cat "$path" >> "$T/new"

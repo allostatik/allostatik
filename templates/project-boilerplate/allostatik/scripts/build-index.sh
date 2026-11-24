@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-build-index v0.3.15 sha256:ab0987ffee92
+# BEGIN allostatik-build-index v0.3.15 sha256:2adbc232fd0a
 # build-index.sh -- the record's index, built at the start of every session and never saved (D374).
 #
 # Why built and not saved: when every entry is its own file, a saved index goes stale the
@@ -35,7 +35,7 @@ r="${1:-allostatik}"
 [ -d "$r" ] || { echo "no $r/ here: run this from the project root, or name the record's folder" >&2; exit 2; }
 tab=$(printf '\t')
 
-settled() {   # "entry<TAB>archived" or "entry<TAB>merged into X": the latest dated status, no clash
+settled() {   # "entry TAB archived" or "entry TAB merged into X": the latest dated status, no clash
   set --
   for f in "$r"/changes/*.md; do
     [ -f "$f" ] || continue
@@ -64,7 +64,7 @@ settled() {   # "entry<TAB>archived" or "entry<TAB>merged into X": the latest da
 SETTLED=$( [ -d "$r/changes" ] && settled )
 export SETTLED
 
-marked() {    # "entry<TAB>AMENDED s150": the latest change file saying the entry is not safe to act on alone
+marked() {    # "entry TAB AMENDED s150": the latest change file saying the entry is not safe to act on alone
   set --
   for f in "$r"/changes/*.md; do
     [ -f "$f" ] || continue

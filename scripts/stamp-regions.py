@@ -75,6 +75,7 @@ REGIONS = {
     "check-entries": ("allostatik/scripts/check-entries.sh", "allostatik-check-entries"),
 }
 SCRIPTS = {"state-check": "0.3.13", "build-index": "0.3.15", "check-entries": "0.3.15"}  # script regions, and the release that adds each
+COUPLED = {"build-index", "check-entries"}  # Part 1 runs their modes: they apply with part1, as one unit (UPGRADING step 3)
 FENCES = {"claude-md", "agents-md"}  # the two fenced blocks: an unmarked file there is the adopter's own
 MARKER_STYLE = {"allostatik-part1": "html", "allostatik": "html", "allostatik-state-check": "sh",
                 "allostatik-build-index": "sh", "allostatik-check-entries": "sh"}
@@ -218,6 +219,19 @@ class Region:
         return bool(self.error) and self.error != "no markers"
 
     @property
+    def outside(self) -> int | None:
+        """A script runs whole: the first line outside its markers that is neither line 1's #!
+        nor blank after the END marker, 1-based (s152, as check-entries.sh stamps reads it)."""
+        if self.name not in SCRIPTS or self.body is None:
+            return None
+        lines = self.text.split("\n")
+        for i, l in enumerate(lines):
+            l = l[:-1] if l.endswith("\r") else l
+            if (i < self.begin_idx and not (i == 0 and l.startswith("#!"))) or (i > self.end_idx and l.strip()):
+                return i + 1
+        return None
+
+    @property
     def hash(self) -> str | None:
         return body_hash(self.body) if self.body is not None else None
 
@@ -236,11 +250,8 @@ def blessing_rows(project: Path) -> list[dict]:
     decisions.md, and lines of the files in decisions/ (the entries shape, D379), as
     `check-entries.sh stamps` reads them. A line carrying a SUPERSEDED marker no longer
     blesses anything."""
-    files = [project / DECISIONS] if (project / DECISIONS).is_file() else []
-    if (project / DECISIONS_DIR).is_dir():
-        files += sorted(p for p in (project / DECISIONS_DIR).glob("*.md") if p.is_file())
     rows = []
-    for f in files:
+    for f in decision_files(project):
         for line in f.read_text(encoding="utf-8", errors="replace").split("\n"):
             m = BLESS_RE.search(line)
             if m and "[SUPERSEDED" not in line:
@@ -266,12 +277,18 @@ def park_state(project: Path) -> str:
     return state
 
 
+def decision_files(project: Path) -> list[Path]:
+    """decisions.md, and every file in decisions/ (the entries shape, D379)."""
+    files = [project / DECISIONS] if (project / DECISIONS).is_file() else []
+    if (project / DECISIONS_DIR).is_dir():
+        files += sorted(p for p in (project / DECISIONS_DIR).glob("*.md") if p.is_file())
+    return files
+
+
 def kept_parks(project: Path) -> set[str]:
-    """Tags whose park the adopter chose to keep (`Upgrade-kept park (v<tag>, s<N>)` rows)."""
-    f = project / DECISIONS
-    if not f.is_file():
-        return set()
-    return {m.group("tag") for line in f.read_text(encoding="utf-8", errors="replace").split("\n")
+    """Tags whose park the adopter chose to keep (`Upgrade-kept park (v<tag>, s<N>)` entries)."""
+    return {m.group("tag") for f in decision_files(project)
+            for line in f.read_text(encoding="utf-8", errors="replace").split("\n")
             for m in [KEPT_PARK_RE.search(line)] if m and "[SUPERSEDED" not in line}
 
 
@@ -417,6 +434,10 @@ def verify_project(project: Path, as_json: bool) -> int:
             rep.fail(f"{label}: unmarked/unstamped — pre-0.3.4 install; run the bootstrap upgrade (UPGRADING.md)")
             results[r.name] = "unmarked"
             continue
+        if r.outside:
+            rep.fail(f"{label}: line {r.outside} is outside its markers — a script runs whole, so not the script as shipped")
+            results[r.name] = "outside-markers"
+            continue
         if r.hash == r.stamp:
             rep.ok(f"{label}: body hashes to its stamp ({r.hash}, v{r.version})")
             results[r.name] = "as-shipped"
@@ -472,13 +493,15 @@ def classify(project: Path, root: Path, as_json: bool) -> int:
         u, i = up[name], inst[name]
         entry = {"file": str(REGIONS[name][0]), "upstream_version": u.version, "upstream_hash": u.hash}
         if not i.present:
-            entry.update(cls="ABSENT", note="file not present on this project" + (" — a file the release adds; step 4 offers it" if name in SCRIPTS else ""))
+            entry.update(cls="ABSENT", note="file not present on this project" + (
+                " — a file the release adds; step 3 places it with part1" if name in COUPLED else
+                " — a file the release adds; step 4 offers it" if name in SCRIPTS else ""))
         elif i.malformed:
             entry.update(cls="MALFORMED", note=i.error + " — halt; repair by hand first")
             halt = True
         elif i.unmarked and name in FENCES:
             entry.update(cls="NOT-PLACED", note="the adopter's own file; the block was never merged — offer the sidecar, not an upgrade")
-        elif (i.unmarked or not i.stamped) and name in SCRIPTS:
+        elif ((i.unmarked or not i.stamped) and name in SCRIPTS) or i.outside:
             entry.update(cls="UNMARKED", note="a script without upstream's stamp is not the one shipped: show it against the reference, replace only with the adopter's say-so, ends stamped")
         elif i.unmarked or not i.stamped:
             entry.update(cls="UNMARKED", note="bootstrap: bounded walk, ends stamped")

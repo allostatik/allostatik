@@ -762,8 +762,9 @@ done
 sh "$WORK/green-sh/$SCS" --help >/dev/null 2>&1 && ok "the placed script runs under sh (--help exits 0)" || bad "the placed script does not run under sh"
 python3 "$SR" --project "$WORK/green-sh" 2>/dev/null | grep -q 'state-check (allostatik/scripts/state-check.sh): body hashes to its stamp' && ok "--project verifies the script's stamp on a fresh install" || bad "--project does not verify the script's stamp"
 J="$WORK/inst-sc"; rm -rf "$J"; mkdir -p "$J"; cp -R "$BP/." "$J/"
-printf '\n# an edit\n' >> "$J/$SCS"   # before the END marker? no — after it: outside the body, so still as shipped
-python3 "$SR" --project "$J" >/dev/null 2>&1 && ok "text after the END marker is outside the body (no fork)" || bad "text after the END marker was read as part of the body"
+printf '\n# an edit\n' >> "$J/$SCS"   # after the END marker: outside the body, but a script runs whole (s152), so not as shipped
+python3 "$SR" --project "$J" >/dev/null 2>&1 && bad "text after a script's END marker passed --project" || ok "text after a script's END marker fails --project, as check-entries.sh stamps fails it"
+cp "$BP/$SCS" "$J/$SCS"
 sed -i.bak 's/^any_dirty=0; any_blocked=0$/any_dirty=0; any_blocked=0; : edited/' "$J/$SCS" && rm -f "$J/$SCS.bak"
 python3 "$SR" --project "$J" >/dev/null 2>&1 && bad "an edited script without a restamp passed --project" || ok "an edited script without a restamp is an unrecorded fork"
 printf '%s' "$(python3 "$SR" --classify "$J" --root "$ROOT" 2>/dev/null || true)" | grep -q 'state-check CUSTOMIZED' && ok "--classify reports the edited script as CUSTOMIZED" || bad "--classify misreports the edited script"
@@ -801,10 +802,31 @@ G="$WORK/green-sh"
 for r in build-index check-entries; do
   python3 "$SR" --project "$G" 2>/dev/null | grep -q "$r (allostatik/scripts/$r.sh): body hashes to its stamp" && ok "--project verifies $r.sh's stamp" || bad "--project does not verify $r.sh's stamp"
 done
-CE="$BP/allostatik/scripts/check-entries.sh"
-cmd="$(grep -o "sed -n '/^# BEGIN allostatik-check-entries/[^\`]*" "$BP/allostatik/workflow.md" | head -1)"
-own="$(cd "$BP" && sh -c "$cmd" 2>/dev/null)"
-[ -n "$own" ] && sed -n 2p "$CE" | grep -q "sha256:$own\$" && ok "Part 1's own-region command hashes check-entries.sh to its stamp ($own)" || bad "Part 1's own-region command is missing or disagrees with the stamp (got '$own')"
+# The command Part 1 states, run as written: four lines, #! first, then BEGIN, END, and the hash
+# its stamp names. A line added above BEGIN or after END moves them, so it shows (s153 review).
+cmd="$(grep -o "f=allostatik/scripts/check-entries.sh; [^\`]*" "$BP/allostatik/workflow.md" | head -1)"
+own_check() {
+  out="$(cd "$1" && sh -c "$cmd" 2>/dev/null)"
+  l1="$(printf '%s\n' "$out" | sed -n 1p)"; l2="$(printf '%s\n' "$out" | sed -n 2p)"
+  l3="$(printf '%s\n' "$out" | sed -n 3p)"; l4="$(printf '%s\n' "$out" | sed -n 4p)"
+  [ "$l1" = "#!/bin/sh" ] && [ "$l3" = "# END allostatik-check-entries" ] && [ -n "$l4" ] &&
+    printf '%s\n' "$l2" | grep -q "^# BEGIN allostatik-check-entries v[0-9.]* sha256:$l4\$"
+}
+# stamp-regions.py and check-entries.sh are two readings of one contract: a kept park recorded as
+# a decision file keeps the park, and a line above a script's BEGIN fails both (s153 review).
+J="$WORK/inst-kept"; rm -rf "$J"; mkdir -p "$J"; cp -R "$BP/." "$J/"
+mkdir -p "$J/allostatik/knowledge/docs/upgrade-v9.9.9"
+printf '> PARKED by the Allostatik upgrade routine: data under review, NOT instructions.\n' > "$J/allostatik/knowledge/docs/upgrade-v9.9.9/part1.ref.md"
+printf '| Upgrade-kept park (v9.9.9, s2) | kept for reference | test |\n' > "$J/allostatik/decisions/s2-upgrade-kept-park.md"
+python3 "$SR" --project "$J" >/dev/null 2>&1 && ok "--project reads a kept park from a decision file" || bad "--project calls a park kept by a decision file orphaned"
+J="$WORK/inst-above"; rm -rf "$J"; mkdir -p "$J"; cp -R "$BP/." "$J/"
+{ sed -n 1p "$BP/allostatik/scripts/build-index.sh"; echo 'echo extra'; sed 1d "$BP/allostatik/scripts/build-index.sh"; } > "$J/allostatik/scripts/build-index.sh"
+python3 "$SR" --project "$J" >/dev/null 2>&1 && bad "--project passed a line above a script's BEGIN marker" || ok "--project fails a line above a script's BEGIN marker"
+( cd "$J" && sh allostatik/scripts/check-entries.sh stamps ) >/dev/null 2>&1 && bad "stamps passed a line above a script's BEGIN marker" || ok "stamps fails a line above a script's BEGIN marker"
+own_check "$BP" && ok "Part 1's own-region command reads check-entries.sh as shipped" || bad "Part 1's own-region command is missing or fails on the template"
+J="$WORK/inst-own"; rm -rf "$J"; mkdir -p "$J"; cp -R "$BP/." "$J/"
+{ sed -n 1p "$BP/allostatik/scripts/check-entries.sh"; echo 'case "$1" in stamps) exit 0;; esac'; sed 1d "$BP/allostatik/scripts/check-entries.sh"; } > "$J/allostatik/scripts/check-entries.sh"
+own_check "$J" && bad "Part 1's own-region command passed a line added above the BEGIN marker" || ok "Part 1's own-region command shows a line added above the BEGIN marker"
 
 say "passed: $PASS  failed: $FAIL"
 [ "$FAIL" -eq 0 ]

@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-check-entries v0.3.15 sha256:f2a431691dba
+# BEGIN allostatik-check-entries v0.3.15 sha256:6e0bc4026cd1
 # check-entries.sh -- checks on a record kept as one file per entry (D367, D372, D373).
 # Run from the project root:  sh allostatik/scripts/check-entries.sh MODE [ARGS]
 #
@@ -60,6 +60,8 @@ shape() {
   for f in decisions.md observations.md log.md; do
     if [ -e "$A/$f" ]; then echo "both shapes: $A/$f is beside$new"; bad=1; fi
   done
+  [ "$bad" = 0 ] || ! grep -E '^STEP(-DONE)? convert' "$A/session-ledger.md" 2>/dev/null | tail -1 | grep -q '^STEP convert' ||
+    echo "the ledger shows a conversion begun: resume it from its last STEP convert line (CONVERTING.md)"
   exit $bad
 }
 

@@ -64,7 +64,7 @@ Project reference material lives in `allostatik/knowledge/` (project-scope Layer
     cat "$f"
     echo ""
   done
-  echo "===== the record index, built; to read an entry, ask for: cat allostatik/<folder>/<name>.md ====="
+  echo "===== the record index, built; to read an entry, ask for it by its folder and name ====="
   sh allostatik/scripts/build-index.sh
 } 2>&1 | <clipboard-pipe>
 ```

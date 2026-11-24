@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-check-entries v0.3.15 sha256:b5ecf3c6f2ce
+# BEGIN allostatik-check-entries v0.3.15 sha256:92c3add36da4
 # check-entries.sh -- checks on a record kept as one file per entry (D367, D372, D373).
 # Run from the project root:  sh allostatik/scripts/check-entries.sh MODE [ARGS]
 #
@@ -28,7 +28,16 @@
 #                            "sha256:HASH". Fails naming each unrecorded fork; a script region
 #                            with anything but its #! line outside its markers, since a script
 #                            runs whole; and, as un-runnable rather than passed, when no sha256
-#                            tool gives a hash (s152).
+#                            tool gives a hash (s152). It checks its own region too, but an edited
+#                            copy can report anything about itself, so Part 1 states a command that
+#                            hashes this script's region without it.
+#   converted COMMIT         The conversion from the old files lost no byte (D373, D380). COMMIT holds
+#                            the old decisions.md, observations.md and log.md. For each one there,
+#                            allostatik/record-conversion/NAME.list names its pieces in order, one
+#                            line each, "<old start line> <path from the project root>"; joined, the
+#                            pieces must rebuild the old file byte for byte (cmp), and each piece must
+#                            start on the line after the one before it ends, so the list is also the
+#                            lookup for an old line reference. Prints SAME or DIFFERENT per file.
 #
 # Exit 0 pass, 1 fail, 2 usage. Shell and git only (D287).
 
@@ -36,7 +45,7 @@ A=allostatik
 FOLDERS="$A/decisions $A/observations $A/changes $A/log $A/record-conversion"
 g() { git --no-optional-locks "$@"; }
 h12() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | cut -c1-12; }
-usage() { echo "usage: sh $A/scripts/check-entries.sh shape | written-once COMMIT | arrived COMMIT SITTING | fresh | stamps" >&2; exit 2; }
+usage() { echo "usage: sh $A/scripts/check-entries.sh shape | written-once COMMIT | arrived COMMIT SITTING | fresh | stamps | converted COMMIT" >&2; exit 2; }
 [ -d "$A" ] || { echo "no $A/ here: run this from the project root" >&2; exit 2; }   # else every check passes on nothing
 
 shape() {
@@ -151,12 +160,44 @@ stamps() {
   exit $bad
 }
 
+converted() {
+  [ -n "${1:-}" ] || usage
+  g rev-parse -q --verify "$1^{commit}" >/dev/null || { echo "not a commit: $1"; exit 2; }
+  T=$(mktemp -d) || exit 2
+  trap 'rm -rf "$T"' EXIT
+  # lines in a file: its newlines, plus one when the last byte is not a newline
+  lines() { n=$(wc -l < "$1" | tr -d ' '); if [ -s "$1" ] && [ -n "$(tail -c 1 "$1")" ]; then n=$((n + 1)); fi; echo "$n"; }
+  bad=0; seen=0
+  for name in decisions observations log; do
+    g show "$1:$A/$name.md" > "$T/old" 2>/dev/null || { echo "$name.md: not in $1, nothing to rebuild"; continue; }
+    seen=1
+    L="$A/record-conversion/$name.list"
+    [ -f "$L" ] || { echo "$name.md: DIFFERENT (no $L)"; bad=1; continue; }
+    : > "$T/new"; expect=1; lookup=0
+    while read -r start path; do
+      [ -n "$start" ] || continue
+      path=$(printf '%s' "$path" | tr -d '\r')
+      [ -f "$path" ] || { echo "$name.md: missing piece $path"; bad=1; lookup=1; continue; }
+      [ "$start" = "$expect" ] || { echo "$name.md: $path starts at line $start, but the piece before it ends at line $((expect - 1))"; lookup=1; }
+      cat "$path" >> "$T/new"
+      expect=$((start + $(lines "$path")))
+    done < "$L"
+    total=$(lines "$T/old")
+    [ "$((expect - 1))" = "$total" ] || { echo "$name.md: the pieces end at line $((expect - 1)), the old file at $total"; lookup=1; }
+    if cmp -s "$T/old" "$T/new"; then echo "$name.md: SAME"; else echo "$name.md: DIFFERENT"; bad=1; fi
+    [ "$lookup" = 0 ] || { echo "$name.md: the list is not a lookup: a piece starts off its line"; bad=1; }
+  done
+  [ "$seen" = 1 ] || { echo "no old record file in $1: nothing was converted from it"; exit 1; }
+  exit "$bad"
+}
+
 case "${1:-}" in
   shape) shape ;;
   written-once) shift; written_once "$@" ;;
   arrived) shift; arrived "$@" ;;
   fresh) fresh ;;
   stamps) stamps ;;
+  converted) shift; converted "$@" ;;
   *) usage ;;
 esac
 # END allostatik-check-entries

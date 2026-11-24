@@ -277,11 +277,28 @@ def park_state(project: Path) -> str:
     return state
 
 
+WITHDRAWN = {"superseded", "retired", "corrected"}  # change files that say an entry no longer stands
+
+
+def withdrawn_entries(project: Path) -> set[str]:
+    """Decision files a change file marks superseded, retired or corrected: in the entries shape an
+    entry is never edited, so a withdrawal is a change file, not a mark in its text (s153)."""
+    out, d = set(), project / "allostatik" / "changes"
+    if not d.is_dir():
+        return out
+    for c in d.glob("*.md"):
+        kv = dict(l.split(": ", 1) for l in read_text_strict(c).split("\n") if ": " in l)
+        if kv.get("what", "").strip() in WITHDRAWN and kv.get("entry"):
+            out.add(kv["entry"].strip())
+    return out
+
+
 def decision_files(project: Path) -> list[Path]:
-    """decisions.md, and every file in decisions/ (the entries shape, D379)."""
+    """decisions.md, and every file in decisions/ (the entries shape, D379) no change file withdrew."""
     files = [project / DECISIONS] if (project / DECISIONS).is_file() else []
     if (project / DECISIONS_DIR).is_dir():
-        files += sorted(p for p in (project / DECISIONS_DIR).glob("*.md") if p.is_file())
+        gone = withdrawn_entries(project)
+        files += sorted(p for p in (project / DECISIONS_DIR).glob("*.md") if p.is_file() and p.stem not in gone)
     return files
 
 
@@ -378,6 +395,9 @@ def verify_template(root: Path, write: bool) -> int:
             rep.fail(f"{label}: {r.error}")
             continue
         rep.ok(f"{label}: markers well-formed")
+        if r.outside:
+            rep.fail(f"{label}: line {r.outside} is outside its markers — a script runs whole")
+            continue
         if not r.stamped:
             rep.fail(f"{label}: BEGIN marker carries no version/hash stamp")
             continue
@@ -412,7 +432,8 @@ def verify_project(project: Path, as_json: bool) -> int:
                 rep.fail(f"{label}: file missing")
                 results[r.name] = "missing"
             elif r.name in SCRIPTS:
-                rep.ok(f"{label}: file not present (skipped — an install below {SCRIPTS[r.name]}; the upgrade offers it)")
+                rep.ok(f"{label}: file not present (skipped — an install below {SCRIPTS[r.name]}; the upgrade "
+                       + ("places it with part1)" if r.name in COUPLED else "offers it)"))
                 results[r.name] = "absent"
             else:
                 rep.ok(f"{label}: file not present (skipped)")

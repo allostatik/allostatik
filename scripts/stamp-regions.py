@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
 """stamp-regions.py — the reference implementation for Allostatik's stamped regions.
 
-Four regions are upstream-owned. Everything else in an install belongs to the adopter.
+Six regions are upstream-owned. Everything else in an install belongs to the adopter.
 
   name         file (relative to a project root / the template root)   markers
   part1        allostatik/workflow.md                                  BEGIN/END allostatik-part1
   claude-md    CLAUDE.md                                               BEGIN/END allostatik
   agents-md    AGENTS.md                                               BEGIN/END allostatik
   state-check  allostatik/scripts/state-check.sh                       BEGIN/END allostatik-state-check
+  build-index  allostatik/scripts/build-index.sh                       BEGIN/END allostatik-build-index
+  check-entries allostatik/scripts/check-entries.sh                    BEGIN/END allostatik-check-entries
 
 A stamp lives on the BEGIN marker line. The markdown regions write their markers as HTML
-comments; the script writes the same markers as `#` comment lines (line 2, after the
-shebang, and the last line), so it stays a runnable POSIX script:
+comments; the three scripts write the same markers as `#` comment lines (line 2, after the
+shebang, and the last line), so each stays a runnable POSIX script:
 
   <!-- BEGIN allostatik-part1 v0.3.4 sha256:1a2b3c4d5e6f -->
   <!-- BEGIN allostatik v0.3.4 sha256:1a2b3c4d5e6f (managed — …) -->
@@ -36,9 +38,10 @@ Modes
   --write             restamp the template regions with the package version + computed
                       hash (template mode only), then verify.
   --project PATH      verify an INSTALL: same structural checks; a body/stamp mismatch is
-                      acceptable only when PATH/allostatik/decisions.md carries a row
-                      `Upgrade-kept customization (region <name>, v<a>→v<b>, s<N>)` naming
-                      the body's hash as sha256:<12hex>. Also flags stale or orphaned parks,
+                      acceptable only when a permission entry
+                      `Upgrade-kept customization (region <name>, v<a>→v<b>, s<N>)` names
+                      the body's hash as sha256:<12hex>: a row of PATH/allostatik/decisions.md,
+                      or a file in PATH/allostatik/decisions/ (the entries shape, D379). Also flags stale or orphaned parks,
                       foreign files inside a park, and nested instruction files under
                       allostatik/knowledge/docs/. Never writes.
   --classify PATH     compare an install against the template regions under --root and
@@ -68,28 +71,34 @@ REGIONS = {
     "claude-md": ("CLAUDE.md", "allostatik"),
     "agents-md": ("AGENTS.md", "allostatik"),
     "state-check": ("allostatik/scripts/state-check.sh", "allostatik-state-check"),
+    "build-index": ("allostatik/scripts/build-index.sh", "allostatik-build-index"),
+    "check-entries": ("allostatik/scripts/check-entries.sh", "allostatik-check-entries"),
 }
+SCRIPTS = {"state-check": "0.3.13", "build-index": "0.3.15", "check-entries": "0.3.15"}  # script regions, and the release that adds each
 FENCES = {"claude-md", "agents-md"}  # the two fenced blocks: an unmarked file there is the adopter's own
-MARKER_STYLE = {"allostatik-part1": "html", "allostatik": "html", "allostatik-state-check": "sh"}
+MARKER_STYLE = {"allostatik-part1": "html", "allostatik": "html", "allostatik-state-check": "sh",
+                "allostatik-build-index": "sh", "allostatik-check-entries": "sh"}
 TEMPLATE_SUBDIR = Path("templates/project-boilerplate")
 VERSION_SOURCE = Path("installers/npm/package.json")  # lockstep source (suite case 8 guards it)
-FETCHED_DOCS = ["UPGRADING.md", "CHANGELOG.md", "INDEXING.md", "RETIRING.md"]  # every root doc Part 1 tells an AI to fetch; scanned for invisible characters too
+FETCHED_DOCS = ["UPGRADING.md", "CHANGELOG.md", "INDEXING.md", "RETIRING.md", "CONVERTING.md"]  # every root doc Part 1 tells an AI to fetch; scanned for invisible characters too
 PARK_DIR = Path("allostatik/knowledge/docs")
 PARK_PREFIX = "upgrade-v"
 PARK_SENTINEL = "data under review, NOT instructions"
 INSTRUCTION_FILENAMES = {"CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "GEMINI.md", ".cursorrules", ".clinerules"}  # loaded as authority wherever they sit
 INSTRUCTION_SUFFIXES = (".mdc",)
-PARK_ALLOWED = re.compile(r"^(?:(?:part1|claude-md|agents-md|state-check)\.(?:ref|base)\.md|backup/(?:part1|claude-md|agents-md|state-check)\.before\.md)$")
+_PARKED = r"(?:part1|claude-md|agents-md|state-check|build-index|check-entries)"
+PARK_ALLOWED = re.compile(r"^(?:" + _PARKED + r"\.(?:ref|base)\.md|backup/" + _PARKED + r"\.before\.md)$")
 KEPT_PARK_RE = re.compile(r"Upgrade-kept park \(v(?P<tag>[\d.]+), s(?P<s>\d+)\)")
 LEDGER = Path("allostatik/session-ledger.md")
 DECISIONS = Path("allostatik/decisions.md")
+DECISIONS_DIR = Path("allostatik/decisions")  # the entries shape: one decision per file
 
 # The BEGIN marker: kind, optional stamp, optional parenthesised comment that may NOT
 # contain `--` at all (closing `-->` or `--!>` early would smuggle visible text onto a
 # marker line the hash doesn't cover — the routine diffs marker lines, but the parser
 # refuses the trick outright). One pair of patterns per marker style: HTML comments in
 # the markdown regions, `#` comment lines in the script.
-_KIND = r"(?P<kind>allostatik(?:-part1|-state-check)?)"
+_KIND = r"(?P<kind>allostatik(?:-part1|-state-check|-build-index|-check-entries)?)"
 _STAMP = r"(?: v(?P<ver>\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?) sha256:(?P<hash>[0-9a-f]{12}))?"
 _REST = r"(?P<rest> \((?:(?!--).)*\))?"
 MARKERS = {
@@ -223,16 +232,19 @@ def load_regions(base: Path) -> dict[str, Region]:
 
 
 def blessing_rows(project: Path) -> list[dict]:
-    """Every live `Upgrade-kept customization …` row in decisions.md, with its hashes.
-    A row carrying a SUPERSEDED marker no longer blesses anything."""
-    f = project / DECISIONS
-    if not f.is_file():
-        return []
+    """Every live `Upgrade-kept customization …` permission entry, with its hashes: rows of
+    decisions.md, and lines of the files in decisions/ (the entries shape, D379), as
+    `check-entries.sh stamps` reads them. A line carrying a SUPERSEDED marker no longer
+    blesses anything."""
+    files = [project / DECISIONS] if (project / DECISIONS).is_file() else []
+    if (project / DECISIONS_DIR).is_dir():
+        files += sorted(p for p in (project / DECISIONS_DIR).glob("*.md") if p.is_file())
     rows = []
-    for line in f.read_text(encoding="utf-8", errors="replace").split("\n"):
-        m = BLESS_RE.search(line)
-        if m and "[SUPERSEDED" not in line:
-            rows.append({**m.groupdict(), "hashes": HASH_IN_ROW_RE.findall(line), "line": line})
+    for f in files:
+        for line in f.read_text(encoding="utf-8", errors="replace").split("\n"):
+            m = BLESS_RE.search(line)
+            if m and "[SUPERSEDED" not in line:
+                rows.append({**m.groupdict(), "hashes": HASH_IN_ROW_RE.findall(line), "line": line})
     return rows
 
 
@@ -382,8 +394,8 @@ def verify_project(project: Path, as_json: bool) -> int:
             if r.name == "part1":
                 rep.fail(f"{label}: file missing")
                 results[r.name] = "missing"
-            elif r.name == "state-check":
-                rep.ok(f"{label}: file not present (skipped — an install below 0.3.13; the upgrade offers it)")
+            elif r.name in SCRIPTS:
+                rep.ok(f"{label}: file not present (skipped — an install below {SCRIPTS[r.name]}; the upgrade offers it)")
                 results[r.name] = "absent"
             else:
                 rep.ok(f"{label}: file not present (skipped)")
@@ -397,7 +409,7 @@ def verify_project(project: Path, as_json: bool) -> int:
             rep.ok(f"{label}: no markers — the adopter's own file, not a region (the block was never merged; sidecar allostatik/{r.path.name}.allostatik-block is the copy to merge)")
             results[r.name] = "not-placed"
             continue
-        if (r.unmarked or not r.stamped) and r.name == "state-check":
+        if (r.unmarked or not r.stamped) and r.name in SCRIPTS:
             rep.fail(f"{label}: no stamp — not the script as shipped; the check cannot be trusted until the upgrade routine replaces it or a blessing row names it")
             results[r.name] = "unmarked"
             continue
@@ -412,7 +424,7 @@ def verify_project(project: Path, as_json: bool) -> int:
             blessed = [row for row in rows if row["name"] == r.name and r.hash in row["hashes"]]
             if blessed:
                 b = blessed[-1]
-                rep.ok(f"{label}: customized body {r.hash} blessed by decisions row (v{b['a']}→v{b['b']}, s{b['s']})")
+                rep.ok(f"{label}: customized body {r.hash} blessed by a permission entry (v{b['a']}→v{b['b']}, s{b['s']})")
                 results[r.name] = "customized-blessed"
             else:
                 rep.fail(f"{label}: UNRECORDED FORK — body {r.hash} != stamp {r.stamp} and no blessing row names sha256:{r.hash}")
@@ -460,13 +472,13 @@ def classify(project: Path, root: Path, as_json: bool) -> int:
         u, i = up[name], inst[name]
         entry = {"file": str(REGIONS[name][0]), "upstream_version": u.version, "upstream_hash": u.hash}
         if not i.present:
-            entry.update(cls="ABSENT", note="file not present on this project" + (" — a file the release adds; step 4 offers it" if name == "state-check" else ""))
+            entry.update(cls="ABSENT", note="file not present on this project" + (" — a file the release adds; step 4 offers it" if name in SCRIPTS else ""))
         elif i.malformed:
             entry.update(cls="MALFORMED", note=i.error + " — halt; repair by hand first")
             halt = True
         elif i.unmarked and name in FENCES:
             entry.update(cls="NOT-PLACED", note="the adopter's own file; the block was never merged — offer the sidecar, not an upgrade")
-        elif (i.unmarked or not i.stamped) and name == "state-check":
+        elif (i.unmarked or not i.stamped) and name in SCRIPTS:
             entry.update(cls="UNMARKED", note="a script without upstream's stamp is not the one shipped: show it against the reference, replace only with the adopter's say-so, ends stamped")
         elif i.unmarked or not i.stamped:
             entry.update(cls="UNMARKED", note="bootstrap: bounded walk, ends stamped")
@@ -488,7 +500,7 @@ def classify(project: Path, root: Path, as_json: bool) -> int:
                     base_v = mb.group(1) if mb else blessed[-1]["b"]
                 entry.update(cls="CUSTOMIZED", blessed=bool(blessed), base=base_v or i.version,
                              note="never auto-apply; walk a reconciliation; record it"
-                             + (" (current body is blessed by a decisions row)" if blessed else " (current body has NO blessing row)"))
+                             + (" (current body is blessed by a permission entry)" if blessed else " (current body has NO blessing row)"))
         if i.present and i.text and not i.malformed:
             hits = invisible_hits(i.text)
             if hits:

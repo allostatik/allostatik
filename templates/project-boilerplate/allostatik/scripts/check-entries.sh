@@ -1,0 +1,162 @@
+#!/bin/sh
+# BEGIN allostatik-check-entries v0.3.15 sha256:b5ecf3c6f2ce
+# check-entries.sh -- checks on a record kept as one file per entry (D367, D372, D373).
+# Run from the project root:  sh allostatik/scripts/check-entries.sh MODE [ARGS]
+#
+#   shape                    The project is in one shape, not both. Refuses, naming the file,
+#                            when allostatik/decisions/, observations/ or log/ sits beside the old
+#                            decisions.md, observations.md or log.md. Why: a row written the old
+#                            way on a branch that was open during the conversion would merge in
+#                            silently and sit where no index reads it.
+#   written-once COMMIT      Names every entry, change, log or conversion file that existed at
+#                            COMMIT and has since been changed or deleted. Why: each is written
+#                            once, and a correction is a new file, so two lanes never meet in one.
+#   arrived COMMIT SITTING   Lists the entry, change and log files present now and absent at
+#                            COMMIT whose names do not start with "SITTING-": what other lanes
+#                            added. A lane reads this at its end check, after pulling its parent.
+#   fresh                    Prints the newest session entry, "newest: sN", N the highest number
+#                            among the log's sN-outcomes files compared as numbers (or the old
+#                            log.md's "Session N outcomes" lines). Fails with "skipped close" when
+#                            the ledger closed a later session (a close that wrote no entry), when
+#                            its last session line opened a later one, or when that line is a
+#                            REOPENED with no CLOSED after it. Run at the open before OPENED is
+#                            written, and at the close after the entry is, it names no running
+#                            session; run between, it names this one, and says so (s150).
+#   stamps                   Every stamped region hashes to its stamp, or to a permission entry
+#                            naming that hash: a decision file, or in the old shape one row of
+#                            decisions.md, holding "Upgrade-kept customization (region NAME" and
+#                            "sha256:HASH". Fails naming each unrecorded fork; a script region
+#                            with anything but its #! line outside its markers, since a script
+#                            runs whole; and, as un-runnable rather than passed, when no sha256
+#                            tool gives a hash (s152).
+#
+# Exit 0 pass, 1 fail, 2 usage. Shell and git only (D287).
+
+A=allostatik
+FOLDERS="$A/decisions $A/observations $A/changes $A/log $A/record-conversion"
+g() { git --no-optional-locks "$@"; }
+h12() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | cut -c1-12; }
+usage() { echo "usage: sh $A/scripts/check-entries.sh shape | written-once COMMIT | arrived COMMIT SITTING | fresh | stamps" >&2; exit 2; }
+[ -d "$A" ] || { echo "no $A/ here: run this from the project root" >&2; exit 2; }   # else every check passes on nothing
+
+shape() {
+  new=""
+  for d in decisions observations log; do [ -d "$A/$d" ] && new="$new $A/$d/"; done
+  [ -n "$new" ] || exit 0
+  bad=0
+  for f in decisions.md observations.md log.md; do
+    if [ -e "$A/$f" ]; then echo "both shapes: $A/$f is beside$new"; bad=1; fi
+  done
+  exit $bad
+}
+
+written_once() {
+  [ -n "${1:-}" ] || usage
+  g rev-parse -q --verify "$1^{commit}" >/dev/null || { echo "not a commit: $1" >&2; exit 2; }
+  out=$(g diff --name-status --no-renames "$1" -- $FOLDERS | awk -F'\t' '$1 != "A" && $2 !~ /\/README\.md$/ { print $1 "\t" $2 }')
+  [ -z "$out" ] && exit 0
+  printf '%s\n' "$out" | awk -F'\t' '{ print ($1 == "D" ? "deleted: " : "changed: ") $2 }'
+  echo "written once: these existed at $1 and have since changed; a correction is a new file"
+  exit 1
+}
+
+arrived() {
+  [ -n "${1:-}" ] && [ -n "${2:-}" ] || usage
+  g rev-parse -q --verify "$1^{commit}" >/dev/null || { echo "not a commit: $1" >&2; exit 2; }
+  t=$(mktemp); trap 'rm -f "$t"' EXIT
+  g -c core.quotePath=false ls-tree -r --name-only "$1" -- $FOLDERS > "$t"   # names as find prints them, not quoted (s152)
+  for d in $FOLDERS; do [ -d "$d" ] && find "$d" -type f -name '*.md'; done |
+    if [ -s "$t" ]; then grep -vxF -f "$t"; else cat; fi |       # BusyBox grep prints nothing given an empty pattern file (s152)
+    while IFS= read -r f; do
+      b=${f##*/}
+      case "$b" in README.md|"$2"-*) continue ;; esac
+      echo "$f"
+    done | sort
+  exit 0
+}
+
+fresh() {
+  if [ -d "$A/log" ]; then
+    newest=$(for f in "$A"/log/s*-outcomes*.md; do
+      [ -f "$f" ] || continue
+      b=${f##*/s}; printf '%s\n' "$b" | sed -n 's/^\([0-9][0-9.]*\)-outcomes.*/\1/p; s/^\([0-9][0-9]*\)-[0-9][0-9]*-outcomes.*/\1/p'
+    done | sort -n | tail -1)
+  elif [ -f "$A/log.md" ]; then
+    newest=$(sed -n 's/^Session \([0-9][0-9]*\) outcomes.*/\1/p' "$A/log.md" | sort -n | tail -1)
+  else
+    echo "no log: neither $A/log/ nor $A/log.md"; exit 1
+  fi
+  shown=${newest:+s$newest}; shown=${shown:-none yet}   # a new project's log has no entry before its first close
+  echo "newest: $shown"
+  [ -f "$A/session-ledger.md" ] || exit 0
+  # The ledger's session lines, read by field so `CLOSED s3` with nothing after it counts too.
+  # Prints the newest session closed, then the last line's session if that line opened or reopened one.
+  set -- $(awk '{ sub(/\r$/, "") }
+    ($1 == "OPENED" || $1 == "REOPENED" || $1 == "CLOSED") && $2 ~ /^s[0-9]+$/ {
+      n = substr($2, 2) + 0; last = $1; at = n; if ($1 == "CLOSED" && n > c) c = n }
+    END { print c + 0, (last == "OPENED" || last == "REOPENED") ? at : 0, (last == "REOPENED") ? at : 0 }' "$A/session-ledger.md")
+  closed=$1; open=$2; reopened=$3
+  if awk -v c="$closed" -v n="${newest:-0}" 'BEGIN { exit !(c + 0 > n + 0) }'; then
+    echo "skipped close: the ledger closed s$closed, and the newest log entry is $shown"
+    exit 1
+  fi
+  if awk -v o="$open" -v n="${newest:-0}" 'BEGIN { exit !(o + 0 > n + 0) }'; then
+    echo "skipped close: the ledger opened s$open and has no CLOSED after it, and the newest log entry is $shown (unless s$open is the session running now and has not written its entry yet)"
+    exit 1
+  fi
+  if [ "$reopened" != 0 ]; then
+    echo "skipped close: the ledger reopened s$reopened and has no CLOSED after it (unless s$reopened is the session running now, between its reopen and its second close)"
+    exit 1
+  fi
+  exit 0
+}
+
+stamps() {
+  bad=0
+  for spec in "part1 $A/workflow.md <!--" "claude-md CLAUDE.md <!--" "agents-md AGENTS.md <!--" \
+              "state-check $A/scripts/state-check.sh #" "build-index $A/scripts/build-index.sh #" \
+              "check-entries $A/scripts/check-entries.sh #"; do
+    set -- $spec; name=$1; file=$2; open=$3
+    [ -f "$file" ] || continue
+    case "$name" in claude-md|agents-md) tag="allostatik" ;; *) tag="allostatik-$name" ;; esac
+    b=$(awk -v m="$open BEGIN $tag " 'index($0, m) == 1 { print NR; exit }' "$file")   # the tag, then a space: not a longer name
+    if [ -z "$b" ]; then                           # no markers: the adopter's own CLAUDE.md or AGENTS.md, not a region;
+      [ "$open" = "#" ] || continue              # but a script with none is not the script as shipped (Part 1)
+      echo "region $name ($file): no BEGIN marker, so not the script as shipped"; bad=1; continue
+    fi
+    e=$(awk -v m="$open END allostatik" -v b="$b" 'NR > b && index($0, m) == 1 { print NR; exit }' "$file")
+    [ -n "$e" ] || { echo "region $name ($file): a BEGIN marker with no END"; bad=1; continue; }
+    if [ "$open" = "#" ]; then                     # a script runs whole, so nothing but its #! line may sit outside the region (s152)
+      x=$(awk -v b="$b" -v e="$e" '{ sub(/\r$/, "") } (NR < b && !(NR == 1 && /^#!/)) || (NR > e && NF) { print NR; exit }' "$file")
+      [ -z "$x" ] || { echo "region $name ($file): line $x is outside its markers, so not the script as shipped"; bad=1; continue; }
+    fi
+    stamp=$(sed -n "${b}p" "$file" | sed -n 's/.*sha256:\([0-9a-f]\{12\}\).*/\1/p')
+    [ -n "$stamp" ] || { echo "region $name ($file): no stamp on its BEGIN marker"; bad=1; continue; }
+    hash=$(sed -n "$((b + 1)),$((e - 1))p" "$file" | tr -d '\r' | h12)
+    printf '%s\n' "$hash" | grep -qx '[0-9a-f]\{12\}' ||    # else an empty hash matches any permission entry (s152)
+      { echo "region $name ($file): no sha256 tool gave a hash here, so the check is un-runnable, not passed"; bad=1; continue; }
+    [ "$hash" = "$stamp" ] && continue
+    found=""
+    for f in "$A"/decisions/*.md; do
+      [ -f "$f" ] || continue
+      grep -qF "Upgrade-kept customization (region $name" "$f" && grep -qF "sha256:$hash" "$f" && { found=1; break; }
+    done
+    if [ -z "$found" ] && [ -f "$A/decisions.md" ]; then
+      grep -F "Upgrade-kept customization (region $name" "$A/decisions.md" | grep -qF "sha256:$hash" && found=1
+    fi
+    [ -n "$found" ] && continue
+    echo "unrecorded fork: region $name ($file) hashes to $hash, its stamp says $stamp, and no permission entry names sha256:$hash"
+    bad=1
+  done
+  exit $bad
+}
+
+case "${1:-}" in
+  shape) shape ;;
+  written-once) shift; written_once "$@" ;;
+  arrived) shift; arrived "$@" ;;
+  fresh) fresh ;;
+  stamps) stamps ;;
+  *) usage ;;
+esac
+# END allostatik-check-entries

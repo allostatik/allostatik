@@ -29,7 +29,8 @@ that protect the routine from shortcuts.
    canonical file from disk and the deployed surface as it reads now. If a
    deployed surface can't be read back on this surface, say so and carry it as
    a reconcile-before-work item — an un-runnable check is not a passed check.
-5. **A stale session log means a skipped close.** If `log.md`'s newest entry is
+5. **A stale session log means a skipped close.** If the newest session entry
+   (`sh allostatik/scripts/check-entries.sh fresh`, or `log.md`'s in the files shape) is
    behind reality, backfill it before any new work (workflow.md's session-log
    freshness check says how). On an install from before 0.3.5 the log still
    lives in `plan.md`; the freshness check names that case.

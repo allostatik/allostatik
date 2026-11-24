@@ -261,7 +261,7 @@ else
 fi
 cls="$(python3 "$SR" --classify "$WORK/green-sh" --root "$ROOT" 2>&1 || true)"
 n_cur="$(printf '%s' "$cls" | grep -c ' CURRENT ' || true)"
-[ "$n_cur" -eq 4 ] && ok "fresh install classifies CURRENT on all 4 regions" || { bad "fresh install classification ($n_cur/4 CURRENT)"; printf '%s\n' "$cls"; }
+[ "$n_cur" -eq 6 ] && ok "fresh install classifies CURRENT on all 6 regions" || { bad "fresh install classification ($n_cur/6 CURRENT)"; printf '%s\n' "$cls"; }
 
 # --- Case 12: CHANGELOG lockstep — the head entry is the package version and names its tag
 # (the release ritual's step 3; without this the #288 shape returns: an expected step misfiled).
@@ -777,6 +777,34 @@ if out="$(sh "$ROOT/scripts/test-state-check.sh" 2>&1)" && printf '%s' "$out" | 
 else
   bad "the script's own suite fails:"; printf '%s\n' "$out" | grep '^  FAIL' || true
 fi
+
+# Case 23 (0.3.15): a new project starts in the entries shape. Every install places the four
+# record folders' rules and the two record scripts, byte-identical to the template, and no old
+# record file; the scripts pass on the fresh install; both scripts are stamped regions that
+# --project verifies; and Part 1 states the command that hashes check-entries.sh's own region,
+# since an edited copy of a script can report whatever it likes about itself.
+say ""
+say "case 23: the entries shape — a new project's record, and the two record scripts (0.3.15)"
+for k in sh npm pip; do
+  G="$WORK/green-$k"; miss=""
+  for f in decisions/README.md observations/README.md changes/README.md log/README.md scripts/build-index.sh scripts/check-entries.sh; do
+    cmp -s "$BP/allostatik/$f" "$G/allostatik/$f" || miss="$miss $f"
+  done
+  [ -z "$miss" ] && ok "$k install places the record folders' rules and both scripts byte-identical" || bad "$k install: missing or different:$miss"
+  old=""; for f in decisions.md observations.md log.md; do [ -e "$G/allostatik/$f" ] && old="$old $f"; done
+  [ -z "$old" ] && ok "$k install places no old record file" || bad "$k install placed$old beside the folders"
+done
+G="$WORK/green-sh"
+( cd "$G" && sh allostatik/scripts/check-entries.sh shape && sh allostatik/scripts/check-entries.sh stamps ) >/dev/null 2>&1 && ok "shape and stamps pass on a fresh install" || bad "shape or stamps fails on a fresh install"
+( cd "$G" && sh allostatik/scripts/check-entries.sh fresh ) 2>&1 | grep -q '^newest: none yet$' && ok "fresh names no entry yet on a new project" || bad "fresh misreads a new project's empty log"
+( cd "$G" && sh allostatik/scripts/build-index.sh ) >/dev/null 2>&1 && ok "the index builds on an empty record" || bad "build-index fails on an empty record"
+for r in build-index check-entries; do
+  python3 "$SR" --project "$G" 2>/dev/null | grep -q "$r (allostatik/scripts/$r.sh): body hashes to its stamp" && ok "--project verifies $r.sh's stamp" || bad "--project does not verify $r.sh's stamp"
+done
+CE="$BP/allostatik/scripts/check-entries.sh"
+cmd="$(grep -o "sed -n '/^# BEGIN allostatik-check-entries/[^\`]*" "$BP/allostatik/workflow.md" | head -1)"
+own="$(cd "$BP" && sh -c "$cmd" 2>/dev/null)"
+[ -n "$own" ] && sed -n 2p "$CE" | grep -q "sha256:$own\$" && ok "Part 1's own-region command hashes check-entries.sh to its stamp ($own)" || bad "Part 1's own-region command is missing or disagrees with the stamp (got '$own')"
 
 say "passed: $PASS  failed: $FAIL"
 [ "$FAIL" -eq 0 ]

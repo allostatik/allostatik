@@ -40,11 +40,13 @@ authoritative there.
    - No shell (e.g. a files-only surface): have the person get the repo (clone
      or Download ZIP) and copy `templates/project-boilerplate/allostatik/` into
      the project root, plus the `CLAUDE.md` handling per rule below. Verify
-     yourself afterward: list `allostatik/` and confirm the eight core files
-     `init.sh` verifies (`project-instructions.md`, `plan.md`, `decisions.md`,
-     `observations.md`, `vision.md`, `workflow.md`, `knowledge/resources.md`,
-     `knowledge/environment.md`) plus the two folder READMEs
-     (`knowledge/docs/README.md`, `skills/README.md`).
+     yourself afterward: list `allostatik/` and confirm the twelve core files
+     `init.sh` verifies (`project-instructions.md`, `plan.md`, the record
+     folders' `decisions/README.md`, `observations/README.md`,
+     `changes/README.md` and `log/README.md`, `scripts/build-index.sh`,
+     `scripts/check-entries.sh`, `vision.md`, `workflow.md`,
+     `knowledge/resources.md`, `knowledge/environment.md`) plus the two folder
+     READMEs (`knowledge/docs/README.md`, `skills/README.md`).
    - `CLAUDE.md`: never overwrite an existing one — add Allostatik's managed
      block to it instead.
 3. **Deploy the pointer.** The README's pointer block goes into the project's

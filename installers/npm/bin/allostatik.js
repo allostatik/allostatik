@@ -68,9 +68,12 @@ async function fetchLatestBoilerplate(tmpRoot) {
 const CORE_FILES = [
   'project-instructions.md',
   'plan.md',
-  'log.md',
-  'decisions.md',
-  'observations.md',
+  'log/README.md',
+  'decisions/README.md',
+  'observations/README.md',
+  'changes/README.md',
+  'scripts/build-index.sh',
+  'scripts/check-entries.sh',
   'vision.md',
   'workflow.md',
   'knowledge/resources.md',
@@ -265,8 +268,8 @@ async function main() {
   // print it):
   const POINTER_BLOCK = [
     '     This is an Allostatik project. The canonical files in its `allostatik/`',
-    '     folder — `project-instructions.md`, `workflow.md`, `plan.md`, `log.md`,',
-    '     `decisions.md`, … — are the source of truth. At the start of a',
+    '     folder — `project-instructions.md`, `workflow.md`, `plan.md`, `log/`,',
+    '     `decisions/`, … — are the source of truth. At the start of a',
     '     session, read them, follow `workflow.md`, treat them as authoritative,',
     '     and flag anything stale rather than just following it. If they',
     "     aren't set up yet, help me set them up — github.com/allostatik/allostatik",

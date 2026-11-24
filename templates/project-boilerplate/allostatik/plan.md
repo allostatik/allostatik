@@ -15,9 +15,9 @@ Keep this file current at session close, as part of the close routine in `workfl
   section's or item's head line with its trigger written into that line. The close moves the body out and leaves the head
   line with a pointer, so nothing is deleted by hand. See `RETIRING.md` in the tool's repo.
 - **New work surfaced?** Add it to Sequenced work, naming its sequencing strategy.
-- **Session done?** Append an entry to `log.md`.
+- **Session done?** Write the session's entry: a new file, `log/s<N>-outcomes.md` (in the files shape, an entry appended to `log.md`).
 
-This file is **operational state** only. Don't duplicate `decisions.md` (locked choices) or `observations.md` (recurring process patterns) — point at them, and let each be the source of truth for its own domain.
+This file is **operational state** only. Don't duplicate the decisions (locked choices) or the observations (recurring process patterns) — point at them, and let each be the source of truth for its own domain.
 
 ## Current state
 
@@ -51,9 +51,10 @@ Each item names the **sequencing strategy** that explains its place in the queue
 
 - `project-instructions.md` — identity, purpose, mode, and domain context (Layer 2).
 - `workflow.md` — the session routines (open, drift-check, close, capture, handoff).
-- `log.md` — the session log, append-only; the close appends one entry per session and the next open reads the newest.
-- `decisions.md` — locked choices, with the reasoning behind them.
-- `observations.md` — recurring process patterns.
+- `log/` — the session log, one file per entry; the close writes one per session and the next open reads the newest.
+- `decisions/` — locked choices, with the reasoning behind them, one file each.
+- `observations/` — recurring process patterns, one file each; what happens to an entry later is a file in `changes/`.
+<!-- A project still in the files shape has `log.md`, `decisions.md` and `observations.md` here instead (`workflow.md`, *The record's two shapes*). -->
 - `vision.md` — the project's longer-arc direction.
 - `knowledge/` — project-scope reference material (Layer 3).
 - `skills/` — capability docs (Layer 4).

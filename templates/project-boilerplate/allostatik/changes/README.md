@@ -1,0 +1,11 @@
+# Changes
+
+Each change to an entry is its own small file, written once: an observation fired, held, was promoted or archived; a decision was amended. The index adds them up, so no entry is ever edited.
+
+A change file is `key: value` lines: `entry` (the entry's file name without `.md`), `what`, `date` and `sitting`, the session that wrote it. Its file name starts with its sitting, as every entry's does, so two sessions never pick the same name.
+
+- `fired`, `held`, `applied`, `cited`, `named` and `broken` are events. The index counts each in sessions, not files: two files from one session count once, and a file that names no sitting counts as its own.
+- `archived`, `merged`, `promoted`, `revived` and `unused` are statuses. For each entry the latest dated status counts; two different statuses on one day are shown, not picked. A `merged` file names the surviving entry in `into`.
+- `amended`, `superseded`, `retired` and `corrected` say the entry is not safe to act on alone. The index flags the entry's own line with the latest of them and its sitting, as `[AMENDED s15]`. A `corrected` file names the new entry in `into`.
+
+A rule from a personal layer outside this project can have change files too: its `entry` is `L1-` and the rule's name.

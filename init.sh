@@ -93,7 +93,7 @@ fi
 
 # --- Verify: every expected file landed.
 MISSING=""
-for f in project-instructions.md plan.md decisions.md observations.md vision.md workflow.md knowledge/resources.md knowledge/environment.md; do
+for f in project-instructions.md plan.md decisions/README.md observations/README.md changes/README.md log/README.md scripts/build-index.sh scripts/check-entries.sh vision.md workflow.md knowledge/resources.md knowledge/environment.md; do
   [ -f "$TARGET/allostatik/$f" ] || MISSING="$MISSING $f"
 done
 [ -z "$MISSING" ] || { echo "error: placement incomplete, missing:$MISSING" >&2; exit 4; }
@@ -131,8 +131,8 @@ echo "     ----- copy from here -----"
 # Keep VERBATIM in sync with the README's "Point your project at the files"
 # block (the parity test checks all three installers print it):
 echo "     This is an Allostatik project. The canonical files in its \`allostatik/\`"
-echo "     folder — \`project-instructions.md\`, \`workflow.md\`, \`plan.md\`, \`log.md\`,"
-echo "     \`decisions.md\`, … — are the source of truth. At the start of a"
+echo "     folder — \`project-instructions.md\`, \`workflow.md\`, \`plan.md\`, \`log/\`,"
+echo "     \`decisions/\`, … — are the source of truth. At the start of a"
 echo "     session, read them, follow \`workflow.md\`, treat them as authoritative,"
 echo "     and flag anything stale rather than just following it. If they"
 echo "     aren't set up yet, help me set them up — github.com/allostatik/allostatik"

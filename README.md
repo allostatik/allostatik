@@ -74,16 +74,18 @@ The problem was never that your AI has no context. It is that you do not control
 CLAUDE.md
 AGENTS.md
 allostatik/
-  project-instructions.md   plan.md         log.md
-  decisions.md              observations.md vision.md
+  project-instructions.md   plan.md         vision.md
   workflow.md
+  decisions/   observations/   changes/   log/     one file per entry
+  scripts/
+    state-check.sh          build-index.sh  check-entries.sh
   knowledge/
     environment.md          resources.md
     docs/README.md
   skills/README.md
 ```
 
-Three regions belong upstream — Part 1 of `workflow.md`, and the fenced blocks in `CLAUDE.md` and `AGENTS.md` — and an upgrade touches only those. The boundary is a literal line in a file; you can see where it sits, and it is the same line in every project. Everything else is yours: rename it, restructure it, add your own, delete what you do not use.
+Six regions belong upstream — Part 1 of `workflow.md`, the fenced blocks in `CLAUDE.md` and `AGENTS.md`, and the three scripts — and an upgrade touches only those. The boundary is a literal line in a file; you can see where it sits, and it is the same line in every project. Everything else is yours: rename it, restructure it, add your own, delete what you do not use.
 
 You could write your own files. What you cannot write for yourself is a standard — the same convention in the next project, and the one after. Standard and give pull against each other, and taken as a tradeoff one has to lose: a standard with no give is a straitjacket you drop at the first project that does not fit; give with no standard is a beast per repo, and nothing carries. Held together, the standard is what makes your changes mean something in the next project, and the give is what keeps the standard from being something you fight.
 

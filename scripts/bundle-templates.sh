@@ -20,7 +20,7 @@ mkdir -p "$(dirname "$NPM_DEST")" "$(dirname "$PIP_DEST")"
 cp -R "$SRC" "$NPM_DEST"
 cp -R "$SRC" "$PIP_DEST"
 # The upgrade path rides along (second channel for UPGRADING.md's cross-check):
-for doc in UPGRADING.md CHANGELOG.md; do
+for doc in UPGRADING.md CHANGELOG.md CONVERTING.md; do
   cp "$ROOT/$doc" "$(dirname "$NPM_DEST")/$doc"
   cp "$ROOT/$doc" "$(dirname "$PIP_DEST")/$doc"
 done

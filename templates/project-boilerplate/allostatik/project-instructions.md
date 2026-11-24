@@ -64,8 +64,12 @@ Project reference material lives in `allostatik/knowledge/` (project-scope Layer
     cat "$f"
     echo ""
   done
+  echo "===== the record index, built; to read an entry, ask for: cat allostatik/<folder>/<name>.md ====="
+  sh allostatik/scripts/build-index.sh
 } 2>&1 | <clipboard-pipe>
 ```
+
+*In the files shape there is no index to build: drop its two lines and list `allostatik/decisions.md` and `allostatik/observations.md` instead.*
 
 - **macOS:** `tee >(pbcopy)`
 - **Linux:** `tee >(xclip -selection clipboard)` (requires `xclip` installed)

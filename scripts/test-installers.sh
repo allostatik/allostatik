@@ -823,6 +823,13 @@ J="$WORK/inst-above"; rm -rf "$J"; mkdir -p "$J"; cp -R "$BP/." "$J/"
 { sed -n 1p "$BP/allostatik/scripts/build-index.sh"; echo 'echo extra'; sed 1d "$BP/allostatik/scripts/build-index.sh"; } > "$J/allostatik/scripts/build-index.sh"
 python3 "$SR" --project "$J" >/dev/null 2>&1 && bad "--project passed a line above a script's BEGIN marker" || ok "--project fails a line above a script's BEGIN marker"
 ( cd "$J" && sh allostatik/scripts/check-entries.sh stamps ) >/dev/null 2>&1 && bad "stamps passed a line above a script's BEGIN marker" || ok "stamps fails a line above a script's BEGIN marker"
+# RETIRING.md in the entries shape: finished blocks go to a new log/s<N>-retired.md, written once,
+# and nothing is appended (s153 review: no case ran retire-plan.py without --log).
+J="$WORK/inst-retire"; rm -rf "$J"; mkdir -p "$J"; cp -R "$BP/." "$J/"
+printf '\n## Done here\n\n- [x] finished thing\n  with a body line\n  and a second\n  and a third\n' >> "$J/allostatik/plan.md"
+python3 "$ROOT/scripts/retire-plan.py" --root "$J" --session 7 --apply >/dev/null 2>&1 || true
+[ -f "$J/allostatik/log/s7-retired.md" ] && [ ! -e "$J/allostatik/log.md" ] && grep -q 'in `log/s7-retired.md`' "$J/allostatik/plan.md" \
+  && ok "retire-plan.py writes log/s7-retired.md in the entries shape and points plan.md at it" || bad "retire-plan.py does not retire to log/ in the entries shape"
 own_check "$BP" && ok "Part 1's own-region command reads check-entries.sh as shipped" || bad "Part 1's own-region command is missing or fails on the template"
 J="$WORK/inst-own"; rm -rf "$J"; mkdir -p "$J"; cp -R "$BP/." "$J/"
 { sed -n 1p "$BP/allostatik/scripts/check-entries.sh"; echo 'case "$1" in stamps) exit 0;; esac'; sed 1d "$BP/allostatik/scripts/check-entries.sh"; } > "$J/allostatik/scripts/check-entries.sh"

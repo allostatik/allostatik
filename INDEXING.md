@@ -34,6 +34,10 @@ Two checks are worth watching it do, because a wrong index is worse than none:
 - **Completeness.** The index must carry exactly one line per entry. Count both sides. An index short by one entry loses that entry silently, and silence is the only failure a title index cannot survive.
 - **Freshness.** The index is regenerated at every close that adds an entry, and checked at every open. An index built from an older record describes a record you no longer have.
 
+## The other way out
+
+From 0.3.15 a project can instead convert its record to one file per entry (`CONVERTING.md`). Then nothing is saved: the open builds a fresh index of every entry at every session, and the size gate no longer applies. Converting suits a project where two sessions work at once. The index suits one that would rather keep its shared files.
+
 ## Saying no
 
 Perfectly reasonable — you may know your record is about to get shorter, or you may want to keep reading the whole thing. Your AI records the decision in `decisions.md` and stops halting to ask. Each session still opens with one line — the record's size against the budget — so you can watch it grow. It offers again once the record has grown by another 60,000 bytes, half the budget.

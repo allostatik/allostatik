@@ -63,7 +63,9 @@ PLAN = args.plan or os.path.join(root, "allostatik", "plan.md")
 LOG = args.log or os.path.join(root, "allostatik", "log.md")
 PARKED = args.parked or os.path.join(root, "allostatik", "knowledge", "docs", "plan-parked.md")
 PARKED_REL = "knowledge/docs/plan-parked.md"
-for p in (PLAN, LOG):
+LOGDIR = os.path.join(root, "allostatik", "log")
+ENTRIES = args.log is None and os.path.isdir(LOGDIR)   # the entries shape: a new log file, nothing appended
+for p in ((PLAN,) if ENTRIES else (PLAN, LOG)):
     if not os.path.isfile(p):
         sys.stderr.write("not a file: %s -- pass --root <project>\n" % p); sys.exit(2)
 
@@ -78,7 +80,8 @@ PARK = re.compile(r"\[parked\]")
 PARA = re.compile(r"^\*\*")           # a paragraph opening with a bold head (s117)
 STATUS_CAP = 150                        # words, newest Status block (s117)
 PLAN_BUDGET = 3000                      # words, plan.md whole (s117); both keyed to today's window
-STUB = re.compile(r"Body under \*Retired from plan\.md at s\d+\*|^\*Retired from plan\.md at s\d+\* in `log\.md`"
+STUB = re.compile(r"Body under \*Retired from plan\.md at s\d+\*|^\*Retired from plan\.md at s\d+\* in `log(\.md|/)`?"
+                  r"|retired verbatim to `log/"
                   r"|retired verbatim to `log\.md`|retired to `log\.md` \(s\d+\)|Body retired s\d+"
                   r"|^\s*\*Parked at s\d+ ", re.M)
 POINTER = "Retired from plan.md at s%d"
@@ -211,6 +214,14 @@ if not moved or not args.apply:
 
 # --- apply -------------------------------------------------------------------
 tag = POINTER % args.session
+if ENTRIES:                  # written once: a second run in one session gets its own file
+    k, name = 1, "s%d-retired.md" % args.session
+    while os.path.exists(os.path.join(LOGDIR, name)):
+        k += 1; name = "s%d-retired-%d.md" % (args.session, k)
+    LOG, where = os.path.join(LOGDIR, name), "`log/%s`" % name
+    where_status = where
+else:
+    where, where_status = "`log.md`", "`log.md` § *%s*" % tag
 out = ["## Retired from plan.md at s%d (%s) — verbatim, in file order" % (args.session, args.date), "",
        "*Moved by `scripts/retire-plan.py` at the s%d close: every block whose head line carried a "
        "close marker (`*Status sNNN:*` except the newest, `~~`, `[x]`, `DONE`), whole and in file "
@@ -236,7 +247,7 @@ def flush_status():
     if status_run:
         lo, hi = min(status_run), max(status_run)
         rng = "s%d" % lo if lo == hi else "s%d–s%d" % (lo, hi)
-        new_plan.extend(["*Status %s:* retired verbatim to `log.md` § *%s*." % (rng, tag), ""])
+        new_plan.extend(["*Status %s:* retired verbatim to %s." % (rng, where_status), ""])
         status_run.clear()
 while i < n:
     if i in mv:
@@ -264,16 +275,18 @@ while i < n:
             new_plan.append("  *Parked at s%d → `%s`.*" % (args.session, PARKED_REL))
             i = e; continue
         if kind == "item":
-            new_plan.append("  Body under *%s* in `log.md`." % tag)
+            new_plan.append("  Body under *%s* in %s." % (tag, where))
         elif kind == "para":
-            new_plan.append("*%s* in `log.md`." % tag)
+            new_plan.append("*%s* in %s." % (tag, where))
         else:
-            new_plan.extend(["", "*%s* in `log.md`." % tag])
+            new_plan.extend(["", "*%s* in %s." % (tag, where)])
         i = e; continue
     new_plan.append(lines[i]); i += 1
 flush_status()
 
-if retired:
+if retired and ENTRIES:
+    io.open(LOG, "w", encoding="utf-8").write("\n".join(out) + "\n")
+elif retired:
     log = io.open(LOG, encoding="utf-8").read()
     if not log.endswith("\n"): log += "\n"
     if not log.endswith("\n\n"): log += "\n"

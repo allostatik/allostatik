@@ -2,6 +2,24 @@
 
 What changed in each release, written for the person deciding whether to do it now. Every entry has the same parts: what's new, why it's worth it, what it costs, and how to upgrade — either the prompt to paste to your AI, or a pointer to the entry that carries it. The routine your AI follows — and the fine print on what an upgrade can and can't touch — is `UPGRADING.md`.
 
+## 0.3.15 — 2026-11-24 — One file each
+
+**Tag:** `v0.3.15`
+
+**What's new**
+
+- Your record can now live as one small file per decision, observation and session entry, each written once and never edited. Two sessions working at once no longer meet in the same file.
+- After this upgrade your AI offers to convert your record, in the same sitting. It proves no line was lost before it removes the old files, and you see the proof first. Saying no is fine: the offer comes back next time.
+- Each session builds a fresh index of the whole record, one line per entry, so there is nothing saved that can go stale.
+- New projects start this way.
+- The two scripts that build the index and check the record carry the same version-and-hash stamp as the rest, so an edited check shows at the next open.
+
+**Why it's worth it.** Running two sessions side by side on one project — two branches, two pull requests — used to mean both appending to the end of the same three files, and every merge stopped on those lines. One file per entry removes the collision instead of resolving it each time. It is also the ground for running sessions in parallel, which comes next.
+
+**What it costs.** One upgrade run, then the conversion, which is most of the sitting: your AI splits the three files and checks every byte, and your part is to merge or close every open branch first and approve the removal. After that, each open runs two small scripts, shell and git only. If you decline the conversion, nothing changes and nothing breaks: every routine works with the old files too.
+
+**To upgrade:** commit and push your project, merge or close every open branch, then paste this to your AI: *Upgrade this project to Allostatik `v0.3.15` — run the upgrade routine under `allostatik/workflow.md` → Upgrade contract, target tag `v0.3.15`.*
+
 ## 0.3.14 — 2026-10-07 — Start clean
 
 **Tag:** `v0.3.14`

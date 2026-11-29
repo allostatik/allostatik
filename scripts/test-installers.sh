@@ -866,5 +866,21 @@ agree_case "a lone CR inside part1's body" fail "awk 'NR==3{printf \"%s\r\", \$0
 agree_case "a CRLF checkout of part1" pass "awk '{printf \"%s\r\n\", \$0}' $P1 > x && mv x $P1"
 agree_case "part1 with no markers" fail "grep -v 'allostatik-part1' $P1 > x && mv x $P1"
 
+# Case 25 (0.3.15, the two make-index.py fixes from the flagship's db59c16, for files-shape projects):
+# the root comes from argparse alone, which takes `--roo DIR` as --root, so it indexes DIR, never
+# the project the script sits in (two readers of the flags once disagreed); and the flagged count is what flag() returned, so a title that holds
+# "**[" itself is not counted.
+say ""
+say "case 25: make-index.py — --root read once, and the flagged count"
+MI="$WORK/mi"; rm -rf "$MI"; mkdir -p "$MI/a/scripts" "$MI/a/allostatik" "$MI/b/allostatik"
+cp "$ROOT/scripts/make-index.py" "$MI/a/scripts/"
+for p in a b; do
+  printf '# D\n\n| Decision | Choice | Rationale |\n|---|---|---|\n| Use **[x]** as a checkbox (s1) | plain | w |\n' > "$MI/$p/allostatik/decisions.md"
+  printf '# O\n\n## Promoted\n\n## Candidates\n\n1. A pasted command loses its quotes.\n' > "$MI/$p/allostatik/observations.md"
+done
+python3 "$MI/a/scripts/make-index.py" --roo "$MI/b" >/dev/null 2>&1 || true
+[ ! -e "$MI/a/allostatik/decisions-and-observations-index.md" ] && [ -e "$MI/b/allostatik/decisions-and-observations-index.md" ] && ok "--roo DIR indexes DIR, not the project the script sits in" || bad "--roo DIR indexed the project the script sits in"
+grep -q 'No decision title in this project carries one yet' "$MI/b/allostatik/decisions-and-observations-index.md" 2>/dev/null && ok "a title holding **[ is not counted as flagged" || bad "the flagged count read **[ in a title as a flag"
+
 say "passed: $PASS  failed: $FAIL"
 [ "$FAIL" -eq 0 ]

@@ -33,13 +33,15 @@ Usage:  make-index.py                    regenerate the index
 """
 import argparse, io, os, re, sys
 
-_here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-_root = _here
-for _i, _a in enumerate(sys.argv):
-    if _a == "--root" and _i + 1 < len(sys.argv) and not sys.argv[_i + 1].startswith("-"):
-        _root = os.path.abspath(sys.argv[_i + 1])
-    elif _a.startswith("--root="):
-        _root = os.path.abspath(_a.split("=", 1)[1])
+_ap = argparse.ArgumentParser(
+    prog="make-index.py", description="Derive the record index. Exit 0 ok, 1 stale, 2 usage.")
+_ap.add_argument("--verify", action="store_true",
+                 help="check the index is current; write nothing (exit 1 if stale)")
+_ap.add_argument("--root", metavar="DIR", help="project root holding allostatik/ (default: this repo)")
+_args = _ap.parse_args()      # an unknown flag exits 2 instead of silently WRITING
+# The root comes from argparse, never from a second reading of sys.argv: one accepted
+# `--roo DIR` as --root while the other did not, and indexed the wrong project (0.3.15).
+_root = os.path.abspath(_args.root or os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 A = os.path.join(_root, "allostatik")
 if not os.path.isdir(A):
     sys.stderr.write("no allostatik/ under %s -- pass --root <project>; a copy of this script "
@@ -107,7 +109,7 @@ def build():
 
     # decisions: table rows, in file order
     L.append("\n## Decisions\n")
-    n = 0
+    n, nflag = 0, 0
     seen_rule = False
     for ln, l in rows(os.path.join(A, "decisions.md")):
         if l.startswith("|---") or l.startswith("| ---"):
@@ -119,6 +121,7 @@ def build():
         f = l.rstrip("\n").split(" | ")
         title = f[0][2:].strip()
         body = " | ".join(f[1:]).rstrip(" |") if len(f) > 1 else ""
+        nflag += bool(flag(body))
         L.append("D%03d · %s%s → decisions.md:%d, body %dw"
                  % (n, title, flag(body), ln, len(body.split())))
 
@@ -194,17 +197,11 @@ def build():
                              "render it empty" % sec)
     # Counted from this project's own entries. An earlier version asserted the
     # flagship's figures ("28 decision titles carry one") into every project's index.
-    nflag = sum(1 for x in L if re.match(r"^D\d{3} · ", x) and "**[" in x)
+    # Counted as flag() returns them: reading "**[" back out of the finished line also
+    # counted a title that holds those characters itself (0.3.15).
     note = ("%d of these decision titles carry one." % nflag) if nflag else \
            "No decision title in this project carries one yet."
     return "\n".join(L).replace("{FLAGGED}", note) + "\n"
-
-_ap = argparse.ArgumentParser(
-    prog="make-index.py", description="Derive the record index. Exit 0 ok, 1 stale, 2 usage.")
-_ap.add_argument("--verify", action="store_true",
-                 help="check the index is current; write nothing (exit 1 if stale)")
-_ap.add_argument("--root", metavar="DIR", help="project root holding allostatik/ (default: this repo)")
-_args = _ap.parse_args()      # an unknown flag now exits 2 instead of silently WRITING
 
 new = build()
 if _args.verify:

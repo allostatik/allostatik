@@ -21,7 +21,7 @@ What changed in each release, written for the person deciding whether to do it n
 
 **To upgrade:** commit and push your project, merge or close every open branch, then paste this to your AI: *Upgrade this project to Allostatik `v0.3.15` — run the upgrade routine under `allostatik/workflow.md` → Upgrade contract, target tag `v0.3.15`.*
 
-**If you installed the `allostatik` command before 0.3.15:** update it before you next start a project, with `npm install -g allostatik@latest` or `pip install -U allostatik`. An older copy fetches the newest templates and stops with *placement incomplete*.
+**If you installed the `allostatik` command before 0.3.15:** update it before you next start a project, with `npm install -g allostatik@latest` or `pip install -U allostatik`. An older copy fetches the newest templates and stops with *placement incomplete*. If an older copy already stopped with that message, delete what it placed (the `allostatik/` folder, and `CLAUDE.md` and `AGENTS.md` if your project had none before), then run the updated one.
 
 ## 0.3.14 — 2026-10-07 — Start clean
 

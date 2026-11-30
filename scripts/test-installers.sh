@@ -917,7 +917,7 @@ printf '| Decision | Choice | Rationale |\n|---|---|---|\n| Alpha | a | b |\n' >
 ( cd "$CV" && git init -q && git add -A && git -c user.name=t -c user.email=t@t commit -q -m old )
 cp "$CV/sub/allostatik/decisions.md" "$CV/sub/allostatik/decisions/d001-alpha.md"
 printf '1 allostatik/decisions/d001-alpha.md\n' > "$CV/sub/allostatik/record-conversion/decisions.list"
-out=$(cd "$CV/sub" && sh allostatik/scripts/check-entries.sh converted HEAD 2>&1)   # captured, not piped: under pipefail a grep -q that stops early fails the line
+out=$(cd "$CV/sub" && sh allostatik/scripts/check-entries.sh converted HEAD 2>&1) || true   # captured, not piped: under pipefail a grep -q that stops early fails the line
 case "$out" in
   *"decisions.md: SAME"*) ok "converted finds the old decisions.md from a project in a subfolder" ;;
   *) bad "converted cannot find the old record when the project is a subfolder of its repository" ;;

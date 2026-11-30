@@ -32,7 +32,7 @@ pip install allostatik && allostatik init .    # PyPI
 curl -fsSL https://raw.githubusercontent.com/allostatik/allostatik/main/init.sh | sh -s -- .
 ```
 
-If you installed the command before 0.3.15, update it first (`npm install -g allostatik@latest` or `pip install -U allostatik`): an older copy fetches the newest templates and stops with *placement incomplete*.
+If you installed the command before 0.3.15, update it first (`npm install -g allostatik@latest` or `pip install -U allostatik`): an older copy fetches the newest templates and stops with *placement incomplete*. If an older copy already stopped with that message, delete what it placed (the `allostatik/` folder, and `CLAUDE.md` and `AGENTS.md` if your project had none before), then run the updated one.
 
 About two minutes. No account, no service, nothing running. Removing it is deleting what it added: the `allostatik/` folder, the fenced block it keeps inside `CLAUDE.md` and `AGENTS.md` — the rest of those files is yours — and the block you pasted into your project instructions. For a trial with no consequences, install in a git worktree, work a session or two, then delete it — every trace goes with it except that pasted block.
 

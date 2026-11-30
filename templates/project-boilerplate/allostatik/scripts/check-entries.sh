@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-check-entries v0.3.15 sha256:6e0bc4026cd1
+# BEGIN allostatik-check-entries v0.3.15 sha256:71e91462005b
 # check-entries.sh -- checks on a record kept as one file per entry (D367, D372, D373).
 # Run from the project root:  sh allostatik/scripts/check-entries.sh MODE [ARGS]
 #
@@ -222,7 +222,8 @@ converted() {
   lines() { n=$(wc -l < "$1" | tr -d ' '); if [ -s "$1" ] && [ -n "$(tail -c 1 "$1")" ]; then n=$((n + 1)); fi; echo "$n"; }
   bad=0; seen=0
   for name in decisions observations log; do
-    g show "$1:$A/$name.md" > "$T/old" 2>/dev/null || { echo "$name.md: not in $1, nothing to rebuild"; continue; }
+    # ./ reads the old file from here, not from the repository's top folder (s154)
+    g show "$1:./$A/$name.md" > "$T/old" 2>/dev/null || { echo "$name.md: not in $1, nothing to rebuild"; continue; }
     seen=1
     L="$A/record-conversion/$name.list"
     [ -f "$L" ] || { echo "$name.md: DIFFERENT (no $L)"; bad=1; continue; }

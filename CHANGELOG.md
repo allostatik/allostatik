@@ -17,9 +17,11 @@ What changed in each release, written for the person deciding whether to do it n
 
 **Why it's worth it.** Running two sessions side by side on one project — two branches, two pull requests — used to mean both appending to the end of the same three files, and every merge stopped on those lines. One file per entry removes the collision instead of resolving it each time. It is also the ground for running sessions in parallel, which comes next.
 
-**What it costs.** One upgrade run, then the conversion, which is most of the sitting: your AI splits the three files and checks every byte, and your part is to merge or close every open branch first and approve the removal. After that, each open runs two small scripts, shell and git only. If you decline the conversion, nothing changes and nothing breaks: every routine works with the old files too. Two things go away. New projects no longer get `decisions.md`, `observations.md` and `log.md`, only the folders. And the guides your AI fetches from us now come from the version you have installed, not the newest one, so a fix to a guide reaches you with your next upgrade rather than at once.
+**What it costs.** One upgrade run, then the conversion, which is most of the sitting: your AI splits the three files and checks every byte. Your part is to merge or close every open branch first, then say yes twice: to the new files, and to removing the old ones. After that, each open runs two small scripts, shell and git only. If you decline the conversion, nothing changes and nothing breaks: every routine works with the old files too. Two things go away. New projects no longer get `decisions.md`, `observations.md` and `log.md`, only the folders. And the guides your AI fetches from us now come from the version you have installed, not the newest one, so a fix to a guide reaches you with your next upgrade rather than at once.
 
 **To upgrade:** commit and push your project, merge or close every open branch, then paste this to your AI: *Upgrade this project to Allostatik `v0.3.15` — run the upgrade routine under `allostatik/workflow.md` → Upgrade contract, target tag `v0.3.15`.*
+
+**If you installed the `allostatik` command before 0.3.15:** update it before you next start a project, with `npm install -g allostatik@latest` or `pip install -U allostatik`. An older copy fetches the newest templates and stops with *placement incomplete*.
 
 ## 0.3.14 — 2026-10-07 — Start clean
 

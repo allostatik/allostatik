@@ -14,7 +14,7 @@ check-entries.sh: g -c core.quotePath=false ls-tree -r --name-only "$1" -- $FOLD
 check-entries.sh: g rev-parse -q --verify "$1^{commit}" >/dev/null || { echo "not a commit: $1" >&2; exit 2; }
 check-entries.sh: g rev-parse -q --verify "$1^{commit}" >/dev/null || { echo "not a commit: $1" >&2; exit 2; }
 check-entries.sh: g rev-parse -q --verify "$1^{commit}" >/dev/null || { echo "not a commit: $1"; exit 2; }
-check-entries.sh: g show "$1:$A/$name.md" > "$T/old" 2>/dev/null || { echo "$name.md: not in $1, nothing to rebuild"; continue; }
+check-entries.sh: g show "$1:./$A/$name.md" > "$T/old" 2>/dev/null || { echo "$name.md: not in $1, nothing to rebuild"; continue; }
 check-entries.sh: g() { git --no-optional-locks "$@"; }
 check-entries.sh: h12() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | cut -c1-12; }
 check-entries.sh: if (st == "html") { pre = "<!-- "; post = " -->"; endre = "^<!-- END " kind "( [(]managed[)])? -->$" }

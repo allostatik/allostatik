@@ -901,9 +901,27 @@ fi
 SC="$WORK/sc"; rm -rf "$SC"; mkdir -p "$SC/templates/project-boilerplate/allostatik"
 cp -R "$ROOT/templates/project-boilerplate/allostatik/scripts" "$SC/templates/project-boilerplate/allostatik/"
 printf 'git clean -fdx\n' >> "$SC/templates/project-boilerplate/allostatik/scripts/build-index.sh"
-python3 "$ROOT/scripts/script-capabilities.py" "$SC" | grep -q 'build-index.sh: git clean -fdx' \
-  && ok "a line that deletes through git (git clean -fdx) is caught" \
-  || bad "git clean -fdx added to a script was not caught"
+case "$(python3 "$ROOT/scripts/script-capabilities.py" "$SC")" in   # captured, not piped (see case 27)
+  *"build-index.sh: git clean -fdx"*) ok "a line that deletes through git (git clean -fdx) is caught" ;;
+  *) bad "git clean -fdx added to a script was not caught" ;;
+esac
+
+# Case 27 (0.3.15, s154 review item 11): `check-entries.sh converted` reads the old record with
+# `git show COMMIT:PATH`, and git reads PATH from the repository's top folder. A project that is a
+# subfolder of its repository found no old file and could never pass the conversion's proof.
+say ""
+say "case 27: check-entries.sh converted runs in a project that is a subfolder of its repository"
+CV="$WORK/cv"; rm -rf "$CV"; mkdir -p "$CV/sub/allostatik/scripts" "$CV/sub/allostatik/record-conversion" "$CV/sub/allostatik/decisions"
+cp "$ROOT/templates/project-boilerplate/allostatik/scripts/check-entries.sh" "$CV/sub/allostatik/scripts/"
+printf '| Decision | Choice | Rationale |\n|---|---|---|\n| Alpha | a | b |\n' > "$CV/sub/allostatik/decisions.md"
+( cd "$CV" && git init -q && git add -A && git -c user.name=t -c user.email=t@t commit -q -m old )
+cp "$CV/sub/allostatik/decisions.md" "$CV/sub/allostatik/decisions/d001-alpha.md"
+printf '1 allostatik/decisions/d001-alpha.md\n' > "$CV/sub/allostatik/record-conversion/decisions.list"
+out=$(cd "$CV/sub" && sh allostatik/scripts/check-entries.sh converted HEAD 2>&1)   # captured, not piped: under pipefail a grep -q that stops early fails the line
+case "$out" in
+  *"decisions.md: SAME"*) ok "converted finds the old decisions.md from a project in a subfolder" ;;
+  *) bad "converted cannot find the old record when the project is a subfolder of its repository" ;;
+esac
 
 say "passed: $PASS  failed: $FAIL"
 [ "$FAIL" -eq 0 ]

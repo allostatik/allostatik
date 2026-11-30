@@ -114,7 +114,7 @@ On a **bootstrap** part 4 is different, and it is the most important paragraph i
 
 ### 3. Walk and apply, one region at a time
 
-Order: `part1`, then `claude-md`, then `agents-md`, then the three scripts.
+Order: `part1` together with the two record scripts, `build-index` and `check-entries`, the one unit the coupling rule below makes them; then `claude-md`, then `agents-md`, then `state-check`.
 
 **Map the intent first, then walk by intent — not by section.** Name what the change is *for*, in the release's own words. Then name which hunks carry each intent — *the log moving to its own file touches five places, and two more lines are unrelated wording fixes.* Then deliver **one intent per message**, gathering that intent's hunks wherever they physically sit, and ask for **one decision per message**; the reason travels with its hunk rather than being bundled up front. The map and the walk have to agree — 0.3.6 added the map, which names the conceptual units, and then let the walk re-fragment them by `##` section, so the adopter was shown the units and then shown something else. A hunk offered without its intent is a fragment, and fragments approved one by one are consent in form only; the contract's rule 2 requires the map for that reason.
 
@@ -143,7 +143,7 @@ Run nothing to produce these. The cross-check is step 1's, and the row and the l
 **Applying** a region, in order:
 
 1. Copy the current file into the park as `backup/<region>.before.md`, not under the file's own name. Prepend the PARKED line as its first line, like every other parked file: the contract's rule 5 makes no exception for backups. Recovering from a backup means dropping that line.
-2. Build the new file by replacing exactly the span from the BEGIN line through the END line with the reference's BEGIN line, the approved body, and the reference's END line. Nothing outside that span changes. For an UNMARKED `part1`, the span runs from the first line of the file through the line before Part 2's opener, that opener matched at the start of a line per rule 9.
+2. Build the new file by replacing exactly the span from the BEGIN line through the END line with the reference's BEGIN line, the approved body, and the reference's END line. Nothing outside that span changes. For an UNMARKED `part1`, the span runs from the first line of the file through the line before Part 2's opener, that opener matched at the start of a line per rule 9. A script the project does not have yet has no span to replace. Its new file is the parked reference whole, without the PARKED line, so the `#!` line above its BEGIN marker arrives as shipped.
 3. Write to `allostatik/knowledge/docs/upgrade-vX.Y.Z/tmp/<region>.next.md`, inside the park where rule 1 licenses it. Never beside the target, where a `git add -A` could sweep it up. Re-read it and confirm the new region's body hashes to its stamp, or to the blessing row's hash. Then rename into place.
 4. Append `STEP upgrade 3/5 <region> applied <stamp>` — or `placed <stamp>` for a script placed with `part1`, or `skipped`, or `kept sha256:<hash>` — only after that re-read.
 

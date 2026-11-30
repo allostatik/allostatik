@@ -22,7 +22,7 @@ Your AI offers it right after an upgrade to 0.3.15 or later, in the same sitting
 
 ## What it costs
 
-One sitting, mostly your AI's work. Your part is three things: merge or close every open branch first, read the check's output, and say yes to the removal.
+One sitting, mostly your AI's work. Your part is four things: merge or close every open branch first, say yes before your AI writes the new files, read the check's output, and say yes to the removal.
 
 ## Declining
 
@@ -38,9 +38,9 @@ This is its own step, after the upgrade, not part of it: start only once the upg
 
 **It is resumable, and needs to be**: it is most of a sitting. Append `STEP convert <n>/8` to `allostatik/session-ledger.md` as each step's check passes, and `STEP-DONE convert` after step 8. A session that finds a `STEP convert` with no `STEP-DONE convert` after it reads this page again at the same tag, says so, and resumes at the next step; `check-entries.sh shape` refusing both shapes side by side is what a half-done conversion looks like.
 
-**1. Every branch is merged or closed.** List them: `git branch -a`, and the adopter's open pull requests. A row written in the old shape on a branch that stays open would merge back into a file that no longer exists. Wait until each one is merged or closed. A merge that stops on `decisions.md` or `observations.md` is two sessions' rows meeting at the end of the file: keep both sides, each side's lines in its own order, and show the adopter the result before committing the merge. Push every merged branch. Then the tree must be clean (`sh allostatik/scripts/state-check.sh`, every line `OK`). Record the commit you start from, `git rev-parse --short HEAD`. It holds the old files, and the check reads them from it.
+**1. Every branch is merged or closed.** List them: `git branch -a`, and the adopter's open pull requests. A row written in the old shape on a branch that stays open would merge back into a file that no longer exists. Wait until each one is merged or closed. A merge that stops on `decisions.md` or `observations.md` is two sessions' rows meeting at the end of the file: keep both sides, each side's lines in its own order, and show the adopter the result before committing the merge. Push every merged branch, and the upgrade's own commit too: the upgrade makes it but does not push it. Then the tree must be clean (`sh allostatik/scripts/state-check.sh`, every line `OK`). Record the commit you start from, `git rev-parse --short HEAD`. It holds the old files, and the check reads them from it.
 
-**2. Split each old file into pieces, in order.** A piece is an entry file, or a file holding lines that are not entries. Joined in order, the pieces must give back the old file exactly, every byte, blank lines and the last newline included.
+**2. Split each old file into pieces, in order.** First rule out two shapes this page does not cover. If `log.md` names its entries some other way than `Session N` (the old template allowed dates or milestones), or `decisions.md` holds more than one table, stop and tell the adopter: converting would misname or misnumber their entries. A piece is an entry file, or a file holding lines that are not entries. Joined in order, the pieces must give back the old file exactly, every byte, blank lines and the last newline included.
 
 Lines inside an HTML comment (`<!-- … -->`), such as the template's examples, are never entries: they go in a non-entry piece, and they are not counted when numbering. Nor are a table's header and separator lines. In every entry's name, `<slug>` is the first four words of its claim, lower case, joined by hyphens, letters and digits only.
 
@@ -53,8 +53,8 @@ Then write each file's list, `allostatik/record-conversion/decisions.list` (and 
 
 ```
 1 allostatik/record-conversion/decisions/0001-header.md
-19 allostatik/decisions/d001-releases-are-tagged-from-main.md
-20 allostatik/decisions/d002-tests-run-before-every-commit.md
+19 allostatik/decisions/d001-tag-releases-from-main.md
+20 allostatik/decisions/d002-run-tests-before-commits.md
 ```
 
 **3. Statuses become change files.** Read only what has a fixed form on the page, never what prose implies, and keep each file's `key: value` lines as `allostatik/changes/README.md` gives them.
@@ -65,9 +65,9 @@ Then write each file's list, `allostatik/record-conversion/decisions.list` (and 
 - Every observation gets one `first-seen` file, `s<N>-<NNN>-first-seen.md` with `s<N>` this session: `date:` the date of the first commit that shows its number, and `sitting:` the session that commit's subject names, only when it names exactly one. The index counts an open observation's events from there.
 - A firing record that names an observation in bold (`**#12**`) gets one `named` file per record, and the record's own words go verbatim, one file per record, to `allostatik/changes/notes/`. A decision marked `[SUPERSEDED …]` or `[AMENDED …]` keeps its mark in its own text, and the index reads it there, since its name starts with its old number.
 
-**4. Place the folders' rules.** Copy `README.md` into `decisions/`, `observations/`, `changes/` and `log/` from the reference at the same tag (`templates/project-boilerplate/allostatik/<folder>/README.md`). Write `allostatik/record-conversion/README.md`: two lines saying what the lists are and naming the commit from step 1, the last with the old files.
+**4. Place the folders' rules.** Copy `README.md` into `decisions/`, `observations/`, `changes/` and `log/` from the reference at the same tag (`templates/project-boilerplate/allostatik/<folder>/README.md`). Every later session follows these rules, so guard them as the upgrade guards its regions. Scan each for invisible characters, compare it with the package's copy of the same version where the upgrade's cross-check could run, and show it in full before writing it. A hit or a difference means stop. The template wording step 8 fetches is scanned the same way. Write `allostatik/record-conversion/README.md`: two lines saying what the lists are and naming the commit from step 1, the last with the old files.
 
-**5. Check.** Run `sh allostatik/scripts/check-entries.sh converted <commit>`. It rebuilds each old file from its list and compares the bytes. Every file it finds must print `SAME`, with no line saying a piece starts off its line. `DIFFERENT` means a piece is wrong: fix it and run the check again. Never edit the check or the list to make it pass. Then `sh allostatik/scripts/build-index.sh` and compare: one line per decision row and per observation. Show the adopter both outputs.
+**5. Check.** Run `sh allostatik/scripts/check-entries.sh converted <commit>`. It rebuilds each old file from its list and compares the bytes. Every file it finds must print `SAME`, with no line saying a piece starts off its line. `DIFFERENT` means a piece is wrong: fix it and run the check again. Never edit the check or the list to make it pass. The byte check cannot see an entry left inside a non-entry piece, so show what stayed out: `grep -n '^| ' allostatik/record-conversion/decisions/*.md` and `grep -nE '^[0-9]+\. ' allostatik/record-conversion/observations/*.md`. Every line they print must be a table's header or separator, or inside an HTML comment. Any other line is an entry left behind: give it its own entry file, fix the list, and run the check again. Then `sh allostatik/scripts/build-index.sh` and compare: one line per decision row and per observation. Show the adopter both outputs.
 
 **6. Show the removal, then remove.** Name the files that go: `allostatik/decisions.md`, `allostatik/observations.md`, `allostatik/log.md`, and the saved index `allostatik/decisions-and-observations-index.md` if there is one. Wait for the adopter's yes. Then `git rm` them, and commit the entries, the change files, the pieces, the lists, the folders' rules and the removal together, as one commit. Name every path in `git add` (the folders `allostatik/decisions/`, `observations/`, `changes/`, `log/` and `record-conversion/` are paths): never `git add -A`.
 

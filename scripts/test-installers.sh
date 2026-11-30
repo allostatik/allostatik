@@ -890,7 +890,7 @@ say "case 27: check-entries.sh converted runs in a project that is a subfolder o
 CV="$WORK/cv"; rm -rf "$CV"; mkdir -p "$CV/sub/allostatik/scripts" "$CV/sub/allostatik/record-conversion" "$CV/sub/allostatik/decisions"
 cp "$ROOT/templates/project-boilerplate/allostatik/scripts/check-entries.sh" "$CV/sub/allostatik/scripts/"
 printf '| Decision | Choice | Rationale |\n|---|---|---|\n| Alpha | a | b |\n' > "$CV/sub/allostatik/decisions.md"
-( cd "$CV" && git init -q && git add -A && git -c user.name=t -c user.email=t@t commit -q -m old )
+( cd "$CV" && git init -q && git add -A && git -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q -m old )
 cp "$CV/sub/allostatik/decisions.md" "$CV/sub/allostatik/decisions/d001-alpha.md"
 printf '1 allostatik/decisions/d001-alpha.md\n' > "$CV/sub/allostatik/record-conversion/decisions.list"
 out=$(cd "$CV/sub" && sh allostatik/scripts/check-entries.sh converted HEAD 2>&1) || true   # captured, not piped: under pipefail a grep -q that stops early fails the line

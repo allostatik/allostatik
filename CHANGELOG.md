@@ -12,8 +12,7 @@ What changed in each release, written for the person deciding whether to do it n
 - After this upgrade your AI offers to convert your record, in the same sitting. It proves no line was lost before it removes the old files, and you see the proof first. Saying no is fine: the offer comes back next time.
 - Each session builds a fresh index of the whole record, one line per entry, so there is nothing saved that can go stale.
 - New projects start this way.
-- The two scripts that build the index and check the record carry the same version-and-hash stamp as the rest, so an edited check shows at the next open.
-- When an upgrade brings a script you don't have yet, your AI shows it whole and tells you plainly that approving code means trusting us. It shows whether your copy matches the one we published, and points out any line that worries it.
+- The two scripts that build the index and check the record carry the same version-and-hash stamp as the rest, so an edited check shows at the next open. When an upgrade brings a script you don't have yet, your AI shows it whole and tells you plainly that approving code means trusting us. It shows whether your copy matches the one we published, and points out any line that worries it.
 
 **Why it's worth it.** Running two sessions side by side on one project — two branches, two pull requests — used to mean both appending to the end of the same three files, and every merge stopped on those lines. One file per entry removes the collision instead of resolving it each time. It is also the ground for running sessions in parallel, which comes next.
 

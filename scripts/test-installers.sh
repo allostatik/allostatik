@@ -882,5 +882,28 @@ python3 "$MI/a/scripts/make-index.py" --roo "$MI/b" >/dev/null 2>&1 || true
 [ ! -e "$MI/a/allostatik/decisions-and-observations-index.md" ] && [ -e "$MI/b/allostatik/decisions-and-observations-index.md" ] && ok "--roo DIR indexes DIR, not the project the script sits in" || bad "--roo DIR indexed the project the script sits in"
 grep -q 'No decision title in this project carries one yet' "$MI/b/allostatik/decisions-and-observations-index.md" 2>/dev/null && ok "a title holding **[ is not counted as flagged" || bad "the flagged count read **[ in a title as a flag"
 
+# Case 26 (0.3.15): a script the project does not have yet is approved on UPGRADING.md's table
+# "What each script can do", our statement as the publisher, not by reading it. That table is
+# only as good as this check: every line of the three scripts that looks like it could write,
+# delete, reach the network, run git or run built-up code must match the reviewed copy in
+# scripts/script-capabilities.txt. A new or changed line fails here until someone reads it,
+# updates the table if a script now does more, and refreshes the copy. The second check shows
+# the list catches a line the s154 reviewer found three plain searches missed.
+say ""
+say "case 26: the scripts do only what UPGRADING.md's table says (the reviewed list of risky lines)"
+CAP="$ROOT/scripts/script-capabilities.txt"
+if [ -f "$CAP" ] && python3 "$ROOT/scripts/script-capabilities.py" "$ROOT" | cmp -s - "$CAP"; then
+  ok "every risky-looking line in the three scripts is on the reviewed list"
+else
+  bad "the scripts' risky-looking lines differ from scripts/script-capabilities.txt: read them, update UPGRADING.md's table, refresh the list"
+  [ -f "$CAP" ] && python3 "$ROOT/scripts/script-capabilities.py" "$ROOT" | diff "$CAP" - | sed 's/^/        /' | head -20
+fi
+SC="$WORK/sc"; rm -rf "$SC"; mkdir -p "$SC/templates/project-boilerplate/allostatik"
+cp -R "$ROOT/templates/project-boilerplate/allostatik/scripts" "$SC/templates/project-boilerplate/allostatik/"
+printf 'git clean -fdx\n' >> "$SC/templates/project-boilerplate/allostatik/scripts/build-index.sh"
+python3 "$ROOT/scripts/script-capabilities.py" "$SC" | grep -q 'build-index.sh: git clean -fdx' \
+  && ok "a line that deletes through git (git clean -fdx) is caught" \
+  || bad "git clean -fdx added to a script was not caught"
+
 say "passed: $PASS  failed: $FAIL"
 [ "$FAIL" -eq 0 ]

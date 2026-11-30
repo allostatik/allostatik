@@ -13,7 +13,7 @@ What changed in each release, written for the person deciding whether to do it n
 - Each session builds a fresh index of the whole record, one line per entry, so there is nothing saved that can go stale.
 - New projects start this way.
 - The two scripts that build the index and check the record carry the same version-and-hash stamp as the rest, so an edited check shows at the next open.
-- When an upgrade brings a new or changed script, you are no longer asked to read its code. Your AI shows you proof that it is the script we published, a short list of what it can do, found by searching the script rather than by the AI's say-so, and a link to its source.
+- When an upgrade brings a script you don't have yet, you no longer have to read its code to approve it. Your AI shows you proof that it is the script we published, our list of what it can do, and a link to its source. The code is still shown, and any later change to it is shown for you to read, as before.
 
 **Why it's worth it.** Running two sessions side by side on one project — two branches, two pull requests — used to mean both appending to the end of the same three files, and every merge stopped on those lines. One file per entry removes the collision instead of resolving it each time. It is also the ground for running sessions in parallel, which comes next.
 

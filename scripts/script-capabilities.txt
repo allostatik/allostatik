@@ -1,0 +1,59 @@
+build-index.sh: [ -d "$r" ] || { echo "no $r/ here: run this from the project root, or name the record's folder" >&2; exit 2; }
+build-index.sh: if (!(e in top) || d > top[e]) { top[e] = d; st[e] = w; into[e] = i; also[e] = "" }
+build-index.sh: if (!(e in top) || d > top[e]) { top[e] = d; st[e] = w; into[e] = i; clash[e] = 0 }
+build-index.sh: while ((j = index(substr(s, pos), "**")) > 0) {
+build-index.sh: while ((j = index(substr(s, pos), ".")) > 0) {
+check-entries.sh: : > "$T/new"; expect=1; lookup=0
+check-entries.sh: T=$(mktemp -d) || exit 2
+check-entries.sh: [ "$bad" = 0 ] || ! grep -E '^STEP(-DONE)? convert' "$A/session-ledger.md" 2>/dev/null | tail -1 | grep -q '^STEP convert' ||
+check-entries.sh: [ -d "$A" ] || { echo "no $A/ here: run this from the project root" >&2; exit 2; }   # else every check passes on nothing
+check-entries.sh: awk -v n="$1" -v h="sha256:$2" 'BEGIN { re = "Upgrade-kept customization [(]region " n ", v?[A-Za-z0-9_.-]+(\342\206\222|->)v[0-9.]+, s[0-9]+[)]" }
+check-entries.sh: cat "$path" >> "$T/new"
+check-entries.sh: for c in $(grep -lF "entry: $1" "$A"/changes/*.md 2>/dev/null); do
+check-entries.sh: g -c core.quotePath=false ls-tree -r --name-only "$1" -- $FOLDERS > "$t"   # names as find prints them, not quoted (s152)
+check-entries.sh: g rev-parse -q --verify "$1^{commit}" >/dev/null || { echo "not a commit: $1" >&2; exit 2; }
+check-entries.sh: g rev-parse -q --verify "$1^{commit}" >/dev/null || { echo "not a commit: $1" >&2; exit 2; }
+check-entries.sh: g rev-parse -q --verify "$1^{commit}" >/dev/null || { echo "not a commit: $1"; exit 2; }
+check-entries.sh: g show "$1:$A/$name.md" > "$T/old" 2>/dev/null || { echo "$name.md: not in $1, nothing to rebuild"; continue; }
+check-entries.sh: g() { git --no-optional-locks "$@"; }
+check-entries.sh: h12() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | cut -c1-12; }
+check-entries.sh: if (st == "html") { pre = "<!-- "; post = " -->"; endre = "^<!-- END " kind "( [(]managed[)])? -->$" }
+check-entries.sh: if awk -v c="$closed" -v n="${newest:-0}" 'BEGIN { exit !(c + 0 > n + 0) }'; then
+check-entries.sh: if awk -v o="$open" -v n="${newest:-0}" 'BEGIN { exit !(o + 0 > n + 0) }'; then
+check-entries.sh: n = substr($2, 2) + 0; last = $1; at = n; if ($1 == "CLOSED" && n > c) c = n }
+check-entries.sh: out=$(g diff --name-status --no-renames "$1" -- $FOLDERS | awk -F'\t' '$1 != "A" && $2 !~ /\/README\.md$/ { print $1 "\t" $2 }')
+check-entries.sh: t=$(mktemp); trap 'rm -f "$t"' EXIT
+check-entries.sh: trap 'rm -rf "$T"' EXIT
+check-entries.sh: x=$(awk -v b="$b" -v e="$e" '{ sub(/\r$/, "") } (NR < b && !(NR == 1 && /^#!/)) || (NR > e && NF) { print NR; exit }' "$file")
+state-check.sh: *) dirty_add "storage value '$storage' is neither \`remote <name>\` nor \`local-only\`" ;;
+state-check.sh: : > "$tmp/plan"
+state-check.sh: : > "$tmp/rows"
+state-check.sh: [ "$(cd "$dir" 2>/dev/null && pwd -P)" = "$rootp" ] && seen_root=1
+state-check.sh: [ -s "$tmp/out" ] && note_add "stat-trust settings: $(tr '\n' ';' < "$tmp/out" | sed 's/;$//; s/;/; /g')"
+state-check.sh: commas() { tr '\n' ',' | sed 's/,$//; s/,/, /g'; }
+state-check.sh: cp "$tmp/out" "$tmp/local"
+state-check.sh: cp "$tmp/out" "$tmp/urls"
+state-check.sh: dirty_add "declared \`remote $name\` but git remote lists ${listed:-nothing}"; name=''
+state-check.sh: g "$@"
+state-check.sh: g() {  # git in $repo: stdout to $tmp/out, first stderr line to $err, status to $rc
+state-check.sh: git -C "$repo" "$@" >"$tmp/out" 2>"$tmp/err" </dev/null; rc=$?
+state-check.sh: if ! run remote remote; then verdict=BLOCKED; detail="could not read: $blocked"; return; fi
+state-check.sh: if [ -n "$remotes" ]; then dirty_add "declared \`local-only\` but git remote lists $listed"; else note_add "local-only"; fi ;;
+state-check.sh: if run "ls-remote $url" ls-remote --heads --tags "$url"; then
+state-check.sh: if run HEAD symbolic-ref -q HEAD; then
+state-check.sh: if run config config --get-regexp '^core\.(trustctime|checkstat|fsmonitor)$'; then
+state-check.sh: if run for-each-ref for-each-ref '--format=%(objectname) %(refname)' refs/heads refs/tags; then
+state-check.sh: if run git-dir rev-parse --git-dir; then
+state-check.sh: if run ls-files ls-files -v :/; then
+state-check.sh: if run push-urls remote get-url --push --all "$name"; then
+state-check.sh: if run stash rev-parse --verify --quiet refs/stash; then
+state-check.sh: if run status status --porcelain --untracked-files=normal --ignore-submodules=none; then
+state-check.sh: if run worktree worktree list --porcelain; then
+state-check.sh: mv "$tmp/plan2" "$tmp/plan"
+state-check.sh: printf '%s|%s|%s\n' "$dir" "$storage" "$stated" >> "$tmp/plan"
+state-check.sh: root=$(cd "${1:-$here/../..}" 2>/dev/null && pwd) || { echo "state-check: no such directory: ${1:-$here/../..}" >&2; exit 2; }
+state-check.sh: run() {  # run LABEL GIT-ARGS... — 0 if git ran the read (rule 1), 1 if BLOCKED
+state-check.sh: tmp=$(mktemp -d) || exit 2
+state-check.sh: trap 'rm -rf "$tmp"' EXIT INT TERM HUP
+state-check.sh: { printf '%s|%s|%s\n' "$root" "remote origin" "$root"; cat "$tmp/plan"; } > "$tmp/plan2"
+state-check.sh: }' "$wf" > "$tmp/rows"

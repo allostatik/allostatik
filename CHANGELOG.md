@@ -2,7 +2,7 @@
 
 What changed in each release, written for the person deciding whether to do it now. Every entry has the same parts: what's new, why it's worth it, what it costs, and how to upgrade — either the prompt to paste to your AI, or a pointer to the entry that carries it. The routine your AI follows — and the fine print on what an upgrade can and can't touch — is `UPGRADING.md`.
 
-## 0.3.15 — 2026-11-24 — One file each
+## 0.3.15 — 2026-11-30 — One file each
 
 **Tag:** `v0.3.15`
 

@@ -2,6 +2,23 @@
 
 What changed in each release, written for the person deciding whether to do it now. Every entry has the same parts: what's new, why it's worth it, what it costs, and how to upgrade — either the prompt to paste to your AI, or a pointer to the entry that carries it. The routine your AI follows — and the fine print on what an upgrade can and can't touch — is `UPGRADING.md`.
 
+## 0.3.16 — 2026-12-03 — Lighter plans
+
+**Tag:** `v0.3.16`
+
+**What's new**
+
+- Where your project stands, and what still puzzles you, now go in each session's own log entry. The next session reads the newest entry when it opens.
+- `plan.md` keeps only where the project is going: the work underway and what comes next. It no longer grows by a status every session.
+- Your first close after upgrading moves the old *Current state* and *Open questions* sections, and any old status notes, out of `plan.md` and into that session's log entry, once. Nothing is lost.
+- New projects start this way.
+
+**Why it's worth it.** Every close used to rewrite the same lines of `plan.md`, so the file grew each session, and two sessions closing at once met in the same lines. Now each session's state is written once, in a file that belongs to that session alone. It is the next step toward running sessions side by side, after 0.3.15 gave the record one file per entry.
+
+**What it costs.** One upgrade run, with nothing to convert and no new files to approve. Your next close does a little more than usual: it moves those sections out of your `plan.md`, along with the line that asked the close to keep them current. The upgrade itself never edits `plan.md`, because the file is yours, so the move waits for that close.
+
+**To upgrade:** commit and push your project, then paste this to your AI: *Upgrade this project to Allostatik `v0.3.16` — run the upgrade routine under `allostatik/workflow.md` → Upgrade contract, target tag `v0.3.16`.*
+
 ## 0.3.15 — 2026-11-30 — One file each
 
 **Tag:** `v0.3.15`

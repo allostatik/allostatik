@@ -4,12 +4,12 @@
 plan.md is the living plan; log.md is the record of what happened. A block whose
 head line carries a CLOSE MARKER is finished narrative and belongs in the log:
 
-  *Status sNNN:*     a status paragraph, every one except the NEWEST in the file
   ~~struck~~         a list item or heading with strike-through in its head line
   - [x]              a checked list item
   DONE               the word, upper-case, in a list item's or heading's head line
-  **bold head.**     a paragraph opening with a bold head whose first line carries ~~ or
-                     DONE (s117): history written into a section, e.g. "what shipped"
+  **bold head.**     a paragraph opening with a bold or italic head whose first line
+                     carries ~~ or DONE (s117; italic since s161): history written into
+                     a section, e.g. "what shipped", or an old *Status sNNN:* line
 
 A heading -- or, since s117, a list item -- whose head line carries the PARK
 MARKER `[parked]` is not finished: it is deferred with a trigger, and it is read
@@ -19,14 +19,15 @@ leaving its head line and a one-line pointer (s116). A parked item's first line
 is what stays, so write the claim and the trigger into it before marking. To
 un-park, move the block back by hand and drop the marker.
 
-Two figures the report prints (s117), each a WARN line when over, never a halt:
-the newest Status block against STATUS_CAP words -- the log entry carries the
-record; the Status says what changed in the plan's terms and points at the entry
--- and plan.md against PLAN_BUDGET words. Both are scaffolds keyed to today's
-context window; re-derive them when it moves.
+One figure the report prints (s117), a WARN line when over, never a halt: plan.md
+against PLAN_BUDGET words, a scaffold keyed to today's context window; re-derive it
+when it moves. Until s161 the script also kept the newest *Status* paragraph, moved
+every older one unmarked, and printed the newest against a cap. A session's status
+now lives only in its log entry, so a Status line left in plan.md is ordinary text:
+mark it, like any block, to retire it.
 
-Marking is the session's judgment at close (it already strikes rows and writes
-the Status); this script is the mechanical half. It selects nothing, summarises
+Marking is the session's judgment at close (it already strikes rows); this
+script is the mechanical half. It selects nothing, summarises
 nothing and misses nothing that is marked: every marked block moves whole, in file
 order, under one dated heading at the end of log.md, and leaves its head line plus
 a one-line pointer in plan.md. A block of one or two lines has nothing to withhold
@@ -37,8 +38,8 @@ s113 (log.md § "Retired from plan.md at s113"); scripts/test_retire_plan.py che
 this script against that move.
 
 Blocks:  a heading section runs to the next heading of the same or higher level;
-a list item runs through its indented continuation lines; a Status paragraph runs
-to the next blank line. Fenced code is never a block boundary.
+a list item runs through its indented continuation lines; a paragraph runs to the
+next blank line. Fenced code is never a block boundary.
 
 Usage:  retire-plan.py --session 114              dry run: print what would move
         retire-plan.py --session 114 --apply      move it (plan.md and log.md rewritten)
@@ -71,18 +72,15 @@ for p in ((PLAN,) if ENTRIES else (PLAN, LOG)):
 
 HEAD = re.compile(r"^(#{1,6})\s")
 ITEM = re.compile(r"^- ")
-STATUS = re.compile(r"^\*Status s(\d+)")
 # \b treats a hyphen as a boundary, so \bDONE\b fires inside STEP-DONE and
 # offers to retire live text that merely names the marker (s120). Require a
 # non-word, non-hyphen neighbour on both sides.
 MARK = re.compile(r"~~|^- \[x\]|(?<![\w-])DONE(?![\w-])")
 PARK = re.compile(r"\[parked\]")
-PARA = re.compile(r"^\*\*")           # a paragraph opening with a bold head (s117)
-STATUS_CAP = 150                        # words, newest Status block (s117)
-PLAN_BUDGET = 3000                      # words, plan.md whole (s117); both keyed to today's window
+PARA = re.compile(r"^\*\*?(?!\s)")     # a paragraph opening with a bold (s117) or italic (s161) head
+PLAN_BUDGET = 3000                      # words, plan.md whole (s117); keyed to today's window
 STUB = re.compile(r"Body under \*Retired from plan\.md at s\d+\*|^\*Retired from plan\.md at s\d+\* in `log(\.md|/)`?"
-                  r"|retired verbatim to `log/"
-                  r"|retired verbatim to `log\.md`|retired to `log\.md` \(s\d+\)|Body retired s\d+"
+                  r"|retired to `log\.md` \(s\d+\)|Body retired s\d+"
                   r"|^\s*\*Parked at s\d+ ", re.M)
 POINTER = "Retired from plan.md at s%d"
 
@@ -121,7 +119,7 @@ def item_end(i):
         break
     return j
 
-def status_end(i):
+def para_end(i):
     j = i + 1
     while j < n and lines[j].strip() != "" and not (HEAD.match(lines[j]) and not fence[j]):
         j += 1
@@ -130,8 +128,6 @@ def status_end(i):
 def trim(j):                 # exclusive end, trailing blank lines left in place
     while j > 0 and lines[j - 1].strip() == "": j -= 1
     return j
-
-newest = max([int(STATUS.match(l).group(1)) for l in lines if STATUS.match(l)] or [0])
 
 blocks = []                  # (start, end_exclusive, kind, why)
 i = 0
@@ -157,14 +153,8 @@ while i < n:
             blocks.append((i, trim(end), "item", "[x]" if l.startswith("- [x]") else ("~~" if "~~" in l else "DONE")))
         i = end; continue
     if PARA.match(l) and MARK.search(l):
-        end = status_end(i)          # a paragraph runs to the next blank line
+        end = para_end(i)            # a paragraph runs to the next blank line
         blocks.append((i, trim(end), "para", "~~" if "~~" in l else "DONE"))
-        i = end; continue
-    s = STATUS.match(l)
-    if s:
-        end = status_end(i)
-        if int(s.group(1)) != newest:
-            blocks.append((i, trim(end), "status", "older than s%d" % newest))
         i = end; continue
     i += 1
 
@@ -194,21 +184,12 @@ for s, e, kind, why in moved:
           "  [whole, no stub]" if is_short((s, e)) else ""))
 parked = [b for b in moved if b[2] in ("parked", "parked-item")]
 retired = [b for b in moved if b[2] not in ("parked", "parked-item")]
-print("newest Status kept: s%d | %d block(s) would move, %d words (%d to log, %d parked) | %d already-retired stub(s) skipped"
-      % (newest, len(moved), words, len(retired), len(parked), len(skipped)))
+print("%d block(s) would move, %d words (%d to log, %d parked) | %d already-retired stub(s) skipped"
+      % (len(moved), words, len(retired), len(parked), len(skipped)))
 
-def figures(ls):             # the two scaffold figures (s117): WARN when over, never a halt
-    sw = 0
-    for k, x in enumerate(ls):
-        st = STATUS.match(x)
-        if st and int(st.group(1)) == newest:
-            j = k + 1
-            while j < len(ls) and ls[j].strip() != "": j += 1
-            sw = len(" ".join(ls[k:j]).split()); break
+def figures(ls):             # the scaffold figure (s117): WARN when over, never a halt
     pw = len(" ".join(ls).split())
-    print("newest Status s%d: %d words (cap %d)%s | plan.md: %d words (budget %d)%s"
-          % (newest, sw, STATUS_CAP, " WARN over cap" if sw > STATUS_CAP else "",
-             pw, PLAN_BUDGET, " WARN over budget" if pw > PLAN_BUDGET else ""))
+    print("plan.md: %d words (budget %d)%s" % (pw, PLAN_BUDGET, " WARN over budget" if pw > PLAN_BUDGET else ""))
 if not moved or not args.apply:
     figures(lines); sys.exit(0)
 
@@ -219,12 +200,11 @@ if ENTRIES:                  # written once: a second run in one session gets it
     while os.path.exists(os.path.join(LOGDIR, name)):
         k += 1; name = "s%d-retired-%d.md" % (args.session, k)
     LOG, where = os.path.join(LOGDIR, name), "`log/%s`" % name
-    where_status = where
 else:
-    where, where_status = "`log.md`", "`log.md` § *%s*" % tag
+    where = "`log.md`"
 out = ["## Retired from plan.md at s%d (%s) — verbatim, in file order" % (args.session, args.date), "",
        "*Moved by `scripts/retire-plan.py` at the s%d close: every block whose head line carried a "
-       "close marker (`*Status sNNN:*` except the newest, `~~`, `[x]`, `DONE`), whole and in file "
+       "close marker (`~~`, `[x]`, `DONE`), whole and in file "
        "order, each leaving its head line and a pointer in `plan.md`. %d block(s), %d words.*"
        % (args.session, len(moved), words), ""]
 last = None
@@ -242,29 +222,15 @@ for s, e, kind, why in parked:
 new_plan = []
 i = 0
 mv = {s: (e, kind) for s, e, kind, why in moved}
-status_run = []              # consecutive Status blocks collapse to one pointer line
-def flush_status():
-    if status_run:
-        lo, hi = min(status_run), max(status_run)
-        rng = "s%d" % lo if lo == hi else "s%d–s%d" % (lo, hi)
-        new_plan.extend(["*Status %s:* retired verbatim to %s." % (rng, where_status), ""])
-        status_run.clear()
 while i < n:
     if i in mv:
         e, kind = mv[i]
-        if kind == "status":
-            status_run.append(int(STATUS.match(lines[i]).group(1)))
-            i = e
-            while i < n and lines[i].strip() == "": i += 1
-            if not (i < n and i in mv and mv[i][1] == "status"):
-                flush_status()
-            continue
         if is_short((i, e)):                 # moves whole; drop one following blank line too
             i = e
             if i < n and lines[i].strip() == "" and new_plan and new_plan[-1].strip() == "": i += 1
             continue
-        if kind == "para":                   # the stub is the bold head alone
-            hm = re.match(r"^\*\*.*?\*\*:?", lines[i])
+        if kind == "para":                   # the stub is the emphasised head alone
+            hm = re.match(r"^(\*\*?)(?!\s).*?\1:?", lines[i])
             new_plan.append(hm.group(0) if hm else lines[i])
         else:
             new_plan.append(lines[i])
@@ -282,7 +248,6 @@ while i < n:
             new_plan.extend(["", "*%s* in %s." % (tag, where)])
         i = e; continue
     new_plan.append(lines[i]); i += 1
-flush_status()
 
 if retired and ENTRIES:
     io.open(LOG, "w", encoding="utf-8").write("\n".join(out) + "\n")

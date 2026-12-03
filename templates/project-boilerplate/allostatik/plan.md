@@ -1,6 +1,6 @@
 # [PROJECT-NAME] — Plan
 
-This file holds the project's **operational state**: where things stand, what's in flight, where it's going, and in what order it gets there. The architecture — what a layer is, how the pieces compose — lives in `CLAUDE.md` and the README. The project's purpose and direction live in `project-instructions.md` and `vision.md`. This file is the live state in between.
+This file holds the project's **plan**: what's in flight, where it's going, and in what order it gets there. Where things stand at the end of a session, and what still puzzles, live in that session's log entry. The architecture — what a layer is, how the pieces compose — lives in `CLAUDE.md` and the README. The project's purpose and direction live in `project-instructions.md` and `vision.md`. This file is the plan in between.
 
 It ships as a lean spine: these section headers plus the discipline for keeping them current. Claude seeds the per-project content at setup and grows it across sessions via the close routine — so unlike the other templates, you won't find blanks to fill in here.
 
@@ -10,18 +10,14 @@ It ships as a lean spine: these section headers plus the discipline for keeping 
 
 Keep this file current at session close, as part of the close routine in `workflow.md` — that routine owns the *how*; this is just what to touch here:
 
-- **Status changed?** Update Current state.
+- **Current state and open questions?** Neither lives here. Both go in the session's log entry, `log/s<N>-outcomes.md`, and the next open reads the newest one.
 - **Item finished or deferred? Mark it.** Strike a done block's head line with `~~`, or put `[parked]` on a deferred
   section's or item's head line with its trigger written into that line. The close moves the body out and leaves the head
   line with a pointer, so nothing is deleted by hand. See `RETIRING.md` in the tool's repo.
 - **New work surfaced?** Add it to Sequenced work, naming its sequencing strategy.
 - **Session done?** Write the session's entry: a new file, `log/s<N>-outcomes.md` (in the files shape, an entry appended to `log.md`).
 
-This file is **operational state** only. Don't duplicate the decisions (locked choices) or the observations (recurring process patterns) — point at them, and let each be the source of truth for its own domain.
-
-## Current state
-
-<!-- A snapshot of where the project stands right now. Claude seeds the shape that fits — a short status list, a small table, or a few lines of prose — and keeps it current at each close. No prescribed format; match it to the project. -->
+This file is **the plan** only. Don't duplicate the session log (where things stand), the decisions (locked choices) or the observations (recurring process patterns) — point at them, and let each be the source of truth for its own domain.
 
 ## Sequenced work in flight
 
@@ -40,10 +36,6 @@ Each item names the **sequencing strategy** that explains its place in the queue
 ## Triggered reviews
 
 <!-- Optional. Conditional maintenance tasks, each naming the trigger that fires it — "when [condition] → review [X]". Claude seeds any the project needs and leaves this empty otherwise; skip the section entirely if there are none. Example: when a core dependency ships a major version → review whether the setup still fits. -->
-
-## Open questions
-
-<!-- A holding area for deferred or not-yet-actionable questions, so they don't get lost between sessions. Claude seeds and maintains these; starts empty. -->
 
 ## Cross-references
 

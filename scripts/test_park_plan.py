@@ -3,11 +3,12 @@
 
 A tiny plan.md with a live section, a `[parked]` section (with a subsection and a
 fenced block inside), a `[parked]` list item (s117), a struck item, a struck
-bold-head paragraph (s117), and one Status. Expected after --apply: the parked
+bold-head paragraph (s117), a struck italic-head paragraph, an unmarked Status and
+a struck one (s161). Expected after --apply: the parked
 section and item are in plan-parked.md verbatim and gone from plan.md but for
 their head lines and pointers; the struck item and paragraph went to log.md, the
 paragraph leaving its bold head and a pointer; the live content is untouched;
-the report prints the Status cap and the plan budget; a second run moves
+the struck Status moved whole; the report prints the plan budget; a second run moves
 nothing. Exit 0 PASS, 1 FAIL.
 """
 import io, os, subprocess, sys, tempfile
@@ -35,7 +36,13 @@ Third line, so the block is long enough to leave a stub.
 
 - **Live item naming a marker** — the hole `STEP-DONE` went through; stays.
 
-*Status s9:* newest, kept.
+*Status s9:* unmarked, stays.
+
+*~~Status s8:~~* struck, so it retires whole.
+
+*~~Old note~~:* an italic head, three lines.
+Second italic line.
+Third italic line.
 
 ## Deferred thing [parked]
 
@@ -67,8 +74,9 @@ def check(cond, msg):
     if not cond: ok = False; print("FAIL:", msg)
 
 dry = run()
-check("4 block(s) would move" in dry and "(2 to log, 2 parked)" in dry, "dry run counts: " + dry.strip().splitlines()[-2])
-check("newest Status s9: 4 words (cap 150)" in dry and "(budget 3000)" in dry, "figures line: " + dry.strip().splitlines()[-1])
+check("6 block(s) would move" in dry and "(4 to log, 2 parked)" in dry, "dry run counts: " + dry.strip().splitlines()[-2])
+figs = dry.strip().splitlines()[-1]
+check(figs.startswith("plan.md: ") and "(budget 3000)" in figs, "one figure, the plan budget, and no Status cap (s161): " + figs)
 run("--apply")
 p, l, k = (io.open(x, encoding="utf-8").read() for x in (plan, log, parked))
 section = PLAN[PLAN.index("## Deferred thing [parked]"):PLAN.index("## Another live section")].rstrip("\n")
@@ -82,11 +90,13 @@ check("Deferred text" not in l, "parked body did NOT go to log.md")
 check("Live item naming a marker" in p and "STEP-DONE" not in l,
       "a head line that NAMES a close marker is not retired (s120: \\bDONE\\b matched inside STEP-DONE)")
 check("Its continuation line." in l and "Retired from plan.md at s9" in l, "struck item went to log.md")
-check("Live text that must not move." in p and "Also stays." in p and "*Status s9:* newest, kept." in p, "live content untouched")
+check("Live text that must not move." in p and "Also stays." in p and "*Status s9:* unmarked, stays." in p, "live content untouched")
 check("- **Deferred item; its claim and trigger live in this line. Trigger: X.** [parked]\n  *Parked at s9 → `knowledge/docs/plan-parked.md`.*" in p, "parked item: head line + indented pointer stay")
 check("Its body, read only when X fires." not in p and "Its body, read only when X fires.\n  A second body line." in k, "parked item body moved to plan-parked.md verbatim")
 check("Its body, read only when X fires." not in l, "parked item body did NOT go to log.md")
 check("**~~Shipped in s1–s3~~:**\n*Retired from plan.md at s9* in `log.md`." in p, "struck paragraph: bold head + pointer stay")
+check("*~~Old note~~:*\n*Retired from plan.md at s9* in `log.md`." in p and "Second italic line.\nThird italic line." in l, "struck italic paragraph: its head + pointer stay, its body went to log.md (s161)")
+check("Status s8" not in p and "*~~Status s8:~~* struck, so it retires whole." in l, "a struck Status line moves whole and leaves nothing (s161)")
 check("Second line of the paragraph." not in p and "history that belongs in the log.\nSecond line of the paragraph.\nThird line" in l, "struck paragraph body went to log.md verbatim")
 check("**Live paragraph.** Unmarked, stays." in p, "unmarked paragraph untouched")
 second = run()

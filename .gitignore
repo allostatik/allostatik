@@ -10,3 +10,5 @@ installers/pip/src/allostatik/templates/
 installers/npm/LICENSE
 installers/pip/LICENSE
 _to_delete_*/
+# the desktop app copies each file sent to Colby here (s154, from allostatik-dev sweep-1)
+Claude outputs/

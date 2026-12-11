@@ -1,0 +1,245 @@
+#!/usr/bin/env python3
+"""test_tasks_integrate.py — check the integrator's half of scripts/tasks.py: --verify, --done, and a task sent back (s134).
+
+Each case builds a throwaway git repository with one task, taken through the worker's
+half (--claim on main, the work on task/a, --close) or, in the W cases (s143), only worked on
+worktree-a as `claude -w a` names it, then runs the integrator's modes.
+Written before the modes exist, and run once against nothing to show every case failing.
+
+Needs git 2.38 or newer, like the worker's close; on an older git it exits 125.
+
+Run from the repo:  python3 scripts/test_tasks_integrate.py     (~10 s)
+"""
+import atexit, datetime, hashlib, os, re, shutil, subprocess, sys, tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+# Lifted at 0.4.0 from the suites of the project tasks.py was written in, where the script sat at
+# scripts/tasks.py. Here each case runs the copy that ships, which a project places at
+# allostatik/scripts/tasks.py when it takes the guard (LANES.md).
+SCRIPT = os.path.join(os.path.dirname(HERE), "templates", "lanes", "allostatik", "scripts", "tasks.py")
+TODAY = datetime.date.today().isoformat()
+failures = []
+
+version = subprocess.run(["git", "--version"], capture_output=True, text=True).stdout.strip()
+if tuple(int(x) for x in re.search(r"(\d+)\.(\d+)", version).groups()) < (2, 38):
+    print("test_tasks_integrate: needs git 2.38 or newer for `git merge-tree --write-tree`; this is " + version)
+    sys.exit(125)
+
+def case(name, ok, detail=""):
+    print(("ok   " if ok else "FAIL ") + name)
+    if not ok:
+        failures.append(name)
+        if detail: print("     " + detail.strip().replace("\n", "\n     ")[:1500])
+
+def fp(cmd): return hashlib.sha256(cmd.encode("utf-8")).hexdigest()[:12]
+
+SECS = ["Start here", "How we got here", "Objective", "What we might learn", "Done looks like",
+        "Questions for the user", "Constraints", "Out of scope", "Blast radius", "Process", "Read first"]
+TF = os.path.join("allostatik", "tasks", "a.md")
+CHECK = "grep -q done a.txt"
+
+def task(touches="a.txt", checks=(CHECK,)):
+    t = ("---\nid: a\ntitle: Do a.\ncategory: test\nstate: queued\napproved: 2026-10-23 Ana\n"
+         "updated: 2026-10-22 s8\nas-of: —\ndepends-on: —\ntouches: %s\nblast-radius: local, reversible\n"
+         "needs: shell\nsize: 1 session\nstrategy: dependency\ntrigger: —\ndiscovered-from: —\n---\n" % touches)
+    for s in SECS:
+        t += "\n## %s\n\n" % s
+        if s == "Done looks like":
+            for c in checks: t += "- `%s` — it holds.\n  - failed 2026-10-23: exit 1 · sha256:%s\n" % (c, fp(c))
+        else: t += "Text.\n"
+    return t + "\n## Where it stands\n\n## Integration note\n"
+
+def git(d, *a, check=True):
+    p = subprocess.run(["git"] + list(a), cwd=d, capture_output=True, text=True)
+    if check and p.returncode != 0: raise RuntimeError("git %s: %s" % (" ".join(a), p.stderr))
+    return p.stdout.strip()
+
+def write(d, rel, text):
+    os.makedirs(os.path.dirname(os.path.join(d, rel)) or d, exist_ok=True)
+    open(os.path.join(d, rel), "w").write(text)
+
+def read(d, rel): return open(os.path.join(d, rel)).read()
+
+def commit(d, msg="c"):
+    if git(d, "status", "--porcelain"): git(d, "add", "-A"); git(d, "commit", "-qm", msg)
+    return git(d, "rev-parse", "--short", "HEAD")
+
+def tasks(d, *a):
+    return subprocess.run([sys.executable, SCRIPT, "--root", d] + list(a), cwd=d, capture_output=True, text=True)
+
+def out(p): return p.stdout + p.stderr
+
+def approved(touches="a.txt", checks=(CHECK,)):
+    """A repository whose main holds one approved task, a, not yet claimed."""
+    d = tempfile.mkdtemp()
+    atexit.register(shutil.rmtree, d, True)   # leave no folder behind (s165: 12,830 had piled up)
+    git(d, "init", "-q", "-b", "main"); git(d, "config", "user.email", "t@t"); git(d, "config", "user.name", "t")
+    write(d, "allostatik/plan.md", "# Plan\n\n<!-- BEGIN tasks -->\n<!-- END tasks -->\n")
+    write(d, "allostatik/session-ledger.md", "OPENED s9 2026-10-23\n")
+    write(d, "a.txt", "start\n"); write(d, "b.txt", "other\n")
+    write(d, TF, task(touches, checks)); asof = commit(d, "base")
+    write(d, TF, read(d, TF).replace("as-of: —", "as-of: %s" % asof)); commit(d, "approve")
+    return d
+
+def in_review(touches="a.txt", checks=(CHECK,), files=(("a.txt", "done\n"),), before_close=None):
+    """A task claimed on main, worked on task/a, closed and committed: state review on the branch."""
+    d = approved(touches, checks)
+    tasks(d, "--claim", "a"); commit(d, "claim")
+    git(d, "checkout", "-q", "-b", "task/a")
+    for rel, text in files: write(d, rel, text)
+    write(d, TF, read(d, TF).rstrip("\n") + "\n\nGoal: Make a.\nSplit: one worker, not split.\n\n"   # the worker's two lines on top (s142, report-opens-with-goal)
+          + "\n\n".join("### %s\n\nText." % h for h in ("What changed", "What I did not do", "My doubts")) + "\n")
+    if before_close: before_close(d)
+    commit(d, "work")
+    pc = tasks(d, "--close", "a"); commit(d, "close")
+    git(d, "checkout", "-q", "main")
+    return d, pc
+
+def worked(files=(("a.txt", "done\n"),), before_commit=None):
+    """A task approved on main and worked on worktree-a, as `claude -w a` names it: never claimed, never closed (s143)."""
+    d = approved()
+    git(d, "checkout", "-q", "-b", "worktree-a")
+    for rel, text in files: write(d, rel, text)
+    if before_commit: before_commit(d)
+    commit(d, "work"); git(d, "checkout", "-q", "main")
+    return d
+
+def worktrees(d): return git(d, "worktree", "list", "--porcelain").count("worktree ")
+
+def clean(d): return git(d, "status", "--porcelain") == ""
+
+# ---------- --verify: the integrator's check of a task in review, before any merge ----------
+
+# V1. The happy path: verified, and nothing written, merged or left behind.
+d, pc = in_review(); main0, wt0 = git(d, "rev-parse", "main"), worktrees(d)
+p = tasks(d, "--verify", "a")
+case("V1 --verify exits 0 and says verified", p.returncode == 0 and "verified" in p.stdout, out(p) + out(pc))
+case("V1 --verify writes and merges nothing, and leaves no worktree behind",
+     p.returncode == 0 and clean(d) and git(d, "rev-parse", "main") == main0 and worktrees(d) == wt0,
+     git(d, "status", "--porcelain") + git(d, "worktree", "list"))
+
+# V2. No branch for the task.
+d, _ = in_review(); git(d, "branch", "-q", "-D", "task/a")
+p = tasks(d, "--verify", "a")
+case("V2 no task/a branch: not verified, naming it", p.returncode == 1 and "task/a" in p.stdout, out(p))
+
+# V4. The finish line rewritten on the branch, record line and all, so the branch agrees with itself.
+def forge(d):
+    s = read(d, TF).replace("`%s`" % CHECK, "`true`").replace("sha256:%s" % fp(CHECK), "sha256:%s" % fp("true"))
+    write(d, TF, s)
+d, pc = in_review(before_close=forge)
+p = tasks(d, "--verify", "a")
+case("V4 a finish line rewritten on the branch, against main's: not verified",
+     p.returncode == 1 and "finish line" in p.stdout, out(p) + out(pc))
+
+# V5. Touches widened on the branch: the integrator reads main's touches, not the worker's.
+def widen(d):
+    write(d, TF, read(d, TF).replace("touches: a.txt", "touches: a.txt, b.txt")); write(d, "b.txt", "edited\n")
+d, pc = in_review(before_close=widen)
+p = tasks(d, "--verify", "a")
+case("V5 touches widened on the branch: not verified, naming the file",
+     p.returncode == 1 and "b.txt" in p.stdout, out(p) + out(pc))
+
+# V7. Main moved the same line since: the merge conflicts.
+d, _ = in_review(); write(d, "a.txt", "theirs\n"); commit(d, "main moves")
+p = tasks(d, "--verify", "a")
+case("V7 a conflict with main: not verified, naming the file", p.returncode == 1 and "conflict" in p.stdout and "a.txt" in p.stdout, out(p))
+
+# V8. The checks pass on the branch and fail on the merge: main gained a file the check forbids.
+two = (CHECK, "test ! -f c.txt")
+d, pc = in_review(checks=two); write(d, "c.txt", "new on main\n"); commit(d, "main adds c.txt")
+wt0 = worktrees(d)
+p = tasks(d, "--verify", "a")
+case("V8 a check that fails on the merge, though it passed on the branch: not verified, naming it",
+     p.returncode == 1 and "check 2" in p.stdout and "merge" in p.stdout, out(p) + out(pc))
+case("V8 a failed verify leaves no worktree behind", p.returncode == 1 and worktrees(d) == wt0 and clean(d), git(d, "worktree", "list"))
+
+# ---------- --done: the integrator, on main, after the merge ----------
+
+# D1. Not merged yet.
+d, _ = in_review(); before = read(d, TF)
+p = tasks(d, "--done", "a")
+case("D1 --done before the merge: not done, nothing written", p.returncode == 1 and "merged" in p.stdout and read(d, TF) == before, out(p))
+
+# D2. Merged with a merge commit: the integrator's pass under each check, done, and nothing else.
+d, _ = in_review(); git(d, "merge", "-q", "--no-ff", "-m", "merge task/a", "task/a")
+before, head = read(d, TF), git(d, "rev-parse", "--short", "HEAD")
+p = tasks(d, "--done", "a")
+lines = before.split("\n")
+want = []
+for l in lines:
+    want.append(l)
+    if l.startswith("  - passed ") and " worker at " in l:
+        want.append("  - passed %s integrator at %s: exit 0 · sha256:%s" % (TODAY, head, fp(CHECK)))
+want = "\n".join(want).replace("state: review", "state: done")
+case("D2 --done exits 0 and says done", p.returncode == 0 and "done" in p.stdout, out(p))
+case("D2 --done writes the integrator's pass after the worker's, state done, and nothing else", read(d, TF) == want, read(d, TF))
+case("D2 only the task file is left changed", git(d, "status", "--porcelain") == "M " + TF, git(d, "status", "--porcelain"))
+
+# D3. A squash merge loses the branch's commits from main's history: not done.
+d, _ = in_review(); git(d, "merge", "-q", "--squash", "task/a"); commit(d, "squash")
+p = tasks(d, "--done", "a")
+case("D3 a squash merge: not done, asking for a merge commit", p.returncode == 1 and "merge commit" in p.stdout, out(p))
+
+# D4. A check that fails on main after the merge.
+d, _ = in_review(); git(d, "merge", "-q", "--no-ff", "-m", "m", "task/a"); write(d, "a.txt", "broken\n"); commit(d, "breaks it")
+before = read(d, TF)
+p = tasks(d, "--done", "a")
+case("D4 a check failing on main: not done, nothing written", p.returncode == 1 and "check 1" in p.stdout and read(d, TF) == before, out(p))
+
+# D5. Off main.
+d, _ = in_review(); git(d, "merge", "-q", "--no-ff", "-m", "m", "task/a"); git(d, "checkout", "-q", "-b", "elsewhere")
+p = tasks(d, "--done", "a")
+case("D5 --done off main refuses", p.returncode == 2 and "main" in p.stderr, out(p))
+
+# ---------- A worker started by `claude -w`: no claim, no close (s143, parallel-promote) ----------
+
+# W1. The guard alone: verified, and nothing written, merged or left behind.
+d = worked(); main0, wt0 = git(d, "rev-parse", "main"), worktrees(d)
+p = tasks(d, "--verify", "a")
+case("W1 --verify passes a task on worktree-a that was never claimed or closed", p.returncode == 0 and "verified" in p.stdout, out(p))
+case("W1 --verify writes and merges nothing, and leaves no worktree behind",
+     p.returncode == 0 and clean(d) and git(d, "rev-parse", "main") == main0 and worktrees(d) == wt0,
+     git(d, "status", "--porcelain") + git(d, "worktree", "list"))
+
+# W2. An edit outside main's touches.
+d = worked(files=(("a.txt", "done\n"), ("b.txt", "edited\n")))
+p = tasks(d, "--verify", "a")
+case("W2 worktree-a with an edit outside touches: not verified, naming the file", p.returncode == 1 and "b.txt" in p.stdout, out(p))
+
+# W3. The finish line rewritten on the branch, record line and all.
+d = worked(before_commit=forge)
+p = tasks(d, "--verify", "a")
+case("W3 worktree-a with its finish line rewritten: not verified", p.returncode == 1 and "finish line" in p.stdout, out(p))
+
+# W4. Merged with a merge commit: done, with the integrator's pass and no worker's.
+d = worked(); git(d, "merge", "-q", "--no-ff", "-m", "merge worktree-a", "worktree-a")
+p = tasks(d, "--done", "a"); s = read(d, TF)
+case("W4 --done marks worktree-a's task done after a merge commit, with no worker pass",
+     p.returncode == 0 and "state: done" in s and s.count(" integrator at ") == 1 and " worker at " not in s, out(p) + s)
+
+# W5. Two branches for one task: which one was reviewed is not the script's guess.
+d = worked(); git(d, "branch", "task/a", "worktree-a")
+p = tasks(d, "--verify", "a")
+case("W5 both task/a and worktree-a: not verified, naming both", p.returncode == 1 and "task/a" in p.stdout and "worktree-a" in p.stdout, out(p))
+
+# W6. A tag named main, pushed with touches widened: --verify reads the branch called main, never the tag.
+d = worked(files=(("a.txt", "done\n"), ("b.txt", "edited\n")))
+git(d, "checkout", "-q", "-b", "widened"); write(d, TF, read(d, TF).replace("touches: a.txt", "touches: a.txt, b.txt"))
+commit(d, "widen"); git(d, "tag", "main"); git(d, "checkout", "-q", "main"); git(d, "branch", "-q", "-D", "widened")
+p = tasks(d, "--verify", "a")
+case("W6 a tag named main that widens touches: not verified, naming the file", p.returncode == 1 and "b.txt" in p.stdout, out(p))
+
+# ---------- A task sent back: the worker resumes on its branch, in review ----------
+
+# B1. --start and --close accept a task in review on its own branch, and a second close adds a second pass.
+d, _ = in_review(); git(d, "checkout", "-q", "task/a")
+ps = tasks(d, "--start", "a")
+case("B1 --start accepts a task sent back in review", ps.returncode == 0 and "start ok" in ps.stdout, out(ps))
+write(d, "a.txt", "done\nagain\n"); commit(d, "fix")
+pc = tasks(d, "--close", "a")
+case("B1 a second --close passes and adds a second worker pass under the check",
+     pc.returncode == 0 and read(d, TF).count("  - passed ") == 2, out(pc) + read(d, TF))
+
+print("%d failed" % len(failures) if failures else "all passed")
+sys.exit(1 if failures else 0)

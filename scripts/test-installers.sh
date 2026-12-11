@@ -1358,5 +1358,23 @@ else
   bad "the hand steps' own suite fails:"; printf '%s\n' "$out" | grep '^  FAIL' || true
 fi
 
+# Case 35 (0.4.0): tasks.py's own suites. The guard's script is offered, never placed, and it
+# shipped with no test: its five suites stayed in the project it was written in. They are lifted
+# here and run against the copy that ships. They run side by side, since two of them build a
+# repository a case and take most of a minute one after the other. A suite that exits 125 could
+# not run here: it needs git 2.38 or newer, as tasks.py's own trial merge does. That is said as a
+# failure, since a check that could not run has not passed.
+say ""
+say "case 35: tasks.py's own suites, run against the copy that ships (0.4.0)"
+TS="test_tasks.py test_tasks_worker.py test_tasks_integrate.py test_tasks_done_on_main.py test_tasks_verify_keeps_folders.py"
+for t in $TS; do ( rc=0; python3 "$ROOT/scripts/$t" > "$WORK/$t.out" 2>&1 || rc=$?; echo "$rc" > "$WORK/$t.rc" ) & done   # || keeps set -e from ending the job before its exit status is written
+wait
+for t in $TS; do
+  rc="$(cat "$WORK/$t.rc" 2>/dev/null || echo missing)"; n="$(grep -c '^ok ' "$WORK/$t.out" 2>/dev/null || true)"
+  if [ "$rc" = 0 ] && [ "${n:-0}" -gt 0 ]; then ok "$t passes ($n cases)"
+  elif [ "$rc" = 125 ]; then bad "$t cannot run here: $(head -1 "$WORK/$t.out")"
+  else bad "$t fails (exit $rc):"; grep '^FAIL ' "$WORK/$t.out" || tail -3 "$WORK/$t.out" || true; fi
+done
+
 say "passed: $PASS  failed: $FAIL"
 [ "$FAIL" -eq 0 ]

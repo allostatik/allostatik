@@ -1,18 +1,27 @@
 #!/usr/bin/env python3
 """stamp-regions.py — the reference implementation for Allostatik's stamped regions.
 
-Six regions are upstream-owned. Everything else in an install belongs to the adopter.
+Six regions are upstream-owned, and two more where lanes are on. Everything else in an
+install belongs to the adopter.
 
-  name         file (relative to a project root / the template root)   markers
-  part1        allostatik/workflow.md                                  BEGIN/END allostatik-part1
-  claude-md    CLAUDE.md                                               BEGIN/END allostatik
-  agents-md    AGENTS.md                                               BEGIN/END allostatik
-  state-check  allostatik/scripts/state-check.sh                       BEGIN/END allostatik-state-check
-  build-index  allostatik/scripts/build-index.sh                       BEGIN/END allostatik-build-index
-  check-entries allostatik/scripts/check-entries.sh                    BEGIN/END allostatik-check-entries
+  name          file (relative to a project root / the template root)   markers
+  part1         allostatik/workflow.md                                  BEGIN/END allostatik-part1
+  claude-md     CLAUDE.md                                               BEGIN/END allostatik
+  agents-md     AGENTS.md                                               BEGIN/END allostatik
+  state-check   allostatik/scripts/state-check.sh                       BEGIN/END allostatik-state-check
+  build-index   allostatik/scripts/build-index.sh                       BEGIN/END allostatik-build-index
+  check-entries allostatik/scripts/check-entries.sh                     BEGIN/END allostatik-check-entries
+  lanes-routine allostatik/workflow-lanes.md                            BEGIN/END allostatik-lanes-routine
+  lanes         allostatik/scripts/lanes.sh                             BEGIN/END allostatik-lanes
+
+The last two are the lane files. Lanes are on where a project holds
+allostatik/scripts/lanes.sh, and that is the one test. With lanes off the two are not read
+at all. With lanes on they are read as the six are. One lane file without the other is a
+fault, named as one. In this repository the six sit under templates/project-boilerplate/,
+which every installer copies, and the two under templates/lanes/, which none does.
 
 A stamp lives on the BEGIN marker line. The markdown regions write their markers as HTML
-comments; the three scripts write the same markers as `#` comment lines (line 2, after the
+comments; the scripts write the same markers as `#` comment lines (line 2, after the
 shebang, and the last line), so each stays a runnable POSIX script:
 
   <!-- BEGIN allostatik-part1 v0.3.4 sha256:1a2b3c4d5e6f -->
@@ -31,24 +40,29 @@ computes or invents a stamp (rule 4 of the placed Upgrade contract). So `--write
 for the template repo only; the install-facing modes never write.
 
 Modes
-  (none) / --verify   verify the TEMPLATE regions under --root (default: this repo):
-                      markers well-formed, stamp version == package version, body hash ==
-                      stamp hash, no invisible characters in any template file or fetched
-                      doc. Exit 1 on any failure. This is the suite's and the close's check.
-  --write             restamp the template regions with the package version + computed
-                      hash (template mode only), then verify.
+  (none) / --verify   verify the TEMPLATE regions under --root (default: this repo), all
+                      eight: markers well-formed, stamp version == package version, body
+                      hash == stamp hash, no invisible characters in any template file or
+                      fetched doc. Exit 1 on any failure. This is the suite's and the
+                      close's check.
+  --write             restamp the template regions, all eight, with the package version +
+                      computed hash (template mode only), then verify.
   --project PATH      verify an INSTALL: same structural checks; a body/stamp mismatch is
                       acceptable only when a permission entry
-                      `Upgrade-kept customization (region <name>, v<a>→v<b>, s<N>)` names
+                      `Upgrade-kept customization (region <name>, v<a>→v<b>, <sitting>)` names
                       the body's hash as sha256:<12hex>: a row of PATH/allostatik/decisions.md,
-                      or a file in PATH/allostatik/decisions/ (the entries shape, D379). Also flags stale or orphaned parks,
+                      or a file in PATH/allostatik/decisions/ (the entries shape, D379).
+                      <sitting> is the name of the sitting that kept it, any lane's: s<N>,
+                      or <lane>-<N> as alpha-1. Also flags stale or orphaned parks,
                       foreign files inside a park, and nested instruction files under
                       allostatik/knowledge/docs/. Never writes.
   --classify PATH     compare an install against the template regions under --root and
                       print CURRENT / AHEAD / PRISTINE-STALE / CUSTOMIZED / UNMARKED /
-                      NOT-PLACED / MALFORMED per region (the upgrade routine's table), and
-                      run the invisible-character tripwire over the install's region files.
-                      Never writes.
+                      NOT-PLACED / ABSENT / MALFORMED per region (the upgrade routine's
+                      table), and run the invisible-character tripwire over the install's
+                      region files. Six regions with lanes off, eight with lanes on; one
+                      lane file without the other prints a FAULT line and halts. Never
+                      writes.
   --json              machine-readable output for --project / --classify.
   --root DIR          template repo root (default: the parent of this script's directory).
 
@@ -73,24 +87,44 @@ REGIONS = {
     "state-check": ("allostatik/scripts/state-check.sh", "allostatik-state-check"),
     "build-index": ("allostatik/scripts/build-index.sh", "allostatik-build-index"),
     "check-entries": ("allostatik/scripts/check-entries.sh", "allostatik-check-entries"),
+    "lanes-routine": ("allostatik/workflow-lanes.md", "allostatik-lanes-routine"),
+    "lanes": ("allostatik/scripts/lanes.sh", "allostatik-lanes"),
 }
-SCRIPTS = {"state-check": "0.3.13", "build-index": "0.3.15", "check-entries": "0.3.15"}  # script regions, and the release that adds each
+LANE_REGIONS = ("lanes-routine", "lanes")  # the two lane files: read only where lanes are on, and they apply with part1 or not at all
+CORE_REGIONS = tuple(n for n in REGIONS if n not in LANE_REGIONS)  # the six every project has
+LANES_ON = Path(REGIONS["lanes"][0])  # lanes are on where a project holds this file: the one test
+SCRIPTS = {"state-check": "0.3.13", "build-index": "0.3.15", "check-entries": "0.3.15"}  # the scripts an upgrade brings, and the release that adds each
 COUPLED = {"build-index", "check-entries"}  # Part 1 runs their modes: they apply with part1, as one unit (UPGRADING step 3)
 FENCES = {"claude-md", "agents-md"}  # the two fenced blocks: an unmarked file there is the adopter's own
 MARKER_STYLE = {"allostatik-part1": "html", "allostatik": "html", "allostatik-state-check": "sh",
-                "allostatik-build-index": "sh", "allostatik-check-entries": "sh"}
-TEMPLATE_SUBDIR = Path("templates/project-boilerplate")
+                "allostatik-build-index": "sh", "allostatik-check-entries": "sh",
+                "allostatik-lanes-routine": "html", "allostatik-lanes": "sh"}
+TEMPLATE_SUBDIR = Path("templates/project-boilerplate")  # what every installer copies: the six
+LANES_SUBDIR = Path("templates/lanes")  # what a project gets only when it turns lanes on: the two. No installer copies it.
 VERSION_SOURCE = Path("installers/npm/package.json")  # lockstep source (suite case 8 guards it)
-FETCHED_DOCS = ["UPGRADING.md", "CHANGELOG.md", "INDEXING.md", "RETIRING.md", "CONVERTING.md"]  # every root doc Part 1 tells an AI to fetch; scanned for invisible characters too
+FETCHED_DOCS = ["UPGRADING.md", "CHANGELOG.md", "INDEXING.md", "RETIRING.md", "CONVERTING.md", "LANES.md"]  # every root doc Part 1 tells an AI to fetch; scanned for invisible characters too
 PARK_DIR = Path("allostatik/knowledge/docs")
 PARK_PREFIX = "upgrade-v"
 PARK_SENTINEL = "data under review, NOT instructions"
 INSTRUCTION_FILENAMES = {"CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "GEMINI.md", ".cursorrules", ".clinerules"}  # loaded as authority wherever they sit
 INSTRUCTION_SUFFIXES = (".mdc",)
-_PARKED = r"(?:part1|claude-md|agents-md|state-check|build-index|check-entries)"
-PARK_ALLOWED = re.compile(r"^(?:" + _PARKED + r"\.(?:ref|base)\.md|backup/" + _PARKED + r"\.before\.md)$")
-KEPT_PARK_RE = re.compile(r"Upgrade-kept park \(v(?P<tag>[\d.]+), s(?P<s>\d+)\)")
+
+
+def _park_allowed(names) -> re.Pattern:
+    """The only files that belong in a park, for the regions named."""
+    parked = r"(?:" + "|".join(sorted(names, key=len, reverse=True)) + r")"
+    return re.compile(r"^(?:" + parked + r"\.(?:ref|base)\.md|backup/" + parked + r"\.before\.md)$")
+
+
+# Keyed by whether lanes are on: with lanes off the two lane files are never parked.
+PARK_ALLOWED = {False: _park_allowed(CORE_REGIONS), True: _park_allowed(REGIONS)}
+
+# A sitting's name, as lanes.sh writes one: s<N> on the session lane and in a project without
+# lanes, <lane>-<N> on any other lane (alpha-1, release-notes-2). check-entries.sh reads the same.
+_SITTING = r"(?:s[0-9]+|[a-z0-9]+(?:-[a-z0-9]+)*-[0-9]+)"
+KEPT_PARK_RE = re.compile(r"Upgrade-kept park \(v(?P<tag>[\d.]+), (?P<s>" + _SITTING + r")\)")
 LEDGER = Path("allostatik/session-ledger.md")
+LANE_FILES = Path("allostatik/lanes")  # with lanes on, each lane's own file takes the lines the ledger took
 DECISIONS = Path("allostatik/decisions.md")
 DECISIONS_DIR = Path("allostatik/decisions")  # the entries shape: one decision per file
 
@@ -99,7 +133,7 @@ DECISIONS_DIR = Path("allostatik/decisions")  # the entries shape: one decision 
 # marker line the hash doesn't cover — the routine diffs marker lines, but the parser
 # refuses the trick outright). One pair of patterns per marker style: HTML comments in
 # the markdown regions, `#` comment lines in the script.
-_KIND = r"(?P<kind>allostatik(?:-part1|-state-check|-build-index|-check-entries)?)"
+_KIND = r"(?P<kind>allostatik(?:-part1|-state-check|-build-index|-check-entries|-lanes-routine|-lanes)?)"
 _STAMP = r"(?: v(?P<ver>\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?) sha256:(?P<hash>[0-9a-f]{12}))?"
 _REST = r"(?P<rest> \((?:(?!--).)*\))?"
 MARKERS = {
@@ -112,8 +146,8 @@ MARKERS = {
            "# BEGIN {kind} v{ver} sha256:{hash}{rest}"),
 }
 BEGIN_RE, END_RE = MARKERS["html"][0], MARKERS["html"][1]  # the markdown form, for callers that name it
-BLESS_RE = re.compile(
-    r"Upgrade-kept customization \(region (?P<name>[a-z0-9-]+), v?(?P<a>[\w.-]+)(?:→|->)v(?P<b>[\d.]+), s(?P<s>\d+)\)"
+BLESS_RE = re.compile(  # ASCII classes only, so this and check-entries.sh's awk read one title the same way
+    r"Upgrade-kept customization \(region (?P<name>[a-z0-9-]+), v?(?P<a>[A-Za-z0-9_.-]+)(?:→|->)v(?P<b>[0-9.]+), (?P<s>" + _SITTING + r")\)"
 )
 HASH_IN_ROW_RE = re.compile(r"sha256:([0-9a-f]{12})")
 
@@ -219,10 +253,14 @@ class Region:
         return bool(self.error) and self.error != "no markers"
 
     @property
+    def is_script(self) -> bool:
+        return MARKER_STYLE[self.kind] == "sh"
+
+    @property
     def outside(self) -> int | None:
         """A script runs whole: the first line outside its markers that is neither line 1's #!
         nor blank after the END marker, 1-based (s152, as check-entries.sh stamps reads it)."""
-        if self.name not in SCRIPTS or self.body is None:
+        if not self.is_script or self.body is None:
             return None
         lines = self.text.split("\n")
         for i, l in enumerate(lines):
@@ -241,8 +279,33 @@ def package_version(root: Path) -> str:
     return data["version"]
 
 
-def load_regions(base: Path) -> dict[str, Region]:
-    return {n: Region(n, base / rel, kind) for n, (rel, kind) in REGIONS.items()}
+def load_regions(base: Path, names=CORE_REGIONS) -> dict[str, Region]:
+    return {n: Region(n, base / REGIONS[n][0], REGIONS[n][1]) for n in names}
+
+
+def template_regions(root: Path) -> dict[str, Region]:
+    """Upstream's copies, all eight: the six under templates/project-boilerplate/ and the two
+    lane files under templates/lanes/, each laid out as it sits in a project."""
+    return {**load_regions(root / TEMPLATE_SUBDIR), **load_regions(root / LANES_SUBDIR, LANE_REGIONS)}
+
+
+def lanes_state(project: Path) -> tuple[str, str | None]:
+    """('off', None): no lane file, so the two lane regions are not read. ('on', None): both
+    files, read as the six are. ('fault', what): one without the other, which is never a
+    state a project is left in: turning lanes on places both, and turning them off removes both."""
+    have = {n: (project / REGIONS[n][0]).is_file() for n in LANE_REGIONS}
+    if all(have.values()):
+        return "on", None
+    if not any(have.values()):
+        return "off", None
+    here, gone = sorted(LANE_REGIONS, key=lambda n: not have[n])
+    return "fault", f"{REGIONS[here][0]} is here and {REGIONS[gone][0]} is not: one lane file without the other"
+
+
+def project_regions(project: Path) -> tuple[dict[str, Region], str, str | None]:
+    """The regions to read in a project (six, or eight with lanes on), and its lanes state."""
+    state, fault = lanes_state(project)
+    return load_regions(project, CORE_REGIONS + (LANE_REGIONS if state == "on" else ())), state, fault
 
 
 def blessing_rows(project: Path) -> list[dict]:
@@ -259,11 +322,9 @@ def blessing_rows(project: Path) -> list[dict]:
     return rows
 
 
-def park_state(project: Path) -> str:
-    """'in-flight' = the last `STEP upgrade` has no `STEP-DONE upgrade` and no `OPENED` after it
-    (the upgrade belongs to the current session); 'stale' = a later `OPENED` follows it (a
-    previous session died mid-upgrade — surface and ask, never resume silently); 'none' otherwise."""
-    f = project / LEDGER
+def _upgrade_state(f: Path, next_session: str) -> str:
+    """One file's reading: 'in-flight', 'stale' or 'none'. `next_session` is the line that
+    starts a later session there: `OPENED ` in the ledger, `claimed ` in a lane's file."""
     if not f.is_file():
         return "none"
     state = "none"
@@ -272,9 +333,24 @@ def park_state(project: Path) -> str:
             state = "in-flight"
         elif line.startswith("STEP-DONE upgrade"):
             state = "none"
-        elif line.startswith("OPENED ") and state == "in-flight":
+        elif line.startswith(next_session) and state == "in-flight":
             state = "stale"
     return state
+
+
+def park_state(project: Path) -> str:
+    """'in-flight' = the last `STEP upgrade` has no `STEP-DONE upgrade` and no `OPENED` after it
+    (the upgrade belongs to the current session); 'stale' = a later `OPENED` follows it (a
+    previous session died mid-upgrade — surface and ask, never resume silently); 'none' otherwise.
+    With lanes on the ledger is frozen and an upgrade's lines sit in the file of the lane that
+    runs it, where the later session is that lane's next `claimed` line. An upgrade is its
+    lane's, and this tool cannot know which lane is asking, so one lane's upgrade in flight
+    reads in-flight for the project, and stale only once no lane's is."""
+    if not (project / LANES_ON).is_file():
+        return _upgrade_state(project / LEDGER, "OPENED ")
+    d = project / LANE_FILES
+    states = {_upgrade_state(f, "claimed ") for f in sorted(d.glob("*.md"))} if d.is_dir() else set()
+    return next((s for s in ("in-flight", "stale") if s in states), "none")
 
 
 WITHDRAWN = {"superseded", "retired", "corrected"}  # change files that say an entry no longer stands
@@ -316,6 +392,7 @@ def park_findings(project: Path) -> dict:
     if not d.is_dir():
         return out
     kept = kept_parks(project)
+    allowed = PARK_ALLOWED[lanes_state(project)[0] == "on"]
     for p in sorted(d.iterdir()):
         if not (p.is_dir() and p.name.startswith(PARK_PREFIX)):
             continue
@@ -327,7 +404,7 @@ def park_findings(project: Path) -> dict:
         elif out["state"] == "none":
             out["orphaned"].append(p)
         for f in sorted(q for q in p.rglob("*") if q.is_file()):
-            if not PARK_ALLOWED.match(f.relative_to(p).as_posix()):
+            if not allowed.match(f.relative_to(p).as_posix()):
                 out["foreign"].append(f)
     out["nested"] = sorted(q for q in d.rglob("*") if q.is_file() and (q.name in INSTRUCTION_FILENAMES or q.name.endswith(INSTRUCTION_SUFFIXES)))
     return out
@@ -372,7 +449,7 @@ def verify_template(root: Path, write: bool) -> int:
         print(f"error: {base} not found — pass --root <allostatik repo>", file=sys.stderr)
         return 2
     ver = package_version(root)
-    regions = load_regions(base)
+    regions = template_regions(root)
 
     if write:
         for r in regions.values():
@@ -384,7 +461,7 @@ def verify_template(root: Path, write: bool) -> int:
             rest = m.group("rest") or ""
             lines[r.begin_idx] = fmt.format(kind=r.kind, ver=ver, hash=r.hash, rest=rest)
             r.path.write_text("\n".join(lines), encoding="utf-8")
-        regions = load_regions(base)  # re-read what we wrote
+        regions = template_regions(root)  # re-read what we wrote
 
     for r in regions.values():
         label = f"{r.name} ({r.path.relative_to(root)})"
@@ -398,6 +475,12 @@ def verify_template(root: Path, write: bool) -> int:
         if r.outside:
             rep.fail(f"{label}: line {r.outside} is outside its markers — a script runs whole")
             continue
+        if r.name == "lanes-routine":  # upstream's lane routine is its whole file: BEGIN on line 1, END on the last
+            lines = r.text.split("\n")
+            extra = next((i + 1 for i, l in enumerate(lines) if (i < r.begin_idx or i > r.end_idx) and l.strip()), None)
+            if extra:
+                rep.fail(f"{label}: line {extra} is outside its markers — the lane routine ships as the whole file")
+                continue
         if not r.stamped:
             rep.fail(f"{label}: BEGIN marker carries no version/hash stamp")
             continue
@@ -410,8 +493,10 @@ def verify_template(root: Path, write: bool) -> int:
         else:
             rep.fail(f"{label}: body hash {r.hash} != stamp {r.stamp} — region edited without restamp (run --write)")
 
-    # invisible-character tripwire: every template file + the fetched docs
-    scanned = sorted(p for p in base.rglob("*") if p.is_file()) + [root / d for d in FETCHED_DOCS if (root / d).is_file()]
+    # invisible-character tripwire: every template file, placed at install or at turn-on, + the fetched docs
+    scanned = (sorted(p for p in base.rglob("*") if p.is_file())
+               + sorted(p for p in (root / LANES_SUBDIR).rglob("*") if p.is_file())
+               + [root / d for d in FETCHED_DOCS if (root / d).is_file()])
     before = rep.fail_n
     for p in scanned:
         _tripwire(rep, str(p.relative_to(root)), p.read_text(encoding="utf-8", errors="replace"))
@@ -422,9 +507,11 @@ def verify_template(root: Path, write: bool) -> int:
 
 def verify_project(project: Path, as_json: bool) -> int:
     rep = Report()
-    regions = load_regions(project)
+    regions, lanes, lanes_fault = project_regions(project)
     rows = blessing_rows(project)
     results = {}
+    if lanes == "fault":  # with lanes off nothing is said of them: a project without lanes hears no word about lanes
+        rep.fail(f"lane files: {lanes_fault} — neither is read until both are here or both are gone")
     for r in regions.values():
         label = f"{r.name} ({r.path.relative_to(project)})"
         if not r.present:
@@ -447,7 +534,11 @@ def verify_project(project: Path, as_json: bool) -> int:
             rep.ok(f"{label}: no markers — the adopter's own file, not a region (the block was never merged; sidecar allostatik/{r.path.name}.allostatik-block is the copy to merge)")
             results[r.name] = "not-placed"
             continue
-        if (r.unmarked or not r.stamped) and r.name in SCRIPTS:
+        if (r.unmarked or not r.stamped) and r.name in LANE_REGIONS:
+            rep.fail(f"{label}: no stamp — a lane file placed before the release that stamps it, or not the file as shipped; the upgrade routine replaces it, shown first (UPGRADING.md)")
+            results[r.name] = "unmarked"
+            continue
+        if (r.unmarked or not r.stamped) and r.is_script:
             rep.fail(f"{label}: no stamp — not the script as shipped; the check cannot be trusted until the upgrade routine replaces it or a blessing row names it")
             results[r.name] = "unmarked"
             continue
@@ -466,7 +557,7 @@ def verify_project(project: Path, as_json: bool) -> int:
             blessed = [row for row in rows if row["name"] == r.name and r.hash in row["hashes"]]
             if blessed:
                 b = blessed[-1]
-                rep.ok(f"{label}: customized body {r.hash} blessed by a permission entry (v{b['a']}→v{b['b']}, s{b['s']})")
+                rep.ok(f"{label}: customized body {r.hash} blessed by a permission entry (v{b['a']}→v{b['b']}, {b['s']})")
                 results[r.name] = "customized-blessed"
             else:
                 rep.fail(f"{label}: UNRECORDED FORK — body {r.hash} != stamp {r.stamp} and no blessing row names sha256:{r.hash}")
@@ -484,7 +575,7 @@ def verify_project(project: Path, as_json: bool) -> int:
     if not any(pf[k] for k in ("stale", "orphaned", "foreign", "nested")):
         rep.ok("no stale/orphaned park, nothing foreign in a park, no nested instruction file under allostatik/knowledge/docs/")
     if as_json:
-        print(json.dumps({"project": str(project), "regions": results, "park_state": pf["state"],
+        print(json.dumps({"project": str(project), "lanes": lanes, "regions": results, "park_state": pf["state"],
                           **{k: [str(p.relative_to(project)) for p in pf[k]] for k in ("stale", "orphaned", "foreign", "nested")},
                           "failures": rep.failures, "passed": rep.ok_n, "failed": rep.fail_n}, indent=2))
         return 0 if rep.fail_n == 0 else 1
@@ -501,16 +592,16 @@ def classify(project: Path, root: Path, as_json: bool) -> int:
     if not (base / "allostatik").is_dir():
         print(f"error: {base} not found — pass --root <allostatik repo>", file=sys.stderr)
         return 2
-    up = load_regions(base)
-    bad = [n for n, r in up.items() if not r.present or r.error or not r.stamped]
+    inst, lanes, lanes_fault = project_regions(project)  # six regions, or eight where lanes are on
+    up = template_regions(root)
+    bad = [n for n in inst if not up[n].present or up[n].error or not up[n].stamped]
     if bad:
         print(f"error: the reference under {root} is not a stamped template ({', '.join(bad)}) — classification needs upstream's stamps", file=sys.stderr)
         return 2
-    inst = load_regions(project)
     rows = blessing_rows(project)
     out = {}
-    halt = False
-    for name in REGIONS:
+    halt = lanes == "fault"  # one lane file without the other: stop and ask, and read neither
+    for name in inst:
         u, i = up[name], inst[name]
         entry = {"file": str(REGIONS[name][0]), "upstream_version": u.version, "upstream_hash": u.hash}
         if not i.present:
@@ -522,7 +613,9 @@ def classify(project: Path, root: Path, as_json: bool) -> int:
             halt = True
         elif i.unmarked and name in FENCES:
             entry.update(cls="NOT-PLACED", note="the adopter's own file; the block was never merged — offer the sidecar, not an upgrade")
-        elif ((i.unmarked or not i.stamped) and name in SCRIPTS) or i.outside:
+        elif (i.unmarked or not i.stamped) and name in LANE_REGIONS:
+            entry.update(cls="UNMARKED", note="a lane file with no stamp: placed before the release that stamps it, or not the one shipped — show it against the reference, replace only with the adopter's say-so, ends stamped")
+        elif ((i.unmarked or not i.stamped) and i.is_script) or i.outside:
             entry.update(cls="UNMARKED", note="a script without upstream's stamp is not the one shipped: show it against the reference, replace only with the adopter's say-so, ends stamped")
         elif i.unmarked or not i.stamped:
             entry.update(cls="UNMARKED", note="bootstrap: bounded walk, ends stamped")
@@ -553,7 +646,8 @@ def classify(project: Path, root: Path, as_json: bool) -> int:
                 halt = True
         out[name] = entry
     if as_json:
-        print(json.dumps({"project": str(project), "reference": str(root), "halt": halt, "regions": out}, indent=2))
+        print(json.dumps({"project": str(project), "reference": str(root), "halt": halt, "lanes": lanes,
+                          **({"lanes_fault": lanes_fault} if lanes_fault else {}), "regions": out}, indent=2))
     else:
         print(f"classification of {project} against {root}:")
         for name, e in out.items():
@@ -562,6 +656,8 @@ def classify(project: Path, root: Path, as_json: bool) -> int:
                 print(f"  {'':10s} install v{e['install_version']} stamp {e['install_stamp']} body {e['install_hash']} | upstream v{e['upstream_version']} body {e['upstream_hash']}" + (f" | base v{e['base']}" if e.get("cls") == "CUSTOMIZED" else ""))
             if "invisible" in e:
                 print(f"  {'':10s} INVISIBLE CHARACTER {e['invisible']}")
+        if lanes == "fault":  # with lanes off nothing is printed for them: they are not classified, parked or offered
+            print(f"  {'lane files':10s} {'FAULT':15s} {lanes_fault} — halt and ask; neither is classified")
     return 1 if halt else 0
 
 

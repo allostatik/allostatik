@@ -743,6 +743,15 @@ sys.exit(1 if bad else 0)
 PY
 then ok "plan retirement: RETIRING.md ships, close step 2 points at it, test_park_plan.py passes"
 else bad "plan retirement is incoherent across RETIRING.md, close step 2 and scripts/"; fi
+# Neither Python test may leave a folder behind (0.4.0). test_park_plan.py left one in the temp
+# folder each time it ran, so every run of this suite left one more. Each test is run here with a
+# temp folder of its own, which must be empty after.
+TD="$WORK/tmpdir"; mkdir -p "$TD"
+for t in test_park_plan.py test_make_index.py; do
+  TMPDIR="$TD" python3 "$ROOT/scripts/$t" >/dev/null 2>&1 || true
+  left="$(ls -A "$TD")"
+  [ -z "$left" ] && ok "$t leaves nothing behind in the temp folder" || { bad "$t left behind in the temp folder: $left"; rm -rf "$TD"; mkdir -p "$TD"; }
+done
 
 # --- Case 21: a routine can say it could not check (0.3.12). Six properties, one
 #     seam: a step that cannot be verified must have somewhere to go that is not

@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-lanes v0.3.16 sha256:000000000000
+# BEGIN allostatik-lanes v0.4.0 sha256:6dad9e762e72
 # lanes.sh — the lane steps (tasks/lanes.md, Shape after 16 and 17). Several sessions work one
 # project at once, each in its own lane, and none waits on another's close. A lane is a branch,
 # lane/NAME, and a file, allostatik/lanes/NAME.md, that only that lane writes.

@@ -1,4 +1,4 @@
-<!-- BEGIN allostatik-part1 v0.3.16 sha256:16f5ffffa15d -->
+<!-- BEGIN allostatik-part1 v0.4.0 sha256:dd8797046538 -->
 # Workflow
 
 This file holds the routines Claude runs at the start and end of every session in this project, plus the project-specific pieces those routines need. It's the operational half of your project config — identity, purpose, and domain context live in `project-instructions.md`; this file is procedure.

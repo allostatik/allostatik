@@ -7,7 +7,14 @@
 # templates. Requires: bash, node >=18, python3 >=3.9. Network NOT required
 # (init.sh is exercised from the local checkout, which uses its local-clone path).
 #
-# Usage: scripts/test-installers.sh
+# Usage: bash scripts/test-installers.sh
+#
+# This is a bash script. Run under sh it reached the first process substitution, stopped on a
+# syntax error, and left exit status 0, which reads as a pass. So it says so and stops first.
+if [ -z "${BASH_VERSION:-}" ] || shopt -oq posix 2>/dev/null; then
+  echo "test-installers.sh: run this with bash (bash scripts/test-installers.sh), not sh; nothing was tested" >&2
+  exit 2
+fi
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

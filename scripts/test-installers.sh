@@ -313,7 +313,16 @@ I="$WORK/inst"; rm -rf "$I"; mkdir -p "$I"; cp -R "$BP/." "$I/"
 python3 "$SR" --project "$I" >/dev/null 2>&1 && ok "fresh install passes --project" || bad "fresh install fails --project"
 # Keyed on text, not on the step's number: pinning a position made this mutation silently
 # no-op when Session open gained a step at 0.3.7, and the case passed by doing nothing (#260).
-sed -i.bak 's/\*\*Mark the session open in the ledger\.\*\* Append one line/**Mark the session open in the ledger (and post to the team channel).** Append one line/' "$I/allostatik/workflow.md" && rm -f "$I/allostatik/workflow.md.bak"
+# Keyed on the step's bold name alone, not on the words after it: at 0.4.0 a "With lanes on:"
+# sentence came between the name and "Append one line", the edit matched nothing, and the two
+# checks below failed for a reason neither one named. So the case now checks its own edit first:
+# an edit that changes nothing tests nothing, and says so here rather than two lines down.
+sed -i.bak 's/\*\*Mark the session open in the ledger\.\*\*/**Mark the session open in the ledger (and post to the team channel).**/' "$I/allostatik/workflow.md" && rm -f "$I/allostatik/workflow.md.bak"
+if cmp -s "$BP/allostatik/workflow.md" "$I/allostatik/workflow.md"; then
+  bad "case 15's own edit changed nothing in part1: its pattern no longer matches the template, so the checks below test nothing"
+else
+  ok "case 15's own edit changed part1"
+fi
 python3 "$SR" --project "$I" >/dev/null 2>&1 && bad "edited part1 without a blessing row passed" || ok "edited part1 without a blessing row fails (unrecorded fork)"
 H="$(python3 - "$I" <<'PY'
 import sys, hashlib, re

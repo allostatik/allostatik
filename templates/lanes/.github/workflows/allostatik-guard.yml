@@ -1,0 +1,117 @@
+# allostatik-guard: before a pull request merges, check its branch against the branch the pull request
+# targets (main, or the lane the work returns into), with that branch's own copy of the scripts.
+# A task's branch gets allostatik/scripts/tasks.py --verify. A lane's branch gets its own end check,
+# allostatik/scripts/lanes.sh check. Any other branch is skipped in one line.
+# A signal, never the gate: the merging session's own check is, and the lane's own check at its close.
+#
+# Offered when lanes are turned on, for a project on GitHub that sets `guard` to `github`. It is one more
+# workflow beside the project's own and changes none of them. Once placed it is the project's own file:
+# no upgrade reads it or replaces it.
+#
+# Its limits, as GitHub documents a pull_request run. GitHub runs this file as the pull request's own
+# merge commit holds it, so a branch that edits this file is checked by its own edit. A pull request
+# with a conflict gets no run. Whether a failed run blocks a merge is the repository's setting.
+name: allostatik-guard
+
+on:
+  pull_request:
+    branches: [main, 'lane/**']
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # fetch-depth 0: both checks need the target's and the branch's history back to where they meet
+      # (merge-base, merge-tree). It also fetches every tag; the guard step drops them.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the task's branch, or the lane, against the pull request's target
+        shell: bash
+        env:
+          # A branch name is whatever the pusher typed: hand it over as data, never as ${{ }} inside run.
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          # 1. Whose pull request is this: a task's, a lane's, or neither? Neither passes with one line.
+          case "$HEAD_REF" in
+            task/*)     kind=task; id=${HEAD_REF#task/} ;;
+            worktree-*) kind=task; id=${HEAD_REF#worktree-} ;;
+            lane/*)     kind=lane; id=${HEAD_REF#lane/} ;;
+            *) echo "allostatik-guard: skipped, branch $HEAD_REF is not task/<id>, worktree-<id> or lane/<name>"; exit 0 ;;
+          esac
+          if [[ $kind = task ]]; then
+            if ! [[ $id =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+              echo "allostatik-guard: skipped, branch $HEAD_REF does not name a task id"; exit 0
+            fi
+            # A task's branch: the target holds the task's file, and the script that checks it.
+            needs="allostatik/tasks/$id.md allostatik/scripts/tasks.py"
+          else
+            if ! [[ $id =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]]; then
+              echo "allostatik-guard: skipped, branch $HEAD_REF does not name a lane"; exit 0
+            fi
+            needs=allostatik/scripts/lanes.sh    # a lane's branch: the target holds the lane steps
+          fi
+          base_sha=$(git rev-parse --verify --quiet "refs/remotes/origin/$BASE_REF^{commit}") \
+            || { echo "allostatik-guard: origin/$BASE_REF was not fetched, cannot check"; exit 1; }
+          for f in $needs; do
+            if ! git cat-file -e "$base_sha:$f" 2>/dev/null; then
+              echo "allostatik-guard: skipped, $BASE_REF has no $f"; exit 0
+            fi
+          done
+          git cat-file -e "$HEAD_SHA^{commit}" \
+            || { echo "allostatik-guard: head commit $HEAD_SHA was not fetched, cannot check"; exit 1; }
+          # Tags go first: a tag named as a branch would win over it, or keep git from naming the branch in short.
+          git for-each-ref --format='delete %(refname)' refs/tags | git update-ref --stdin
+
+          if [[ $kind = lane ]]; then
+            # 2. A lane: its own end check, as its close runs it, and nothing else. The check reads the lane's
+            # own branch, checked out and clean. The checkout left the pull request's merge commit and no branch.
+            git checkout -q -B "$HEAD_REF" "$HEAD_SHA"
+            # The scripts are the target's, never the pull request's own. lanes.sh names what it runs
+            # (check-entries.sh) by its path in the checkout, so the target's whole allostatik/scripts/ goes there
+            # in place of the lane's. Marked skip-worktree and excluded, the folder reads as untouched to git, so
+            # the check, which refuses uncommitted changes, still judges the lane's commits and only those.
+            git ls-files -z -- allostatik/scripts | git update-index -z --skip-worktree --stdin
+            mkdir -p "$(git rev-parse --git-path info)"
+            echo '/allostatik/scripts/' >> "$(git rev-parse --git-path info/exclude)"
+            rm -rf allostatik/scripts
+            git archive "$base_sha" allostatik/scripts | tar -xf -
+            echo "allostatik-guard: lane $id, branch $HEAD_REF at ${HEAD_SHA:0:7}, $BASE_REF at ${base_sha:0:7}, using $BASE_REF's allostatik/scripts/; $(git --version)"
+            code=0; sh allostatik/scripts/lanes.sh check "$id" || code=$?
+            # The check judges a lane against the parent its own file names, whatever branch the pull request
+            # targets. When the two differ, say which branch judged. The verdict stays the check's own.
+            if [[ -f allostatik/lanes/$id.md ]]; then
+              parent=$(awk '/^parent: / { print substr($0, 9); exit }' "allostatik/lanes/$id.md")
+              if [[ -z $parent || $parent = main ]]; then judged=main; else judged=lane/$parent; fi
+              if [[ $judged != "$BASE_REF" ]]; then
+                echo "allostatik-guard: judged against $judged, the parent this lane's file names, not against $BASE_REF"
+              fi
+            fi
+            if [[ $code -eq 0 ]]; then echo "allostatik-guard: lane $id passed its end check"
+            else echo "allostatik-guard: lane $id did not pass its end check (exit $code)"; fi
+            exit "$code"
+          fi
+
+          # 2. A task. The refs --verify reads by short name: a local branch for the target, and the head
+          # branch under its own name.
+          git update-ref "refs/heads/$BASE_REF" "$base_sha"
+          git update-ref "refs/heads/$HEAD_REF" "$HEAD_SHA"
+          # Work from the target's tree, as the merging session does. The checkout left the pull request's merge commit.
+          git checkout -q --detach "$base_sha"
+
+          # 3. The target's copy of the script, kept outside the repository and pointed at it with --root.
+          guard=$(mktemp -d)
+          git show "$base_sha:allostatik/scripts/tasks.py" > "$guard/tasks.py"
+          # --verify builds a throwaway merge commit with git commit-tree, which needs a name and email.
+          export GIT_AUTHOR_NAME=allostatik-guard GIT_AUTHOR_EMAIL=guard@invalid
+          export GIT_COMMITTER_NAME=allostatik-guard GIT_COMMITTER_EMAIL=guard@invalid
+          echo "allostatik-guard: task $id, branch $HEAD_REF at ${HEAD_SHA:0:7}, $BASE_REF at ${base_sha:0:7}, using $BASE_REF's allostatik/scripts/tasks.py; $(git --version), $(python3 --version)"
+          python3 "$guard/tasks.py" --root "$GITHUB_WORKSPACE" --verify "$id"

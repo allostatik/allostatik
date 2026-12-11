@@ -1247,7 +1247,7 @@ for doc in $scanned; do
   python3 - "$SC/$doc" <<'PY'
 import sys
 p = sys.argv[1]; t = open(p, encoding="utf-8").read()
-open(p, "w", encoding="utf-8").write(t.replace(" ", " ​", 1))
+open(p, "w", encoding="utf-8").write(t.replace(" ", " " + chr(0x200B), 1))   # written as a number, so this line holds no hidden character itself
 PY
   out="$(python3 "$SR" --root "$SC" 2>&1)" && rc=0 || rc=$?
   [ "$rc" -ne 0 ] && has "$out" -F "$doc: invisible character U+200B" && ok "a hidden character planted in $doc fails the verify, which names the file" || bad "a hidden character planted in $doc is not reported (exit $rc)"

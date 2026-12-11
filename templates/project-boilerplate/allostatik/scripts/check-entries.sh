@@ -26,15 +26,20 @@
 #   stamps                   Every stamped region hashes to its stamp, or to a permission entry
 #                            naming that hash: one line of a decision file, or in the old shape a
 #                            row of decisions.md, reading "Upgrade-kept customization (region NAME,
-#                            vA→vB, sN)" with "sha256:HASH", not marked [SUPERSEDED and, for a
-#                            file, with no superseded, retired or corrected change file. Marker
-#                            lines are read whole, as stamp-regions.py reads them (s153). Fails
-#                            naming each unrecorded fork or malformed region; a script region
+#                            vA→vB, SITTING)" with "sha256:HASH", not marked [SUPERSEDED and, for a
+#                            file, with no superseded, retired or corrected change file. SITTING
+#                            names the sitting that kept it, any lane's: sN, or LANE-N as alpha-1.
+#                            Marker lines are read whole, as stamp-regions.py reads them (s153).
+#                            Fails naming each unrecorded fork or malformed region; a script region
 #                            with anything but its #! line outside its markers, since a script
 #                            runs whole; and, as un-runnable rather than passed, when no sha256
 #                            tool gives a hash (s152). It checks its own region too, but an edited
 #                            copy can report anything about itself, so Part 1 states a command that
-#                            hashes this script's region without it.
+#                            hashes this script's region without it. The regions are six, and two
+#                            more where lanes are on: workflow-lanes.md and scripts/lanes.sh. Lanes
+#                            are on where the project holds lanes.sh, and with lanes off the two
+#                            are not read. A project that holds one of those two files without the
+#                            other fails this check.
 #   converted COMMIT         The conversion from the old files lost no byte (D373, D380). COMMIT holds
 #                            the old decisions.md, observations.md and log.md. For each one there,
 #                            allostatik/record-conversion/NAME.list names its pieces in order, one
@@ -155,7 +160,8 @@ markers() {   # FILE TAG STYLE: prints "BEGIN-LINE END-LINE STAMP", "none", or "
 }
 
 permitted() {   # NAME HASH FILE: a line of FILE grants NAME this hash, unmarked as superseded
-  awk -v n="$1" -v h="sha256:$2" 'BEGIN { re = "Upgrade-kept customization [(]region " n ", v?[A-Za-z0-9_.-]+(\342\206\222|->)v[0-9.]+, s[0-9]+[)]" }
+  # The title ends with the name of the sitting that kept it: sN, or LANE-N on any other lane, as lanes.sh names one.
+  awk -v n="$1" -v h="sha256:$2" 'BEGIN { re = "Upgrade-kept customization [(]region " n ", v?[A-Za-z0-9_.-]+(\342\206\222|->)v[0-9.]+, (s[0-9]+|[a-z0-9]+(-[a-z0-9]+)*-[0-9]+)[)]" }
     { sub(/\r$/, "") } $0 ~ re && index($0, h) && !index($0, "[SUPERSEDED") { f = 1 } END { exit !f }' "$3"
 }
 
@@ -169,9 +175,18 @@ withdrawn() {   # STEM: a change file says the decision is superseded, retired o
 
 stamps() {
   bad=0
-  for spec in "part1 $A/workflow.md html" "claude-md CLAUDE.md html" "agents-md AGENTS.md html" \
-              "state-check $A/scripts/state-check.sh sh" "build-index $A/scripts/build-index.sh sh" \
-              "check-entries $A/scripts/check-entries.sh sh"; do
+  set -- "part1 $A/workflow.md html" "claude-md CLAUDE.md html" "agents-md AGENTS.md html" \
+         "state-check $A/scripts/state-check.sh sh" "build-index $A/scripts/build-index.sh sh" \
+         "check-entries $A/scripts/check-entries.sh sh"
+  # The two lane files are regions only where lanes are on, and lanes are on where the project
+  # holds lanes.sh. Both come and go together, so a project that holds one of those two files
+  # without the other fails this check.
+  LR="$A/workflow-lanes.md"; LS="$A/scripts/lanes.sh"
+  if [ -f "$LS" ] && [ -f "$LR" ]; then set -- "$@" "lanes-routine $LR html" "lanes $LS sh"
+  elif [ -f "$LS" ]; then echo "lane files: $LS is here and $LR is not: one of the two lane files without the other"; bad=1
+  elif [ -f "$LR" ]; then echo "lane files: $LR is here and $LS is not: one of the two lane files without the other"; bad=1
+  fi
+  for spec in "$@"; do
     set -- $spec; name=$1; file=$2; style=$3
     case "$name" in claude-md|agents-md) tag="allostatik" ;; *) tag="allostatik-$name" ;; esac
     if [ ! -f "$file" ]; then                      # a fence or a script may be absent (Part 1); the routine may not
@@ -184,6 +199,7 @@ stamps() {
         case "$name" in
           claude-md|agents-md) continue ;;           # no markers: the adopter's own file, not a region
           part1) echo "region part1 ($file): no markers, so not the routine as shipped"; bad=1; continue ;;
+          lanes-routine) echo "region lanes-routine ($file): no markers, so not the lane routine as shipped"; bad=1; continue ;;
           *) echo "region $name ($file): no BEGIN marker, so not the script as shipped"; bad=1; continue ;;
         esac ;;
       bad:*) echo "region $name ($file): malformed, ${m#bad: }"; bad=1; continue ;;

@@ -64,7 +64,9 @@ else
   [ -n "$SRC" ] || { echo "error: boilerplate not found in fetched repo" >&2; exit 3; }
 fi
 
-# --- Place files.
+# --- Place files. Only project-boilerplate is placed. templates/lanes/ holds
+# the files a project gets when it turns lanes on (LANES.md), and an install
+# never places one of them.
 cp -R "$SRC/allostatik" "$TARGET/allostatik"
 
 # CLAUDE.md: never overwrite an existing one — the managed block gets added by

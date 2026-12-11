@@ -31,8 +31,19 @@ package-dir = { "" = "src" }
 # wants it declared; its hyphenated subdirs cannot be packages and ride as its
 # package-data. Declaring it here is what retires the build_py "absent from
 # packages" warning (verified: wheel file list identical before/after).
-packages = ["allostatik", "allostatik.templates"]
+# templates/lanes/ is data-only too: the files a project gets when it turns
+# lanes on, carried and never placed. Its folders have importable names, so
+# each is declared for the same reason (verified the same way).
+packages = [
+    "allostatik",
+    "allostatik.templates",
+    "allostatik.templates.lanes",
+    "allostatik.templates.lanes.allostatik",
+    "allostatik.templates.lanes.allostatik.scripts",
+]
 include-package-data = true
 
 [tool.setuptools.package-data]
-"allostatik.templates" = ["**/*"]
+# "**/*" skips a folder whose name starts with a dot, so the one templates/lanes/
+# holds is named: without it the wheel and the sdist drop the guard's workflow.
+"allostatik.templates" = ["**/*", "lanes/.github/**/*"]

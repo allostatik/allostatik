@@ -192,7 +192,10 @@ def main(argv: "list[str] | None" = None) -> None:
                 3,
             )
 
-        # --- Place files.
+        # --- Place files. Only project-boilerplate is placed. The package
+        # also carries templates/lanes/, the files a project gets when it
+        # turns lanes on (LANES.md), as a second copy to compare with. An
+        # install never places one of them.
         shutil.copytree(boilerplate / "allostatik", target_allostatik)
 
         # CLAUDE.md: never overwrite an existing one — the managed block gets

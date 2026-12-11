@@ -208,7 +208,10 @@ async function main() {
     );
   }
 
-  // --- Place files.
+  // --- Place files. Only project-boilerplate is placed. The package also
+  // carries templates/lanes/, the files a project gets when it turns lanes on
+  // (LANES.md), as a second copy to compare with. An install never places one
+  // of them.
   fs.cpSync(path.join(boilerplate, 'allostatik'), targetAllostatik, { recursive: true });
 
   // CLAUDE.md: never overwrite an existing one — the managed block gets added

@@ -27,7 +27,7 @@ I'm naming it so you can hold me to it. If something here falls short of that ba
 - **Template sourcing** — anything that lets a third party change what lands on disk. All three installers fetch `main` as a tarball at install time. The npm and pip packages fall back to a copy bundled at publish time, and `init.sh` halts instead. Upgrades fetch a release *tag*, resolve it to a commit where they can, and work from a parked copy.
 - **The published packages** — integrity of `allostatik` on npm and PyPI — and of the deprecated `allostat` packages, which stay published as pointers — including typosquats you come across.
 - **Template content** — a shipped file that steers an assistant toward an action a reasonable user wouldn't sanction: reaching outside the project, writing where it shouldn't, or pulling credentials into a context file that then gets committed.
-- **The upgrade path** — `UPGRADING.md` and `CHANGELOG.md` are fetched by an adopter's AI and steer edits to the instruction files it already follows. Anything that lets fetched content escape the placed *Upgrade contract* — a write outside the six stamped regions, an apply without a shown diff, a suggested command that gets run, render-hidden characters in a shipped file — is in scope. So is a tag or release that doesn't match what the package registries carry for the same version. The walkthroughs (`CONVERTING.md`, `INDEXING.md`, `RETIRING.md`) are fetched too, and change the adopter's own record by design, outside the upgrade; anything that lets one write without the adopter's yes, run anything from this repo, or remove a file before its check has passed is in scope. What the path does and doesn't defend against is the next section, and I'd rather you held me to it than assumed more.
+- **The upgrade path** — `UPGRADING.md` and `CHANGELOG.md` are fetched by an adopter's AI and steer edits to the instruction files it already follows. Anything that lets fetched content escape the placed *Upgrade contract* — a write outside the stamped regions (six, and two more where lanes are on), an apply without a shown diff, a suggested command that gets run, render-hidden characters in a shipped file — is in scope. So is a tag or release that doesn't match what the package registries carry for the same version. The walkthroughs (`CONVERTING.md`, `INDEXING.md`, `RETIRING.md`) are fetched too, and change the adopter's own record by design, outside the upgrade; anything that lets one write without the adopter's yes, run anything from this repo, or remove a file before its check has passed is in scope. `LANES.md` is fetched the same way, when a project turns lanes on. By design it places files from this repo in the project, among them a script, `lanes.sh`, that the project's sessions then run, and it shows that script in full first. Anything that lets it place a file without the adopter's yes, or place a script that differs from the one it showed, is in scope. What the path does and doesn't defend against is the next section, and I'd rather you held me to it than assumed more.
 
 ## What the upgrade path defends against — and what it doesn't
 
@@ -59,7 +59,7 @@ You are trusting the tool's repository at one tag, and your own reading of each 
 
 ## Supported versions
 
-Pre-1.0. Fixes go to the latest release only — currently the 0.3.x line.
+Pre-1.0. Fixes go to the latest release only — currently the 0.4.x line.
 
 ## Notes for anyone installing
 

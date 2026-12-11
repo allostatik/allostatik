@@ -24,6 +24,8 @@ happens, in the right order, without shortcuts.
    not bookkeeping around it** — the first is how a skipped open gets caught, and
    omitting either leaves the next session's open unable to tell a clean finish
    from an abandoned one.
+   In a project with lanes on, the file's "With lanes on:" sentences say where
+   the lane's file stands in for the ledger.
 3. **"Confirm it landed" means evidence, not intention.** Use the strongest
    check the setup allows — `git status` showing exactly the edited files, a
    re-read of what's on disk, or the user confirming manual saves. An edit you

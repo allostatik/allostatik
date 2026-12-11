@@ -48,6 +48,9 @@ that protect the routine from shortcuts.
    wait) → read the record and check its size against the budget → drift-check → state
    the goal in plain words and wait for approval → mark the session open in the
    ledger. Read the count off the file.
+   In a project with lanes on, the same file says what changes at each step, in
+   sentences that start "With lanes on:": the lane's claim stands in for the
+   ledger's line.
    A `STEP` line in the ledger with no matching `STEP-DONE` means a long routine
    — a first run or a migration — died mid-flight. Surface it before the goal;
    resuming it at the next unrecorded step *is* the goal.

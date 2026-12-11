@@ -52,26 +52,35 @@ Usage:  python3 allostatik/scripts/tasks.py [<mode>] [--root <project>]
                    are made against the parent's branch: main, or lane/<name> for the parent the
                    worker's copy of the task names. One: the branch changed only its own task file
                    and the touches the parent's copy of the task names. Two: its finish line is the
-                   parent's, command for command, and the parent's is recorded and unedited. Three:
-                   every command passes on a trial merge, checked out in a temporary folder that is
-                   removed afterwards. It asks for no state and no worker's pass: the run on the
-                   merge is the evidence. It reads the task's branch as task/<id> or worktree-<id>,
-                   and answers not verified when both exist. Writes nothing.
+                   parent's, command for command, and each of the parent's carries its record line,
+                   unedited since: a task claimed by hand needs that line too. Three: every command
+                   passes on a trial merge, checked out in a temporary folder that is removed
+                   afterwards. It asks for no state and no worker's pass: the run on the merge is
+                   the evidence. It reads the task's branch as task/<id> or worktree-<id>, and
+                   answers not verified when both exist. Writes nothing.
   --done <id>      After the merge, on the parent's branch: the tree is clean, the task's branch is
                    merged with its commits (a merge commit, never a squash or a rebase), the finish
                    line is as recorded, and every command passes. Writes the merging session's pass
                    line, state: done and updated. A task worked with no branch is done the same way:
                    on main, or with lanes on, on the lane that worked it.
 
-Ready. --ready, --claim and --start ask more of a task than the rules file asks of a plain one,
-because a worker has no one to ask. A task is ready when: it is queued, and no pushed lane holds it
-as claimed, in review or done; approved is set, as "<date> <name>", any name; each key in VALUED has
-a value; each section in SECTIONS has a line under it; ## Done looks like holds at least one
-command, each recorded failing and unedited since; each item under ## Read first starts "needed:" or
-"helpful:"; each task it depends on is done; and it shares no touches entry with a task that is
-claimed or in review. Two entries are shared when they are the same, when one is a whole file or a
-folder that holds the other, or when one section holds the other. A touches entry "repo:<name>"
-names another repository, and is never compared.
+Ready. --ready, --claim and --start ask more of a task than the rules file asks, because a worker
+has no one to ask. A project that asks less shortens the two lists under the imports. A task is ready
+when all of this holds:
+  - it is queued, and no pushed lane holds it as claimed, in review or done;
+  - approved is set, as "<date> <name>", any name;
+  - each of these keys has a value (VALUED): category, updated, as-of, blast-radius, needs, size,
+    strategy. as-of is the commit the brief was last checked against, and --claim moves it to the
+    branch's head; updated is "<date> <session>";
+  - each of these sections has a line under it (SECTIONS): Start here, How we got here, Objective,
+    What we might learn, Done looks like, Questions for the user, Constraints, Out of scope,
+    Blast radius, Process, Read first;
+  - ## Done looks like holds at least one command, each recorded failing and unedited since;
+  - each item under ## Read first starts "needed:" or "helpful:";
+  - each task it depends on is done;
+  - it shares no touches entry with a task that is claimed or in review. Two entries are shared when
+    they are the same, when one is a whole file or a folder that holds the other, or when one section
+    holds the other. An entry "repo:<name>" names another repository, and is never compared.
 
 The lines it writes in a task file, each under its command, indented two spaces:
   - failed <YYYY-MM-DD>: exit <n> · sha256:<fingerprint>                        by --record
@@ -79,11 +88,10 @@ The lines it writes in a task file, each under its command, indented two spaces:
   - passed <YYYY-MM-DD> integrator at <commit>: exit 0 · sha256:<fingerprint>   by --done
 The integrator is the session that merged. The fingerprint is the first 12 hex characters of SHA-256
 over the command's text. A command runs in sh, from the project root, and cannot hold a backtick.
-Exit 0 passes; 125 means it cannot run here; 126 and 127 mean the shell could not run it. The
-updated key is "<date> <session>": the session is the last OPENED or REOPENED line of
-allostatik/session-ledger.md, or on a lane, the sitting on the last claimed or resumed line of the
-lane's file. The report's Verified: line names the commit the commands ran at, the files changed,
-and the machine they ran on, by its host name.
+Exit 0 passes; 125 means it cannot run here; 126 and 127 mean the shell could not run it. In
+updated, the session is the last OPENED or REOPENED line of allostatik/session-ledger.md, or on a
+lane, the sitting on the last claimed or resumed line of the lane's file. The report's Verified:
+line says how many commands passed, at which commit, and which files changed.
 
 Exit codes. 0: done as asked. 1: an answer of not, "<id>: not <ready, claimable, started, closed,
 verified or done> — <reasons>", with nothing written. 2: a refusal, one line on stderr that starts
@@ -93,7 +101,7 @@ file's name; a state that is not one of the six; a depends-on that names no task
 file; a root that is no git repository, or a branch the mode does not run on; a command that exits
 125, 126 or 127; no OPENED line and no claimed line to date an edit with; a git older than 2.38.
 """
-import argparse, datetime, glob, hashlib, io, os, platform, re, subprocess, sys
+import argparse, datetime, glob, hashlib, io, os, re, subprocess, sys
 
 # ---- What a project is likeliest to change. ----
 MAIN = "main"                           # the main branch, as allostatik/scripts/lanes.sh names it
@@ -476,8 +484,8 @@ def write_verified(path, n, sha, files):
     end = at + len(top_of(lines[at:]))
     top = [l for l in lines[at:end] if not l.startswith("Verified:")]
     goal = next(i for i, l in enumerate(top) if l.startswith("Goal:"))
-    top.insert(goal + 1, "Verified: %d check%s passed at %s on %s; changed %s, all inside touches."
-               % (n, "" if n == 1 else "s", sha, platform.node(), ", ".join(files) or "nothing else"))
+    top.insert(goal + 1, "Verified: %d check%s passed at %s; changed %s, all inside touches."
+               % (n, "" if n == 1 else "s", sha, ", ".join(files) or "nothing else"))
     io.open(path, "w", encoding="utf-8").write("\n".join(lines[:at] + top + lines[end:]))
 
 def report(tid, word, r):
@@ -638,8 +646,12 @@ if args.verify is not None:
     r = []
     # No state and no worker's pass is required: the checks run on the merge below are the evidence, and a
     # worker's own pass is the worker vouching for itself.
-    if [c for c, _ in bc] != [c for c, _ in mc] or not mc or any(not recs or recs[-1] != fingerprint(c) for c, recs in mc):
-        r.append("the finish line on %s differs from %s's" % (br, pb))
+    if not mc: r.append("no closing checks on %s" % pb)
+    elif [c for c, _ in bc] != [c for c, _ in mc]: r.append("the finish line on %s differs from %s's" % (br, pb))
+    else:
+        for i, (c, recs) in enumerate(mc, 1):
+            if not recs: r.append("check %d not recorded failing on %s" % (i, pb))
+            elif recs[-1] != fingerprint(c): r.append("check %d edited on %s since it was recorded" % (i, pb))
     _, out = edited_outside(dict(mh), rel, git("merge-base", mref, bref)[1].strip(), bref)
     if out: r.append("edited outside %s's touches: " % pb + ", ".join(out))
     code, merged = git("merge-tree", "--write-tree", "--name-only", mref, bref)

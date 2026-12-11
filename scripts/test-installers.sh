@@ -466,8 +466,10 @@ then ok "END sits above Part 2's opener with only blanks/--- between (and a firs
 else bad "part1's END marker violates contract rule 9 in the shipped template"; fi
 
 # --- Case 18: vocabulary closure — every word the routine writes into a ledger line,
-#     and every token the drift-check reads, must be named by contract rule 8.
-say "case 18: ledger vocabulary closure"
+#     and every token the drift-check reads, must be named by contract rule 8. Since 0.4.0
+#     the same holds of a lane file: every line lanes.sh writes to one, and every line its
+#     list step reads from one, is a form rule 8's "With lanes on:" sentence shows.
+say "case 18: ledger and lane file vocabulary closure"
 if python3 - "$ROOT" <<'PY'
 import sys, pathlib, re
 root = pathlib.Path(sys.argv[1])
@@ -523,14 +525,85 @@ for sp in spans:
     sp = sp.replace("sha256:", " ").replace("STEP", " ").replace("upgrade", " ")
     for w in re.findall(r"[a-z][a-z-]{2,}", sp):
         words.add(w)
+# A word is licensed by the sentence that lists the licensed words, and by nothing else.
+# Until 0.4.0 this looked for the word in italics anywhere in rule 8, so one word of
+# emphasis in another sentence of the rule would have licensed it (a reader's find, not
+# yet a fault: the eight listed words were the rule's only single words in italics).
+m = re.search(r"The licensed words are ((?:`[^`]*`|[^.`])*)\.", rule8)
+if not m:
+    bad.append("rule 8 has no sentence starting 'The licensed words are'; the words a ledger line may hold are listed nowhere")
+listed = set(re.findall(r"(?<!\*)\*([a-z][a-z-]*)\*(?!\*)", m.group(1))) if m else set()
 for w in sorted(words):
-    if ("*%s*" % w) not in rule8:
-        bad.append("routine writes %r into a ledger line; rule 8 does not list it" % w)
+    if w not in listed:
+        bad.append("routine writes %r into a ledger line; rule 8's list of licensed words does not hold it" % w)
+
+# 0.4.0 — the lane file's lines. With lanes on a lane's own file takes the lines the ledger
+# took, and the lines lanes.sh writes. Rule 8 names every one, in its sentences that start
+# "With lanes on:". What lanes.sh writes and reads is DERIVED from lanes.sh, never typed
+# here (#260): its trail calls, the header it gives a new lane file, and what list reads.
+def lane_file(rel):
+    f = root / "templates/lanes" / rel
+    if not f.is_file():
+        bad.append("templates/lanes/%s is missing; what it writes cannot be held to rule 8" % rel)
+        return ""
+    return f.read_text(encoding="utf-8")
+sh = lane_file("allostatik/scripts/lanes.sh")
+lr = lane_file("allostatik/workflow-lanes.md")
+sentences = re.findall(r"(?:`[^`]*`|[^.`])+\.?", rule8)   # a full stop inside backticks ends no sentence
+lane_text = " ".join(x for x in sentences if x.strip().startswith("With lanes on:"))
+if not lane_text:
+    bad.append("rule 8 has no sentence starting 'With lanes on:'; a lane file's lines are licensed nowhere")
+spans = re.findall(r"`([^`]*)`", lane_text)
+heads = {h.group(1) for sp in spans for h in [re.match(r"([A-Za-z][A-Za-z-]*):? <", sp)] if h}   # `claimed <sitting> …`, `name: <lane>`
+named = {w for sp in spans for w in re.findall(r"[A-Za-z][A-Za-z-]*", re.sub(r"<[^>]*>", " ", sp))}
+# the uppercase forms the lane routine shows are record lines too, and rule 8 licenses each
+for verb in sorted(set(re.findall(FORM, lr)) - licensed):
+    bad.append("the lane routine shows a record line beginning %r; rule 8 does not license that form" % verb)
+# 1. every line lanes.sh writes to a lane file: trail LANE "LINE" "commit message"
+lines = re.findall(r'^\s*trail "\$\d" "([^"]*)"', sh, re.M)
+if not lines:
+    bad.append("no trail call found in lanes.sh; the lane-line check would pass over nothing")
+for line in lines:
+    lit = re.sub(r"\$\([^)]*\)|\$\{[^}]*\}|\$\w+", " ", line)   # what is left is what the line says in every lane
+    ws = re.findall(r"[a-z][a-z-]*", lit)
+    if not ws:
+        bad.append("lanes.sh writes a lane file line with no fixed word: %r" % line); continue
+    if ws[0] not in heads:
+        bad.append("lanes.sh writes a lane file line beginning %r; rule 8's lane sentence shows no form for it" % ws[0])
+    for w in ws[1:]:
+        if w not in named:
+            bad.append("lanes.sh writes %r into a %r line; rule 8's lane sentence does not name it" % (w, ws[0]))
+# 2. the two lines that head a new lane file
+hd = re.search(r"printf '((?:[a-z]+: %s\\n)+)\\n' [^>]*> \"\$\(lf ", sh)
+if not hd:
+    bad.append("could not find where lanes.sh heads a new lane file; the header check would pass over nothing")
+else:
+    for key in [x.split(": ")[0] for x in hd.group(1).split("\\n") if x]:   # split at the printf's own \n first, or its n joins the next key
+        if key not in heads:
+            bad.append("lanes.sh heads a lane file with %r; rule 8's lane sentence shows no form for it" % (key + ":"))
+# 3. every line the list step reads from a lane file: the owed lines and a question
+ls = re.search(r"^list\(\) \{\n.*?^\}", sh, re.S | re.M)
+if not ls:
+    bad.append("could not find lanes.sh's list step; what it reads cannot be checked")
+else:
+    body = ls.group(0)
+    owed = set()
+    for alt, one in re.findall(r"\(([A-Z|]+)\)-OWED|\b([A-Z]+)-OWED", body):
+        owed |= {a + "-OWED" for a in (alt.split("|") if alt else [one])}
+    if not owed:
+        bad.append("lanes.sh's list step reads no owed line; this check would pass over nothing")
+    for o in sorted(owed):
+        if o not in heads:
+            bad.append("lanes.sh's list step reads %r lines; rule 8's lane sentence shows no form for them" % o)
+    if "Question for " not in body:
+        bad.append("lanes.sh's list step reads no question line; this check would pass over nothing")
+    elif not any(sp.startswith("Question for") for sp in spans):
+        bad.append("lanes.sh's list step shows lines that start 'Question for'; rule 8's lane sentence does not name them")
 for b in bad: print(b)
 sys.exit(1 if bad else 0)
 PY
-then ok "every ledger word the routine writes is named by rule 8"
-else bad "the routine writes ledger vocabulary rule 8 does not license"; fi
+then ok "every ledger word the routine writes, and every lane file line lanes.sh writes or lists, is named by rule 8"
+else bad "the routine or lanes.sh writes a record line rule 8 does not license"; fi
 
 # --- Case 19: write-target closure — the routine's staged write must land where
 #     contract rule 1 licenses a write, not beside the target.

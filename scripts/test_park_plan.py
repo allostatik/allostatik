@@ -11,7 +11,7 @@ paragraph leaving its bold head and a pointer; the live content is untouched;
 the struck Status moved whole; the report prints the plan budget; a second run moves
 nothing. Exit 0 PASS, 1 FAIL.
 """
-import io, os, subprocess, sys, tempfile
+import atexit, io, os, shutil, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "retire-plan.py")
 
@@ -61,6 +61,9 @@ Last line of the parked section.
 Also stays.
 """
 tmp = tempfile.mkdtemp(prefix="park-plan-")
+# Removed however the run ends, a pass, a failed check or a crash: until 0.4.0 every run left
+# its folder behind in the temp folder, one more each time the suite ran.
+atexit.register(shutil.rmtree, tmp, ignore_errors=True)
 plan, log, parked = (os.path.join(tmp, x) for x in ("plan.md", "log.md", "plan-parked.md"))
 io.open(plan, "w", encoding="utf-8").write(PLAN)
 io.open(log, "w", encoding="utf-8").write("# Log\n")

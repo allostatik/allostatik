@@ -1,0 +1,334 @@
+#!/usr/bin/env python3
+"""test_tasks_worker.py — check the worker's half of scripts/tasks.py: --claim, --start, --close (s134).
+
+Each case builds a throwaway git repository holding a small project (allostatik/plan.md,
+the ledger, one task file, a few files the task touches) and runs the script in it.
+Written before the modes exist, and run once against nothing to show every case failing.
+
+Needs git 2.38 or newer, for the trial merge (`git merge-tree --write-tree`). On an older
+git it exits 125, which `tasks.py` reads as "cannot run here", never as a failure.
+
+Run from the repo:  python3 scripts/test_tasks_worker.py     (~5 s)
+"""
+import atexit, datetime, hashlib, os, platform, re, shutil, subprocess, sys, tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+# Lifted at 0.4.0 from the suites of the project tasks.py was written in, where the script sat at
+# scripts/tasks.py. Here each case runs the copy that ships, which a project places at
+# allostatik/scripts/tasks.py when it takes the guard (LANES.md).
+SCRIPT = os.path.join(os.path.dirname(HERE), "templates", "lanes", "allostatik", "scripts", "tasks.py")
+TODAY = datetime.date.today().isoformat()
+failures = []
+
+version = subprocess.run(["git", "--version"], capture_output=True, text=True).stdout.strip()
+if tuple(int(x) for x in re.search(r"(\d+)\.(\d+)", version).groups()) < (2, 38):
+    print("test_tasks_worker: needs git 2.38 or newer for `git merge-tree --write-tree`; this is " + version)
+    sys.exit(125)
+
+def case(name, ok, detail=""):
+    print(("ok   " if ok else "FAIL ") + name)
+    if not ok:
+        failures.append(name)
+        if detail: print("     " + detail.strip().replace("\n", "\n     ")[:1500])
+
+def fp(cmd): return hashlib.sha256(cmd.encode("utf-8")).hexdigest()[:12]
+
+SECS = ["Start here", "How we got here", "Objective", "What we might learn", "Done looks like",
+        "Questions for the user", "Constraints", "Out of scope", "Blast radius", "Process", "Read first"]
+PLAN = "# Plan\n\n<!-- BEGIN tasks -->\n<!-- END tasks -->\n"
+DOC = "# Doc\n\n## One\n\nfirst\n\n## Two\n\nsecond\n"
+
+def task(state="queued", asof="—", touches="a.txt", checks=("grep -q done a.txt",), note="", approved="2026-10-23 Ana"):
+    t = ("---\nid: a\ntitle: Do a.\ncategory: test\nstate: %s\napproved: %s\nupdated: 2026-10-22 s8\n"
+         "as-of: %s\ndepends-on: —\ntouches: %s\nblast-radius: local, reversible\nneeds: shell\n"
+         "size: 1 session\nstrategy: dependency\ntrigger: —\ndiscovered-from: —\n---\n" % (state, approved, asof, touches))
+    for s in SECS:
+        t += "\n## %s\n\n" % s
+        if s == "Done looks like":
+            for c in checks: t += "- `%s` — it holds.\n  - failed 2026-10-23: exit 1 · sha256:%s\n" % (c, fp(c))
+        else: t += "Text.\n"
+    return t + "\n## Where it stands\n\n## Integration note\n" + (note and "\n" + note + "\n")
+
+def git(d, *a, check=True):
+    p = subprocess.run(["git"] + list(a), cwd=d, capture_output=True, text=True)
+    if check and p.returncode != 0: raise RuntimeError("git %s: %s" % (" ".join(a), p.stderr))
+    return p.stdout.strip()
+
+TF = os.path.join("allostatik", "tasks", "a.md")
+
+def write(d, rel, text):
+    os.makedirs(os.path.dirname(os.path.join(d, rel)) or d, exist_ok=True)
+    open(os.path.join(d, rel), "w").write(text)
+
+def read(d, rel): return open(os.path.join(d, rel)).read()
+
+def commit(d, msg="c"):
+    git(d, "add", "-A"); git(d, "commit", "-qm", msg); return git(d, "rev-parse", "--short", "HEAD")
+
+def repo(touches="a.txt", checks=("grep -q done a.txt",), ledger="OPENED s9 2026-10-23\n", approved="2026-10-23 Ana"):
+    """A committed project on main; the task's as-of is the first commit. Returns (dir, as-of)."""
+    d = tempfile.mkdtemp()
+    atexit.register(shutil.rmtree, d, True)   # leave no folder behind (s165: 12,830 had piled up)
+    git(d, "init", "-q", "-b", "main"); git(d, "config", "user.email", "t@t"); git(d, "config", "user.name", "t")
+    write(d, "allostatik/plan.md", PLAN); write(d, "allostatik/session-ledger.md", ledger)
+    write(d, "a.txt", "start\n"); write(d, "b.txt", "other\n"); write(d, "doc.md", DOC)
+    write(d, TF, task(touches=touches, checks=checks, approved=approved))
+    asof = commit(d, "base")
+    write(d, TF, task(asof=asof, touches=touches, checks=checks, approved=approved))
+    commit(d, "approve")
+    return d, asof
+
+def tasks(d, *a):
+    return subprocess.run([sys.executable, SCRIPT, "--root", d] + list(a), cwd=d, capture_output=True, text=True)
+
+def out(p): return p.stdout + p.stderr
+
+def claimed(touches="a.txt", checks=("grep -q done a.txt",)):
+    """A repo where the task is claimed on main and the worker is on its branch."""
+    d, _ = repo(touches, checks)
+    p = tasks(d, "--claim", "a")                 # a failed claim still gets a branch, so each case fails on its own
+    sha = commit(d, "claim a") if git(d, "status", "--porcelain") else head(d)
+    git(d, "checkout", "-q", "-b", "task/a")
+    return d, sha, p
+
+def head(d): return git(d, "rev-parse", "--short", "HEAD")
+
+# ---------- --claim: run by the integrator on main ----------
+
+# C1. A ready task on a clean main: claimed, as-of moves to main's head, updated carries the ledger's session.
+d, asof = repo()
+before, main_head = read(d, TF), head(d)
+p = tasks(d, "--claim", "a")
+want = before.replace("state: queued", "state: claimed").replace("as-of: %s" % asof, "as-of: %s" % main_head) \
+             .replace("updated: 2026-10-22 s8", "updated: %s s9" % TODAY)
+case("C1 --claim exits 0 and says the branch to start", p.returncode == 0 and "task/a" in p.stdout, out(p))
+case("C1 --claim writes state, as-of and updated, and nothing else", read(d, TF) == want, read(d, TF))
+
+# C2. Off main, --claim refuses and writes nothing.
+d, _ = repo(); git(d, "checkout", "-q", "-b", "other"); before = read(d, TF)
+p = tasks(d, "--claim", "a")
+case("C2 --claim off main refuses, says main, writes nothing",
+     p.returncode == 2 and "main" in p.stderr and read(d, TF) == before, out(p))
+
+# C3. A task that is not ready is not claimed, with --ready's reasons.
+d, _ = repo(approved="—"); before = read(d, TF)
+p = tasks(d, "--claim", "a")
+case("C3 an unapproved task is not claimed, and the reason says so",
+     p.returncode == 1 and "not approved" in p.stdout and read(d, TF) == before, out(p))
+
+# C4. Uncommitted changes block a claim.
+d, _ = repo(); write(d, "b.txt", "dirty\n"); before = read(d, TF)
+p = tasks(d, "--claim", "a")
+case("C4 uncommitted changes block a claim", p.returncode == 1 and "uncommitted" in p.stdout and read(d, TF) == before, out(p))
+
+# C5–C6. A touched file changed since as-of blocks the claim; an untouched one does not.
+d, _ = repo(); write(d, "a.txt", "moved\n"); commit(d); before = read(d, TF)
+p = tasks(d, "--claim", "a")
+case("C5 a touched file changed since as-of blocks the claim, naming it",
+     p.returncode == 1 and "a.txt" in p.stdout and "as-of" in p.stdout and read(d, TF) == before, out(p))
+d, _ = repo(); write(d, "b.txt", "moved\n"); commit(d)
+p = tasks(d, "--claim", "a")
+case("C6 an untouched file changed since as-of does not block", p.returncode == 0, out(p))
+
+# C7. A section entry: a change in another section does not block; a change in its own does.
+d, _ = repo(touches="doc.md#two"); write(d, "doc.md", DOC.replace("first", "FIRST")); commit(d)
+p = tasks(d, "--claim", "a")
+case("C7 a change outside the touched section does not block", p.returncode == 0, out(p))
+d, _ = repo(touches="doc.md#two"); write(d, "doc.md", DOC.replace("second", "SECOND")); commit(d)
+p = tasks(d, "--claim", "a")
+case("C7 a change inside the touched section blocks, naming it", p.returncode == 1 and "doc.md#two" in p.stdout, out(p))
+
+# C8. An as-of that is not a commit here blocks the claim.
+d, asof = repo(); write(d, TF, read(d, TF).replace("as-of: %s" % asof, "as-of: 0000000")); commit(d)
+p = tasks(d, "--claim", "a")
+case("C8 an as-of that is not a commit blocks the claim", p.returncode == 1 and "as-of" in p.stdout, out(p))
+
+# C9. No OPENED line in the ledger: nothing to date the edit with, so it refuses.
+d, _ = repo(ledger="# ledger\n"); before = read(d, TF)
+p = tasks(d, "--claim", "a")
+case("C9 no session in the ledger refuses and writes nothing",
+     p.returncode == 2 and "ledger" in p.stderr and read(d, TF) == before, out(p))
+
+# ---------- --start: run by the worker on its branch; checks only ----------
+
+# S1. Claimed, on task/a, clean, nothing touched moved on main: start ok, and nothing written.
+d, sha, pc = claimed(); before = read(d, TF)
+p = tasks(d, "--start", "a")
+case("S1 --start passes on a fresh claim", p.returncode == 0 and "start ok" in p.stdout, out(p) + out(pc))
+case("S1 --start writes nothing", p.returncode == 0 and read(d, TF) == before and git(d, "status", "--porcelain") == "", git(d, "status", "--porcelain"))
+
+# S2. On main, not its branch.
+d, sha, _ = claimed(); git(d, "checkout", "-q", "main")
+p = tasks(d, "--start", "a")
+case("S2 --start off task/a does not start, naming the branch", p.returncode == 1 and "task/a" in p.stdout, out(p))
+
+# S3. A task that is not claimed does not start.
+d, _ = repo(); git(d, "checkout", "-q", "-b", "task/a")
+p = tasks(d, "--start", "a")
+case("S3 an unclaimed task does not start", p.returncode == 1 and "claimed" in p.stdout, out(p))
+
+# S4. Main changed a touched file after the claim.
+d, sha, _ = claimed(); git(d, "checkout", "-q", "main"); write(d, "a.txt", "moved\n"); commit(d)
+git(d, "checkout", "-q", "task/a")
+p = tasks(d, "--start", "a")
+case("S4 a touched file moved on main since as-of: does not start, naming it", p.returncode == 1 and "a.txt" in p.stdout, out(p))
+
+# S5. Uncommitted changes.
+d, sha, _ = claimed(); write(d, "a.txt", "dirty\n")
+p = tasks(d, "--start", "a")
+case("S5 uncommitted changes: does not start", p.returncode == 1 and "uncommitted" in p.stdout, out(p))
+
+# S6. The finish line was edited after it was recorded.
+d, sha, _ = claimed(); write(d, TF, read(d, TF).replace("grep -q done a.txt`", "true`", 1)); commit(d)
+p = tasks(d, "--start", "a")
+case("S6 an edited check: does not start", p.returncode == 1 and "edited" in p.stdout, out(p))
+
+# ---------- --close: run by the worker on its branch ----------
+
+PARTS = ["What changed", "What I did not do", "My doubts"]
+
+TOP = "Goal: Make a.\nSplit: one worker, not split."   # the worker's two lines on top (s142, report-opens-with-goal)
+
+def parts_note(parts=PARTS, empty=(), top=TOP):
+    """An integration note: the worker's two lines on top (s142), then the six parts (s137, worker-report);
+    a part in `empty` gets no line under it; top="" leaves the top lines out."""
+    note = "\n\n".join("### %s\n\n%s" % (h, "" if h in empty else "Text.") for h in parts)
+    return top + "\n\n" + note if top else note
+
+def verified(n, sha, files):
+    """The line --close writes between Goal: and Split:, from its own run (s142, report-opens-with-goal)."""
+    return "Verified: %d check%s passed at %s; changed %s, all inside touches." % (n, "" if n == 1 else "s", sha, files)
+
+def worked(touches="a.txt", checks=("grep -q done a.txt",), files=(("a.txt", "done\n"),), note=parts_note()):
+    """Claimed, on task/a, the work committed, the integration note written."""
+    d, sha, pc = claimed(touches, checks)
+    for rel, text in files: write(d, rel, text)
+    if note: write(d, TF, read(d, TF).rstrip("\n") + "\n\n" + note + "\n")
+    return d, commit(d, "work")
+
+# K1. The happy path.
+d, work = worked(checks=("grep -q done a.txt", "test -f b.txt")); before = read(d, TF); main_before = git(d, "rev-parse", "main")
+p = tasks(d, "--close", "a")
+want = before.replace("state: claimed", "state: review").replace("updated: %s s9" % TODAY, "updated: %s s9" % TODAY)
+for c in ("grep -q done a.txt", "test -f b.txt"):
+    rec = "  - failed 2026-10-23: exit 1 · sha256:%s\n" % fp(c)
+    want = want.replace(rec, rec + "  - passed %s worker at %s: exit 0 · sha256:%s\n" % (TODAY, work, fp(c)))
+want = want.replace("Goal: Make a.\n", "Goal: Make a.\n" + verified(2, work, "a.txt") + "\n")
+case("K1 --close exits 0 and says review", p.returncode == 0 and "review" in p.stdout, out(p))
+case("K1 --close writes one pass line under each check, the Verified: line, the state and updated, and nothing else", read(d, TF) == want, read(d, TF))
+case("K1 only the task file is left changed", git(d, "status", "--porcelain") == "M " + TF, git(d, "status", "--porcelain"))
+case("K1 the trial merge leaves main and the index alone",
+     p.returncode == 0 and git(d, "rev-parse", "main") == main_before and not os.path.exists(os.path.join(d, ".git", "MERGE_HEAD")), "")
+
+# K2. An edit outside touches.
+d, work = worked(files=(("a.txt", "done\n"), ("b.txt", "edited\n"))); before = read(d, TF)
+p = tasks(d, "--close", "a")
+case("K2 an edit outside touches: not closed, naming the file, nothing written",
+     p.returncode == 1 and "b.txt" in p.stdout and read(d, TF) == before, out(p))
+
+# K3. A section entry: inside the section passes; outside it does not.
+chk = ("grep -q THIS doc.md",)
+d, work = worked(touches="doc.md#two", checks=chk, files=(("doc.md", DOC.replace("second", "THIS")),))
+p = tasks(d, "--close", "a")
+case("K3 an edit inside the touched section closes", p.returncode == 0, out(p))
+d, work = worked(touches="doc.md#two", checks=chk, files=(("doc.md", DOC.replace("first", "THIS")),))
+p = tasks(d, "--close", "a")
+case("K3 an edit outside the touched section does not close, naming it", p.returncode == 1 and "doc.md" in p.stdout, out(p))
+d, work = worked(touches="doc.md#three", checks=chk, files=(("doc.md", DOC + "\n## Three\n\nTHIS\n"),))
+p = tasks(d, "--close", "a")
+case("K3 a new section a touches entry names closes", p.returncode == 0, out(p))
+
+# K4. A new file named in touches is allowed.
+d, work = worked(touches="a.txt, new.txt", checks=("test -f new.txt",), files=(("new.txt", "hi\n"),))
+p = tasks(d, "--close", "a")
+case("K4 a new file named in touches closes", p.returncode == 0, out(p))
+
+# K5. No integration note.
+d, work = worked(note=""); before = read(d, TF)
+p = tasks(d, "--close", "a")
+case("K5 an empty integration note: not closed", p.returncode == 1 and "Integration note" in p.stdout and read(d, TF) == before, out(p))
+
+# K6. A check that fails.
+d, work = worked(files=(("a.txt", "not yet\n"),)); before = read(d, TF)
+p = tasks(d, "--close", "a")
+case("K6 a failing check: not closed, naming it, nothing written",
+     p.returncode == 1 and "check 1" in p.stdout and read(d, TF) == before, out(p))
+
+# K3b. A folder entry (s146, tasks/record-entries.md step 3): a new file inside it closes; one beside it does not.
+d, work = worked(touches="a.txt, notes/", files=(("a.txt", "done\n"), ("notes/one.md", "x\n")))
+p = tasks(d, "--close", "a")
+case("K3b a new file inside a folder in touches closes", p.returncode == 0, out(p))
+d, work = worked(touches="a.txt, notes/", files=(("a.txt", "done\n"), ("notes-old.md", "x\n")))
+p = tasks(d, "--close", "a")
+case("K3b a file whose name only begins like the folder does not close, naming it", p.returncode == 1 and "notes-old.md" in p.stdout, out(p))
+
+# K7. A check that cannot run here (exit 125) refuses rather than reading as a failure.
+d, work = worked(checks=("grep -q done a.txt", "exit 125")); before = read(d, TF)
+p = tasks(d, "--close", "a")
+case("K7 a check that exits 125 refuses: it cannot run here", p.returncode == 2 and "cannot run here" in p.stderr and read(d, TF) == before, out(p))
+
+# K8. The trial merge with main conflicts.
+d, work = worked(); git(d, "checkout", "-q", "main"); write(d, "a.txt", "theirs\n"); commit(d); git(d, "checkout", "-q", "task/a")
+before = read(d, TF)
+p = tasks(d, "--close", "a")
+case("K8 a conflict with main: not closed, naming the file",
+     p.returncode == 1 and "conflict" in p.stdout and "a.txt" in p.stdout and read(d, TF) == before, out(p))
+
+# K9–K10. Off its branch; uncommitted changes.
+d, work = worked(); git(d, "checkout", "-q", "main")
+p = tasks(d, "--close", "a")
+case("K9 off task/a: not closed", p.returncode == 1 and "task/a" in p.stdout, out(p))
+d, work = worked(); write(d, "a.txt", "done\nmore\n")
+p = tasks(d, "--close", "a")
+case("K10 uncommitted changes: not closed", p.returncode == 1 and "uncommitted" in p.stdout, out(p))
+
+# K11. The finish line edited on the branch.
+d, work = worked(); write(d, TF, read(d, TF).replace("grep -q done a.txt`", "grep -q d a.txt`", 1)); commit(d)
+p = tasks(d, "--close", "a")
+case("K11 an edited check: not closed", p.returncode == 1 and "edited" in p.stdout, out(p))
+
+# K12-K15. The note's six parts (s137, worker-report): each present, each with a line under it, in order.
+# The words are the worker's: K15 guards against a check that reads them, so it passes before the build too.
+d, work = worked(note=parts_note(parts=[h for h in PARTS if h != "My doubts"])); before = read(d, TF)
+p = tasks(d, "--close", "a")
+case("K12 a note missing a part: not closed, naming the part, nothing written",
+     p.returncode == 1 and "My doubts" in p.stdout and read(d, TF) == before, out(p))
+
+d, work = worked(note=parts_note(empty=("What I did not do",))); before = read(d, TF)
+p = tasks(d, "--close", "a")
+case("K13 a part with nothing under it: not closed, naming the part, nothing written",
+     p.returncode == 1 and "What I did not do" in p.stdout and read(d, TF) == before, out(p))
+
+d, work = worked(note=parts_note(parts=[PARTS[1], PARTS[0]] + PARTS[2:])); before = read(d, TF)
+p = tasks(d, "--close", "a")
+case("K14 parts out of order: not closed, saying so, nothing written",
+     p.returncode == 1 and "order" in p.stdout and read(d, TF) == before, out(p))
+
+d, work = worked(note=parts_note().replace("Text.", "Anything at all, in the worker's own words."))
+p = tasks(d, "--close", "a")
+case("K15 all three parts, in order, any words under them: closed", p.returncode == 0 and "review" in p.stdout, out(p))
+
+# K16-K19. Three lines on top of the note (s142, report-opens-with-goal): `Goal:` and `Split:` are the worker's, on top,
+# before `### What changed`, in that order; `Verified:` is --close's, written between them from its own run, never the worker's.
+d, work = worked(note=parts_note(top="Split: one worker, not split.")); before = read(d, TF)
+p = tasks(d, "--close", "a")
+case("K16 no Goal: line: not closed, naming it, nothing written",
+     p.returncode == 1 and "Goal:" in p.stdout and read(d, TF) == before, out(p))
+
+d, work = worked(note=parts_note(top="Split: one worker, not split.\nGoal: Make a.")); before = read(d, TF)
+p = tasks(d, "--close", "a")
+case("K17 Split: before Goal:: not closed, saying order, nothing written",
+     p.returncode == 1 and "order" in p.stdout and read(d, TF) == before, out(p))
+
+d, work = worked(note=parts_note(top="").replace("### What changed\n\nText.", "### What changed\n\nText.\n\n" + TOP)); before = read(d, TF)
+p = tasks(d, "--close", "a")
+case("K18 the two lines under a part, not on top: not closed, saying top, nothing written",
+     p.returncode == 1 and "top" in p.stdout and read(d, TF) == before, out(p))
+
+d, work = worked(note=parts_note(top=TOP.replace("\n", "\nVerified: whatever the worker says.\n")))
+p = tasks(d, "--close", "a"); text = read(d, TF)
+case("K19 --close writes Verified: between Goal: and Split: from its own run, replacing the worker's",
+     p.returncode == 0 and text.count("Verified:") == 1 and "Goal: Make a.\n" + verified(1, work, "a.txt") + "\nSplit:" in text, text)
+
+print("%d failed" % len(failures) if failures else "all passed")
+sys.exit(1 if failures else 0)

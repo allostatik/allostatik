@@ -2,6 +2,24 @@
 
 What changed in each release, written for the person deciding whether to do it now. Every entry has the same parts: what's new, why it's worth it, what it costs, and how to upgrade — either the prompt to paste to your AI, or a pointer to the entry that carries it. The routine your AI follows — and the fine print on what an upgrade can and can't touch — is `UPGRADING.md`.
 
+## 0.4.0 — 2026-12-11 — Side by side
+
+**Tag:** `v0.4.0`
+
+**What's new**
+
+- Two or more sessions can now work on one project at once. Each works in a lane: a branch and a folder of its own, so no session waits for another to finish.
+- Lanes stay off until you want them. Ask your AI to work on two things at once and it offers to turn them on. It shows you the one script it adds, whole, and walks you through the rest. Saying no is fine.
+- Before a lane ends, a check refuses it if it would undo another lane's work or change an entry that was already written.
+- Every new project gets a place for a task list: one small file for each piece of work, with a finish line you can run. An upgrade offers it to a project that has none.
+- Your AI now fetches before it checks that your project is clean, and pulls for you when your branch is only behind its remote copy. The index it builds leaves out entries you archived or merged, and counts them in its last line.
+
+**Why it's worth it.** One session at a time meant a second idea waited for the first to close. 0.3.15 gave the record one file per entry, and 0.3.16 moved each session's state into its own log entry, so that two sessions would stop meeting in the same lines. This release is what those two were for.
+
+**What it costs.** One upgrade run. The routines your AI reads at every session grow by about 1,100 words. About 640 of those are sentences that start "With lanes on:", which it skips until you turn lanes on; the rest say how lanes are offered and carry the changes above. If you turn lanes on, each session also reads a second routine of about 1,800 words, your project gains one script of about 780 lines, shell and git only, and each session works in a folder of its own. Lanes need a remote, and a record kept as one file per entry; if yours is still in the three old files, your AI offers the conversion first. A guard that checks each lane's pull request is offered too. Its script needs Python and its workflow needs GitHub, and you can leave both.
+
+**To upgrade:** commit and push your project, then paste this to your AI: *Upgrade this project to Allostatik `v0.4.0` — run the upgrade routine under `allostatik/workflow.md` → Upgrade contract, target tag `v0.4.0`.*
+
 ## 0.3.16 — 2026-12-03 — Lighter plans
 
 **Tag:** `v0.3.16`

@@ -33,7 +33,7 @@ After the header come `## ` headings. Three are worth having; add others as the 
 
 **`## Objective`** says why the task exists, in the user's own words.
 
-**`## Done looks like`** is the finish line, written as commands. Each is a list item that opens with one command in backticks, then says what it shows:
+**`## Done looks like`** is the finish line, written as commands. Each is a list item whose line starts with a dash, a space and a backtick: one command in backticks, then what it shows.
 
     - `sh tests/session-timeout.sh` — a session idle for thirty minutes is still logged in.
 

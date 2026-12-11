@@ -12,8 +12,9 @@
 # Its limits, as GitHub documents a pull_request run. GitHub runs this file as the pull request's own
 # merge commit holds it, so a branch that edits this file is checked by its own edit. A pull request
 # with a conflict gets no run. Whether a failed run blocks a merge is the repository's setting.
-# A task's finish line runs on GitHub's machine, over the merged files, with a token that can only read
-# the repository and no secret.
+#
+# What it runs on GitHub's machine: the target's copy of the scripts, and for a task the commands its
+# finish line names, over the merged files. The token can only read the repository, and no secret is used.
 name: allostatik-guard
 
 on:

@@ -1,7 +1,8 @@
 # allostatik-guard: before a pull request merges, check its branch against the branch the pull request
 # targets (main, or the lane the work returns into), with that branch's own copy of the scripts.
 # A task's branch gets allostatik/scripts/tasks.py --verify. A lane's branch gets its own end check,
-# allostatik/scripts/lanes.sh check. Any other branch is skipped in one line.
+# allostatik/scripts/lanes.sh check, which judges it against the parent its file names: where that is not
+# the pull request's target, the step says so in one line. Any other branch is skipped in one line.
 # A signal, never the gate: the merging session's own check is, and the lane's own check at its close.
 #
 # Offered when lanes are turned on, for a project on GitHub that sets `guard` to `github`. It is one more
@@ -11,6 +12,8 @@
 # Its limits, as GitHub documents a pull_request run. GitHub runs this file as the pull request's own
 # merge commit holds it, so a branch that edits this file is checked by its own edit. A pull request
 # with a conflict gets no run. Whether a failed run blocks a merge is the repository's setting.
+# A task's finish line runs on GitHub's machine, over the merged files, with a token that can only read
+# the repository and no secret.
 name: allostatik-guard
 
 on:
@@ -86,17 +89,18 @@ jobs:
             git archive "$base_sha" allostatik/scripts | tar -xf -
             echo "allostatik-guard: lane $id, branch $HEAD_REF at ${HEAD_SHA:0:7}, $BASE_REF at ${base_sha:0:7}, using $BASE_REF's allostatik/scripts/; $(git --version)"
             code=0; sh allostatik/scripts/lanes.sh check "$id" || code=$?
-            # The check judges a lane against the parent its own file names, whatever branch the pull request
-            # targets. When the two differ, say which branch judged. The verdict stays the check's own.
+            if [[ $code -eq 0 ]]; then echo "allostatik-guard: lane $id passed its end check"
+            else echo "allostatik-guard: lane $id did not pass its end check (exit $code)"; fi
+            # The check judges a lane against the parent its file names, as the lane's close does, whichever
+            # branch the pull request targets: a child lane's pull request into main is judged against its
+            # parent lane. The verdict above stands either way. Where the two differ, one more line says so.
             if [[ -f allostatik/lanes/$id.md ]]; then
-              parent=$(awk '/^parent: / { print substr($0, 9); exit }' "allostatik/lanes/$id.md")
+              parent=$(awk '/^parent: / { sub(/^parent: /, ""); print; exit }' "allostatik/lanes/$id.md")
               if [[ -z $parent || $parent = main ]]; then judged=main; else judged=lane/$parent; fi
               if [[ $judged != "$BASE_REF" ]]; then
                 echo "allostatik-guard: judged against $judged, the parent this lane's file names, not against $BASE_REF"
               fi
             fi
-            if [[ $code -eq 0 ]]; then echo "allostatik-guard: lane $id passed its end check"
-            else echo "allostatik-guard: lane $id did not pass its end check (exit $code)"; fi
             exit "$code"
           fi
 

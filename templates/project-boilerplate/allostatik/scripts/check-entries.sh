@@ -38,7 +38,8 @@
 #                            hashes this script's region without it. The regions are six, and two
 #                            more where lanes are on: workflow-lanes.md and scripts/lanes.sh. Lanes
 #                            are on where the project holds lanes.sh, and with lanes off the two
-#                            are not read. One of the two files without the other fails, named.
+#                            are not read. A project that holds one of those two files without the
+#                            other fails this check.
 #   converted COMMIT         The conversion from the old files lost no byte (D373, D380). COMMIT holds
 #                            the old decisions.md, observations.md and log.md. For each one there,
 #                            allostatik/record-conversion/NAME.list names its pieces in order, one
@@ -178,11 +179,12 @@ stamps() {
          "state-check $A/scripts/state-check.sh sh" "build-index $A/scripts/build-index.sh sh" \
          "check-entries $A/scripts/check-entries.sh sh"
   # The two lane files are regions only where lanes are on, and lanes are on where the project
-  # holds lanes.sh. Both files come and go together, so one without the other is a fault.
+  # holds lanes.sh. Both come and go together, so a project that holds one of those two files
+  # without the other fails this check.
   LR="$A/workflow-lanes.md"; LS="$A/scripts/lanes.sh"
   if [ -f "$LS" ] && [ -f "$LR" ]; then set -- "$@" "lanes-routine $LR html" "lanes $LS sh"
-  elif [ -f "$LS" ]; then echo "lane files: $LS is here and $LR is not: one lane file without the other"; bad=1
-  elif [ -f "$LR" ]; then echo "lane files: $LR is here and $LS is not: one lane file without the other"; bad=1
+  elif [ -f "$LS" ]; then echo "lane files: $LS is here and $LR is not: one of the two lane files without the other"; bad=1
+  elif [ -f "$LR" ]; then echo "lane files: $LR is here and $LS is not: one of the two lane files without the other"; bad=1
   fi
   for spec in "$@"; do
     set -- $spec; name=$1; file=$2; style=$3

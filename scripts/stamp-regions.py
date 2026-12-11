@@ -16,9 +16,10 @@ install belongs to the adopter.
 
 The last two are the lane files. Lanes are on where a project holds
 allostatik/scripts/lanes.sh, and that is the one test. With lanes off the two are not read
-at all. With lanes on they are read as the six are. One lane file without the other is a
-fault, named as one. In this repository the six sit under templates/project-boilerplate/,
-which every installer copies, and the two under templates/lanes/, which none does.
+at all. With lanes on they are read as the six are. A project that holds one of those two
+files without the other fails the check, named as a fault. In this repository the six sit
+under templates/project-boilerplate/, which every installer copies, and the two under
+templates/lanes/, which none does.
 
 A stamp lives on the BEGIN marker line. The markdown regions write their markers as HTML
 comments; the scripts write the same markers as `#` comment lines (line 2, after the
@@ -61,8 +62,8 @@ Modes
                       NOT-PLACED / ABSENT / MALFORMED per region (the upgrade routine's
                       table), and run the invisible-character tripwire over the install's
                       region files. Six regions with lanes off, eight with lanes on; one
-                      lane file without the other prints a FAULT line and halts. Never
-                      writes.
+                      of the two lane files without the other prints a FAULT line and
+                      halts. Never writes.
   --json              machine-readable output for --project / --classify.
   --root DIR          template repo root (default: the parent of this script's directory).
 
@@ -299,7 +300,7 @@ def lanes_state(project: Path) -> tuple[str, str | None]:
     if not any(have.values()):
         return "off", None
     here, gone = sorted(LANE_REGIONS, key=lambda n: not have[n])
-    return "fault", f"{REGIONS[here][0]} is here and {REGIONS[gone][0]} is not: one lane file without the other"
+    return "fault", f"{REGIONS[here][0]} is here and {REGIONS[gone][0]} is not: one of the two lane files without the other"
 
 
 def project_regions(project: Path) -> tuple[dict[str, Region], str, str | None]:
@@ -600,7 +601,7 @@ def classify(project: Path, root: Path, as_json: bool) -> int:
         return 2
     rows = blessing_rows(project)
     out = {}
-    halt = lanes == "fault"  # one lane file without the other: stop and ask, and read neither
+    halt = lanes == "fault"  # one of the two lane files without the other: stop and ask, and read neither
     for name in inst:
         u, i = up[name], inst[name]
         entry = {"file": str(REGIONS[name][0]), "upstream_version": u.version, "upstream_hash": u.hash}

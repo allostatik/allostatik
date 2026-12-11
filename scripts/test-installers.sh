@@ -29,18 +29,33 @@ bad()  { FAIL=$((FAIL+1)); say "  FAIL  $*"; }
 # So no line here pipes into a quiet grep: capture the output first, then ask has.
 has()  { local text="$1"; shift; grep -q "$@" <<<"$text"; }
 
-# --- Assemble runnable copies (mirrors build.sh's bundling step).
-NPM_PKG="$WORK/npm-pkg"; PIP_PKG="$WORK/pip-pkg"
-cp -R "$ROOT/installers/npm" "$NPM_PKG"
-cp -R "$ROOT/installers/pip" "$PIP_PKG"
-# Drop any bundled templates that rode along from a previous local build. With the
-# destination already present, `cp -R src dest` NESTS instead of replacing, leaving the
-# stale bundle at the path the installers actually read — parity would then compare the
-# last release's templates against current source and call it a content mismatch.
-rm -rf "$NPM_PKG/templates" "$PIP_PKG/src/allostatik/templates"
-mkdir -p "$NPM_PKG/templates" "$PIP_PKG/src/allostatik/templates"
-cp -R "$ROOT/templates/project-boilerplate" "$NPM_PKG/templates/project-boilerplate"
-cp -R "$ROOT/templates/project-boilerplate" "$PIP_PKG/src/allostatik/templates/project-boilerplate"
+# --- Assemble runnable copies with the bundle step itself, scripts/bundle-templates.sh, run in
+# a copy of the tree so that the checkout is never written. Until 0.4.0 this block copied
+# project-boilerplate into the two packages by hand, as the bundle step once did. The packages
+# under test then carried no lane file, so "no installer places one" could not have failed.
+STAGE="$WORK/stage"; mkdir -p "$STAGE/scripts"
+cp -R "$ROOT/installers" "$STAGE/installers"
+cp -R "$ROOT/templates" "$STAGE/templates"
+# The root's own files, which the bundle carries: the walkthroughs and the licence. No dot
+# file: in a git worktree .git is a file, and a copy of it would make the stage a checkout.
+find "$ROOT" -maxdepth 1 -type f ! -name '.*' -exec cp {} "$STAGE/" \;
+cp "$ROOT/scripts/bundle-templates.sh" "$STAGE/scripts/"
+NPM_PKG="$STAGE/installers/npm"; PIP_PKG="$STAGE/installers/pip"
+NPM_T="$NPM_PKG/templates"; PIP_T="$PIP_PKG/src/allostatik/templates"   # where each package carries what it bundles
+# Drop any bundled templates that rode along from a previous local build, so the packages
+# hold what this tree's bundle step puts there and nothing a last release left behind —
+# parity would otherwise compare the last release's templates against current source.
+rm -rf "$NPM_T" "$PIP_T"
+if BUNDLE_OUT="$(bash "$STAGE/scripts/bundle-templates.sh" 2>&1)"; then
+  BUNDLED=yes
+else
+  # Case 0 says so. Seed the boilerplate by hand, as before, so that every case that needs
+  # no lane file still runs and one broken step does not hide the rest.
+  BUNDLED=no
+  rm -rf "$NPM_T" "$PIP_T"; mkdir -p "$NPM_T" "$PIP_T"
+  cp -R "$ROOT/templates/project-boilerplate" "$NPM_T/project-boilerplate"
+  cp -R "$ROOT/templates/project-boilerplate" "$PIP_T/project-boilerplate"
+fi
 
 run_sh()  { sh "$ROOT/init.sh" "$1"; }
 run_npm() { node "$NPM_PKG/bin/allostatik.js" init "$1"; }
@@ -53,6 +68,8 @@ tree_of() { (cd "$1" && find . -type f | sort); }
 # --- Case 0: harness integrity — the seeded packages must carry SOURCE templates,
 # not a stale local bundle. Without this the suite silently tests the last release.
 say "case 0: harness integrity"
+if [ "$BUNDLED" = yes ]; then ok "the bundle step built both packages, in a copy of the tree"
+else bad "the bundle step failed; the packages were seeded by hand and carry no lane file:"; printf '%s\n' "$BUNDLE_OUT"; fi
 SRC_WF="$ROOT/templates/project-boilerplate/allostatik/workflow.md"
 cmp -s "$SRC_WF" "$NPM_PKG/templates/project-boilerplate/allostatik/workflow.md" \
   && ok "npm package seeded from source templates" || bad "npm package seeded from a stale bundle"
@@ -1127,6 +1144,86 @@ park_case "that upgrade, then the sitting resumed in a new conversation" on fail
 park_case "one lane's upgrade in flight beside another lane with none" on pass "$(lane_file alpha 'claimed alpha-1 2026-01-02 09:00\nSTEP upgrade 2/7') && $(lane_file beta 'claimed beta-1 2026-01-02 09:30')"
 park_case "the two lane files' own park files, in flight" on pass "$(lane_file alpha 'claimed alpha-1 2026-01-02 09:00\nSTEP upgrade 2/7') && for f in lanes.ref.md lanes-routine.ref.md lanes.base.md lanes-routine.base.md backup/lanes.before.md backup/lanes-routine.before.md; do printf '%s\n' '$PKS' > $PK/\$f; done"
 park_case "a file that is no part's, in that park" on fail "$(lane_file alpha 'claimed alpha-1 2026-01-02 09:00\nSTEP upgrade 2/7') && printf '%s\n' '$PKS' > $PK/tasks.ref.md" "file that doesn't belong in a park: $PK/tasks.ref.md"
+
+# Case 30 (0.4.0): a fresh install, left alone, has lanes off. Each installer places the
+# boilerplate, file for file, and nothing else: no lane file, no tasks.py, no workflow for GitHub.
+# It does place the task list's rules, which a project uses with lanes off too. Its stamps pass,
+# and neither reader says a word about lanes to a project that has not turned them on.
+say ""
+say "case 30: a fresh install, left alone, has lanes off (0.4.0)"
+lane_paths="$( (cd "$LN" 2>/dev/null && find . -type f | sed 's|^\./||' | sort) || true )"
+[ -n "$lane_paths" ] && ok "templates/lanes holds $(grep -c '' <<<"$lane_paths") file(s) no install may place" || bad "templates/lanes holds no file: the checks below would pass over nothing"
+for k in sh npm pip; do
+  G="$WORK/green-$k"; found=""
+  for f in $LSs $LRs .github; do [ -e "$G/$f" ] && found="$found $f"; done
+  [ -n "$(find "$G" -name tasks.py)" ] && found="$found tasks.py"
+  [ -z "$found" ] && ok "$k install holds no lanes.sh, no lane routine, no tasks.py and no .github" || bad "$k install holds:$found"
+  placed=""; for f in $lane_paths; do [ -e "$G/$f" ] && placed="$placed $f"; done
+  [ -z "$placed" ] && ok "$k install places nothing that sits under templates/lanes" || bad "$k install placed from templates/lanes:$placed"
+  diff -r "$BP" "$G" >/dev/null 2>&1 && ok "$k install is the boilerplate, file for file" || bad "$k install differs from templates/project-boilerplate: $(diff -rq "$BP" "$G" 2>&1 | head -3)"
+  cmp -s "$BP/allostatik/tasks/README.md" "$G/allostatik/tasks/README.md" && ok "$k install places allostatik/tasks/README.md, the task list's rules" || bad "$k install: allostatik/tasks/README.md missing or different"
+  out="$( cd "$G" && sh allostatik/scripts/check-entries.sh stamps 2>&1 )" && [ -z "$out" ] && ok "$k install: stamps passes and prints nothing" || bad "$k install: stamps fails or prints: $out"
+  out="$(python3 "$SR" --project "$G" 2>&1)" && ! has "$out" -i 'lane' && ok "$k install: --project passes, with no word about lanes" || bad "$k install: --project fails, or names lanes on an install that has none"
+  out="$(python3 "$SR" --classify "$G" --root "$ROOT" 2>&1)" && ! has "$out" -i 'lane' && ok "$k install: --classify halts on nothing, with no word about lanes" || bad "$k install: --classify halts, or names lanes on an install that has none"
+done
+
+# Case 31 (0.4.0): what a project needs to turn lanes on rides in both packages, beside the
+# boilerplate, carried and never placed: every file under templates/lanes, and LANES.md beside
+# UPGRADING.md. And LANES.md is scanned for hidden characters with the other walkthroughs Part 1
+# tells an AI to fetch: a fetched page is read by a model, and what it cannot see it cannot refuse.
+say ""
+say "case 31: both packages carry the lane files and LANES.md, and LANES.md is scanned (0.4.0)"
+for k in npm pip; do
+  [ "$k" = npm ] && PT="$NPM_T" || PT="$PIP_T"
+  [ -f "$PT/lanes/$LSs" ] && [ -f "$PT/lanes/$LRs" ] && ok "$k package carries lanes.sh and the lane routine" || bad "$k package: templates/lanes/ does not hold both lane files after the bundle step"
+  diff -r "$LN" "$PT/lanes" >/dev/null 2>&1 && ok "$k package carries templates/lanes whole, byte for byte" || bad "$k package: templates/lanes differs from source: $(diff -rq "$LN" "$PT/lanes" 2>&1 | head -3)"
+  cmp -s "$ROOT/LANES.md" "$PT/LANES.md" && [ -f "$PT/UPGRADING.md" ] && ok "$k package carries LANES.md, beside UPGRADING.md" || bad "$k package: LANES.md missing or different beside UPGRADING.md"
+done
+# The file lists, read and not built: this suite needs no npm and no build backend. npm takes
+# the whole of templates/. setuptools' "**/*" skips a folder whose name starts with a dot, so
+# each such folder under templates/lanes must be named, or the wheel drops what it holds.
+if python3 - "$ROOT" <<'PY'
+import json, re, sys
+from pathlib import Path
+root = Path(sys.argv[1]); bad = []
+files = json.loads((root / "installers/npm/package.json").read_text(encoding="utf-8")).get("files", [])
+if "templates" not in files:
+    bad.append("installers/npm/package.json: 'files' does not hold templates, so the package would carry no template at all")
+pp = (root / "installers/pip/pyproject.toml").read_text(encoding="utf-8")
+m = re.search(r'^"allostatik\.templates"\s*=\s*\[([^\]]*)\]', pp, re.M)
+data = re.findall(r'"([^"]*)"', m.group(1)) if m else []
+if "**/*" not in data:
+    bad.append("installers/pip/pyproject.toml: allostatik.templates no longer carries **/*")
+lanes = root / "templates/lanes"
+dots = sorted(d.relative_to(lanes).as_posix() for d in lanes.rglob("*") if d.is_dir() and d.name.startswith(".")) if lanes.is_dir() else []
+if not dots:
+    bad.append("templates/lanes holds no folder whose name starts with a dot; this check would pass over nothing")
+for d in dots:
+    if ("lanes/%s/**/*" % d) not in data:
+        bad.append("installers/pip/pyproject.toml: package-data does not name lanes/%s/**/*, and **/* skips a dot folder" % d)
+for b in bad: print(b)
+sys.exit(1 if bad else 0)
+PY
+then ok "the two packages' file lists take templates/lanes, its dot folder included"
+else bad "a package's file list would leave part of templates/lanes out"; fi
+# Plant one zero-width space in each walkthrough in turn, in a copy of what the verify reads, and
+# expect the verify to fail and name the file. The walkthroughs are DERIVED from Part 1: every
+# page in capitals it names that sits at this repository's root.
+walks="$( (grep -o '`[A-Z][A-Z]*\.md`' "$WF" | tr -d '`' | sort -u) || true )"
+scanned=""; for doc in $walks; do case "$doc" in README.md|CLAUDE.md|AGENTS.md) ;; *) [ -f "$ROOT/$doc" ] && scanned="$scanned $doc" ;; esac; done
+has "$scanned" -w 'LANES.md' && ok "Part 1 names LANES.md among the walkthroughs it fetches:$scanned" || bad "Part 1 does not name LANES.md, or it is not at the root: found$scanned"
+for doc in $scanned; do
+  SC="$WORK/scan"; rm -rf "$SC"; mkdir -p "$SC/installers/npm"
+  cp -R "$ROOT/templates" "$SC/templates"; cp "$ROOT/installers/npm/package.json" "$SC/installers/npm/"
+  find "$ROOT" -maxdepth 1 -type f -name '*.md' -exec cp {} "$SC/" \;
+  python3 - "$SC/$doc" <<'PY'
+import sys
+p = sys.argv[1]; t = open(p, encoding="utf-8").read()
+open(p, "w", encoding="utf-8").write(t.replace(" ", " ​", 1))
+PY
+  out="$(python3 "$SR" --root "$SC" 2>&1)" && rc=0 || rc=$?
+  [ "$rc" -ne 0 ] && has "$out" -F "$doc: invisible character U+200B" && ok "a hidden character planted in $doc fails the verify, which names the file" || bad "a hidden character planted in $doc is not reported (exit $rc)"
+done
 
 say "passed: $PASS  failed: $FAIL"
 [ "$FAIL" -eq 0 ]

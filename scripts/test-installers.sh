@@ -1225,5 +1225,69 @@ PY
   [ "$rc" -ne 0 ] && has "$out" -F "$doc: invisible character U+200B" && ok "a hidden character planted in $doc fails the verify, which names the file" || bad "a hidden character planted in $doc is not reported (exit $rc)"
 done
 
+# Case 32 (0.4.0): Part 1's pointers into the lane routine resolve. Part 1 holds no lane text of
+# its own: at each place a lane changes a step, a sentence that starts "With lanes on:" names the
+# paragraph of the lane routine that says how, as "the lane routine's *X*". The two files are two
+# upgrade-owned parts, so a paragraph renamed in one leaves the other pointing at nothing, and no
+# stamp can show it. Each pointer must name a paragraph of the lane routine that starts **X.**,
+# its article and case aside ("the lane routine's *claim*" is the paragraph **The claim.**). The
+# same holds of every other shipped page that points there: the two blocks, the upgrade routine,
+# the lanes walkthrough and the two skills.
+say ""
+say "case 32: Part 1's pointers into the lane routine resolve (0.4.0)"
+if python3 - "$ROOT" <<'PY'
+import re, sys
+from pathlib import Path
+root = Path(sys.argv[1]); bad = []
+def read(rel):
+    f = root / rel
+    if not f.is_file():
+        bad.append("%s is missing; its pointers cannot be read" % rel)
+        return ""
+    return f.read_text(encoding="utf-8")
+def region(text, kind):   # the lines between a part's BEGIN and END marker lines
+    L = text.split("\n")
+    b = [i for i, l in enumerate(L) if l.startswith("<!-- BEGIN %s " % kind)]
+    e = [i for i, l in enumerate(L) if l.startswith("<!-- END %s " % kind)]
+    return "\n".join(L[b[0] + 1:e[0]]) if b and e and b[0] < e[0] else ""
+lr = read("templates/lanes/allostatik/workflow-lanes.md")
+bare = lambda x: re.sub(r"^(the|a|an) ", "", x.strip().lower())
+paras = {}
+for name in re.findall(r"^\*\*([^*\n]+)\.\*\* ", lr, re.M):   # a paragraph of the lane routine starts **Its name.**
+    paras.setdefault(bare(name), []).append(name)
+if lr and not paras:
+    bad.append("the lane routine holds no paragraph that starts with a bold name; every pointer into it names nothing")
+for k, v in sorted(paras.items()):
+    if len(v) > 1:
+        bad.append("the lane routine holds %d paragraphs a pointer reads as %r: %s" % (len(v), k, ", ".join(v)))
+sections = {bare(h) for h in re.findall(r"^## (.+)$", lr, re.M)}
+part1 = region(read("templates/project-boilerplate/allostatik/workflow.md"), "allostatik-part1")
+if not part1:
+    bad.append("could not read Part 1 between its markers")
+pages = [("Part 1", part1),
+         ("the CLAUDE.md block", region(read("templates/project-boilerplate/CLAUDE.md"), "allostatik")),
+         ("the AGENTS.md block", region(read("templates/project-boilerplate/AGENTS.md"), "allostatik")),
+         ("UPGRADING.md", read("UPGRADING.md")), ("LANES.md", read("LANES.md")),
+         ("the open skill", read("skills/allostatik-open/SKILL.md")),
+         ("the close skill", read("skills/allostatik-close/SKILL.md"))]
+count = {}
+for label, text in pages:
+    for ptr in re.findall(r"the lane routine's \*([^*\n]+)\*", text):
+        count[label] = count.get(label, 0) + 1
+        if bare(ptr) not in paras:
+            bad.append("%s points at the lane routine's *%s*; the lane routine has no paragraph that starts **%s.**" % (label, ptr, ptr))
+    for sec in re.findall(r"the lane routine's part for the ([a-z-]+)", text):   # "read the lane routine's part for the open"
+        count[label] = count.get(label, 0) + 1
+        if sec not in sections:
+            bad.append("%s points at the lane routine's part for the %s; the lane routine has no section '## The %s'" % (label, sec, sec))
+if not count.get("Part 1"):
+    bad.append("Part 1 holds no pointer of the shape: the lane routine's *X*; this check would pass over nothing")
+for b in bad: print(b)
+print("pointers read: " + ", ".join("%d in %s" % (n, label) for label, n in count.items()))
+sys.exit(1 if bad else 0)
+PY
+then ok "every pointer into the lane routine names a paragraph or a section it holds"
+else bad "a pointer into the lane routine names no paragraph"; fi
+
 say "passed: $PASS  failed: $FAIL"
 [ "$FAIL" -eq 0 ]

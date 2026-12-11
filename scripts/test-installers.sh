@@ -1056,6 +1056,13 @@ done
 python3 "$MI/a/scripts/make-index.py" --roo "$MI/b" >/dev/null 2>&1 || true
 [ ! -e "$MI/a/allostatik/decisions-and-observations-index.md" ] && [ -e "$MI/b/allostatik/decisions-and-observations-index.md" ] && ok "--roo DIR indexes DIR, not the project the script sits in" || bad "--roo DIR indexed the project the script sits in"
 grep -q 'No decision title in this project carries one yet' "$MI/b/allostatik/decisions-and-observations-index.md" 2>/dev/null && ok "a title holding **[ is not counted as flagged" || bad "the flagged count read **[ in a title as a flag"
+# The script's own test (0.4.0): it shipped with none from 0.3.7, and the one its first project
+# kept went with that project's copy of the script. Restored here, for the script as it ships.
+if out="$(python3 "$ROOT/scripts/test_make_index.py" 2>&1)" && has "$out" -x 'all passed'; then
+  ok "make-index.py's own test passes ($(grep -c '^  ok ' <<<"$out") cases)"
+else
+  bad "make-index.py's own test fails:"; printf '%s\n' "$out" | grep -v '^  ok ' || true
+fi
 
 # Case 27 (0.3.15, s154 review item 11): `check-entries.sh converted` reads the old record with
 # `git show COMMIT:PATH`, and git reads PATH from the repository's top folder. A project that is a
@@ -1288,6 +1295,46 @@ sys.exit(1 if bad else 0)
 PY
 then ok "every pointer into the lane routine names a paragraph or a section it holds"
 else bad "a pointer into the lane routine names no paragraph"; fi
+
+# Case 33 (0.4.0): init.sh installs from the downloaded archive. Every other case runs init.sh from
+# this checkout, where it finds the templates beside itself, so the branch most people use, the
+# one-line install that downloads the repository's archive, ran in no case. That branch unpacks
+# the archive and looks for the boilerplate with a bounded find. The bound is a fix: the archive
+# holds one top folder, so the boilerplate sits three folders down, and a search two deep found
+# nothing. Without a bound the search can also return a bundled copy that a tree built from holds
+# deeper down, under installers/, whichever the folder lists first. Here init.sh stands alone, the
+# download is a stand-in that hands back an archive of this tree laid out as the real one is, with
+# both bundled copies in it gone stale, and the install must be the boilerplate, file for file.
+say ""
+say "case 33: init.sh installs from the downloaded archive"
+AR="$WORK/archive"; AT="$AR/src/allostatik-main"   # the archive's one top folder, as the download names it
+mkdir -p "$AR/bin" "$AR/alone" "$AR/proj" "$AR/unpacked" "$AT/installers/npm/templates" "$AT/installers/pip/src/allostatik/templates"
+cp -R "$ROOT/templates" "$AT/templates"
+for stale in "$AT/installers/npm/templates" "$AT/installers/pip/src/allostatik/templates"; do
+  cp -R "$BP" "$stale/project-boilerplate"; printf 'a bundle left by an old build\n' > "$stale/project-boilerplate/allostatik/workflow.md"
+done
+COPYFILE_DISABLE=1 tar -czf "$AR/main.tar.gz" -C "$AR/src" allostatik-main   # the variable keeps a Mac's tar from adding ._ files
+printf '#!/bin/sh\n# stands in for the download: whatever is asked for, the archive built from this tree comes back\ncat "%s"\n' "$AR/main.tar.gz" > "$AR/bin/curl"
+chmod +x "$AR/bin/curl"
+cp "$ROOT/init.sh" "$AR/alone/init.sh"   # alone: no templates beside it, so it takes the download
+out="$(PATH="$AR/bin:$PATH" sh "$AR/alone/init.sh" "$AR/proj" 2>&1)" && rc=0 || rc=$?
+has "$out" 'fetching templates' && ok "init.sh, standing alone, takes the download and not a local clone" || bad "init.sh did not take the download branch: the case below tests nothing"
+[ "$rc" -eq 0 ] && ok "the install from the archive succeeds" || { bad "the install from the archive fails (exit $rc):"; printf '%s\n' "$out" | tail -3; }
+diff -r "$BP" "$AR/proj" >/dev/null 2>&1 && ok "the install from the archive is the boilerplate, file for file" || bad "the install from the archive differs from templates/project-boilerplate: $(diff -rq "$BP" "$AR/proj" 2>&1 | head -3)"
+# The search itself, as init.sh writes it, run on the same archive unpacked. Which copy a search
+# with no bound returns first is the folder's order, which no test can fix; what it finds is not.
+# So the search must find one folder, the boilerplate the archive ships, and no bundled copy.
+search="$(sed -n 's/^ *SRC=\$(\(find "\$TMP" .*\) | head -1)$/\1/p' "$ROOT/init.sh")"
+tar -xzf "$AR/main.tar.gz" -C "$AR/unpacked"
+if [ -n "$search" ]; then
+  found="$( (TMP="$AR/unpacked"; eval "$search") 2>/dev/null || true )"
+  found="$(sed "s|^$AR/unpacked/||" <<<"$found" | sort)"
+  [ "$found" = "allostatik-main/templates/project-boilerplate" ] \
+    && ok "init.sh's search of the unpacked archive finds the boilerplate and no bundled copy" \
+    || { bad "init.sh's search of the unpacked archive should find allostatik-main/templates/project-boilerplate alone; it found:"; printf '%s\n' "${found:-nothing}"; }
+else
+  bad "could not read init.sh's search of the unpacked archive (SRC=\$(find \"\$TMP\" … | head -1)); it cannot be checked"
+fi
 
 say "passed: $PASS  failed: $FAIL"
 [ "$FAIL" -eq 0 ]

@@ -11,7 +11,7 @@
 #                               anywhere but where its folder is, naming resume; a lane whose ended
 #                               sitting's folder is still in place; a sitting number below the
 #                               lane's next; and a session whose branch holds uncommitted changes
-#                               or commits not on GitHub, naming them. Where LANE's last pull
+#                               or commits not on the remote, naming them. Where LANE's last pull
 #                               request was merged by squash or rebase, it first pulls main into
 #                               the lane, which repairs it, and says so (s167); so does reopen.
 #
@@ -68,7 +68,7 @@
 # session works in a lane, the everyday one in the session lane, lane/session, whose sittings keep
 # s<N>; no session works on main, and no lane writes the ledger, which stands frozen (s166).
 #
-# Exit 0 pass, 1 refused, 2 usage. Shell and git only (D287).
+# Exit 0 pass, 1 refused, 2 usage. Shell and git only, so it runs in any project.
 
 A=allostatik
 CE="$A/scripts/check-entries.sh"
@@ -128,7 +128,7 @@ live_workers() {
   done
 }
 worker_msg() {   # $1 lane, $2 its live workers
-  echo "lane/$1 still has a live worker: $(echo $2). Merge it into lane/$1 (tasks.py --verify, git merge --no-ff task/<id>, tasks.py --done), or bring its release to the user, whose call it is"
+  echo "lane/$1 still has a live worker: $(echo $2). Merge it into lane/$1 (verify it, git merge --no-ff task/<id>, mark its task done), or bring its release to the user, whose call it is"
 }
 
 parent_ref() { if [ "$1" = "$MAIN" ]; then echo "refs/remotes/origin/$MAIN"; else echo "refs/remotes/origin/lane/$1"; fi; }
@@ -153,7 +153,7 @@ lane_text() {
 # Lane $1's work is in main and its commits are not (s167): main holds the lane's file as
 # ref $2 has it, though $2 is not in main's history, nor main in $2's. Only a lane writes its file,
 # so its pull request was merged by squash or rebase. Caught here, in the project, so that nothing
-# rests on a setting at GitHub.
+# rests on a setting at the remote.
 squashed() {
   om="refs/remotes/origin/$MAIN"
   has "$om" && has "$2" && g cat-file -e "$2:$(lf "$1")" 2>/dev/null || return 1
@@ -168,7 +168,7 @@ squashed() {
 rejoin() {
   why="lane/$1's last pull request was merged by squash or rebase, so $MAIN holds its work without its commits"
   if g merge -q --no-edit -m "lanes: $1 rejoins $MAIN after a squash or rebase merge" "refs/remotes/origin/$MAIN" >/dev/null 2>&1; then
-    echo "$2: $why. Pulled $MAIN into lane/$1 to repair it: its next pull request shows only new work, and its earlier commits sit in history twice. Merge that one with Create a merge commit."
+    echo "$2: $why. Pulled $MAIN into lane/$1 to repair it: its next pull request shows only new work, and its earlier commits sit in history twice. Merge that one with a merge commit."
     return 0
   fi
   die "$2: $why, and $MAIN has since changed the same lines. The pull of $MAIN that repairs it stopped on a clash, in $(pwd):
@@ -211,11 +211,11 @@ new_file() {   # $1 lane, $2 parent
 
 # A lane's name is words. No hyphen-separated part of it may be digits, or s or d and digits: a
 # sitting is LANE-N and an entry's file name starts with its sitting, so lane alpha-1-docs would
-# read as sitting alpha-1's, and lane s12-docs as session s12's (D375). A taken name gets a
+# read as sitting alpha-1's, and lane s12-docs as session s12's. A taken name gets a
 # word instead, as alpha-docs rather than alpha-2 (s157). The main branch's name is no lane's.
 fresh_name() {
   if printf '%s\n' "$1" | tr '-' '\n' | grep -Eq '^[sd]?[0-9]'; then
-    echo "lanes: '$1' has a part that starts with digits, or s or d and digits, which reads as a sitting or an entry's handle (D375); a taken name gets a word instead, as alpha-docs rather than alpha-2" >&2; exit 2
+    echo "lanes: '$1' has a part that starts with digits, or s or d and digits, which reads as a sitting or an entry's handle; a taken name gets a word instead, as alpha-docs rather than alpha-2" >&2; exit 2
   fi
   [ "$1" != "$MAIN" ] || { echo "lanes: no lane is named $MAIN, the main branch's name" >&2; exit 2; }
   [ "$1" != "$SL" ] || { echo "lanes: $SL is the session lane's name, a lane of its own under $MAIN; a new lane or a child takes another" >&2; exit 2; }
@@ -233,7 +233,7 @@ nothing_left() {
 $u
 Commit and push them, or set them aside, then run it again"
   c=$(g log --format='%h %s' HEAD --not --remotes=origin --branches='lane/*')
-  [ -z "$c" ] || die "lanes: $(cur) has commits on no lane and not on GitHub, which the switch to $1 would leave behind:
+  [ -z "$c" ] || die "lanes: $(cur) has commits on no lane and not on the remote, which the switch to $1 would leave behind:
 $c
 Push them, then run it again"
 }
@@ -251,7 +251,9 @@ Push them, then run it again"
 # commit of the branch, under the name of whoever gave it,
 #   Plan-approved: <key> <name>: "<their words>"
 # keyed to the branch's text where it differs, so a later change to it asks again. Any name that
-# is not empty and holds no colon is read, so a line with no name on it is not a yes.
+# is not empty and holds no colon is read, so a line with no name on it is not a yes. Nor is a line
+# whose name or words still stand in angle brackets: that is the line the guard shows, copied, and
+# no one's yes.
 
 plan_at() { g show "$1:$A/plan.md" > "$2" 2>/dev/null || : > "$2"; }   # plan_at REV FILE
 
@@ -308,7 +310,11 @@ plan.md, $1: here \"$here\"; $6 \"$there\""
 # the user has approved.
 guard_plan() {
   d=$(mktemp -d) || die "check: no temporary folder"
-  approved=$(g log --format=%B HEAD --not "$2" | sed -n 's/^Plan-approved: \([0-9a-f]\{12\}\) [^:[:space:]][^:]*: ".*[^ ].*"[[:space:]]*$/\1/p')
+  # The two lines dropped first: a name, then words, still in angle brackets.
+  approved=$(g log --format=%B HEAD --not "$2" | sed -n \
+    -e '/^Plan-approved: [0-9a-f]\{12\} <[^<>:]*>[[:space:]]*: "/d' \
+    -e '/^Plan-approved: [0-9a-f]\{12\} [^:]*: "[[:space:]]*<[^<>]*>[[:space:]]*"[[:space:]]*$/d' \
+    -e 's/^Plan-approved: \([0-9a-f]\{12\}\) [^:[:space:]][^:]*: ".*[^ ].*"[[:space:]]*$/\1/p')
   seen=""; keys=""; arrived_plan=""
   for m in $(g rev-list --merges HEAD --not "$2"); do
     if [ "$(g rev-list --parents -n 1 "$m" | wc -w)" -gt 3 ]; then
@@ -341,7 +347,7 @@ $3 no longer holds $(g rev-parse --short "$4"), where $1 began: fetch, and if it
     rec="git commit --allow-empty -m 'plan.md: approved'"
     for k in $keys; do rec="$rec -m 'Plan-approved: $k <name>: \"<their words>\"'"; done
     out="$out
-plan.md: bring each part above to the user. Fix it, or on the user's yes record it, with the approver's name in place of <name>: $rec"
+plan.md: bring each part above to the user. Fix it, or on the user's yes record it, with the approver's name in place of <name> and their words in place of <their words>: $rec"
   fi
   rm -rf "$d"
 }
@@ -422,7 +428,7 @@ claim() {
     echo "claimed $1 for $2, on lane/$1. Push lane/$1 so other sessions see the claim."
   fi
   # The branch a surface started the session on (claude -w makes worktree-NAME) is left behind by
-  # the switch, and every later clean start reads it as work not on GitHub. It goes, when every
+  # the switch, and every later clean start reads it as work not on the remote. It goes, when every
   # commit on it is already on main (s164).
   case "$from" in
     ""|"$MAIN"|lane/*|task/*) ;;
@@ -482,7 +488,7 @@ next_lane() {
   sitting_of "$1" "$(next_sitting "$1" "$txt")"
 }
 
-# Work after a close is ordinary (d261): the sitting that last ended holds its lane again with a
+# Work after a close is ordinary: the sitting that last ended holds its lane again with a
 # second claimed line, marked reopened, which every reader of a claim already reads as held.
 reopen() {
   [ $# -eq 2 ] && name_ok "$1" || usage; need_sitting "$1" "$2"

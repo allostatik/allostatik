@@ -18,7 +18,7 @@
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 SH=${SH:-sh}
-BP=$ROOT/templates/project-boilerplate; LN=$ROOT/templates/lanes
+LN=$ROOT/templates/lanes          # what a project takes when it turns lanes on
 LR=$LN/allostatik/workflow-lanes.md
 BASE=$(mktemp -d); trap 'rm -rf "$BASE"' EXIT INT TERM HUP
 export HOME=$BASE/home GIT_CONFIG_NOSYSTEM=1; unset GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT; mkdir -p "$HOME"   # hermetic: no system, user or environment git config

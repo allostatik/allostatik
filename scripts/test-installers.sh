@@ -1011,8 +1011,8 @@ agree_case "a CRLF checkout of part1" pass "awk '{printf \"%s\r\n\", \$0}' $P1 >
 agree_case "part1 with no markers" fail "grep -v 'allostatik-part1' $P1 > x && mv x $P1"
 # 0.4.0: the same agreement with lanes on, where the two lane files are read as the six are, and on
 # the title of a kept customization, which ends with the name of the sitting that kept it, any
-# lane's: s<N>, or <lane>-<N> as alpha-1. The inputs are the ones the release's build split the two
-# readers with; each ran against both before it was written here.
+# lane's: s<N>, or <lane>-<N> as alpha-1. The inputs are the ones the release's build checked the
+# two readers with, as it taught both of them the lane files and the sitting's name.
 edit_ls="sed -i.b 's/^SL=session /SL=session  /' $LSs && rm -f $LSs.b"          # one byte inside lanes.sh
 edit_lr="sed -i.b '2s/^/edited /' $LRs && rm -f $LRs.b"                        # one word inside the lane routine
 hash_ls="h=\$(sed '1,2d;\$d' $LSs | shasum -a 256 | cut -c1-12)"               # lanes.sh's body: below #! and BEGIN, above END
@@ -1253,14 +1253,14 @@ PY
   [ "$rc" -ne 0 ] && has "$out" -F "$doc: invisible character U+200B" && ok "a hidden character planted in $doc fails the verify, which names the file" || bad "a hidden character planted in $doc is not reported (exit $rc)"
 done
 
-# Case 32 (0.4.0): Part 1's pointers into the lane routine resolve. Part 1 holds no lane text of
-# its own: at each place a lane changes a step, a sentence that starts "With lanes on:" names the
-# paragraph of the lane routine that says how, as "the lane routine's *X*". The two files are two
-# upgrade-owned parts, so a paragraph renamed in one leaves the other pointing at nothing, and no
-# stamp can show it. Each pointer must name a paragraph of the lane routine that starts **X.**,
-# its article and case aside ("the lane routine's *claim*" is the paragraph **The claim.**). The
-# same holds of every other shipped page that points there: the two blocks, the upgrade routine,
-# the lanes walkthrough and the two skills.
+# Case 32 (0.4.0): Part 1's pointers into the lane routine resolve. At each place a lane changes
+# a step, Part 1 holds a sentence that starts "With lanes on:", and where the change is more than
+# a sentence it names the paragraph of the lane routine that says it, as "the lane routine's *X*".
+# The two files are two upgrade-owned parts, so a paragraph renamed in one leaves the other
+# pointing at nothing, and no stamp can show it. Each pointer must name a paragraph of the lane
+# routine that starts **X.**, its article and case aside ("the lane routine's *claim*" is the
+# paragraph **The claim.**). The same holds of every other shipped page that points there: the
+# two blocks, the upgrade routine, the lanes walkthrough and the two skills.
 say ""
 say "case 32: Part 1's pointers into the lane routine resolve (0.4.0)"
 if python3 - "$ROOT" <<'PY'

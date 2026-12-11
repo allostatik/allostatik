@@ -706,8 +706,12 @@ for needle, why in (("*Repositories* (Part 2)", "where the list lives"),
                     ("STEP-BLOCKED open 3/7", "the blocked form for a read that cannot run here")):
     if needle not in open3:
         bad.append("open step 3 does not name %s" % why)
-if len(open3.split()) > 220:
-    bad.append("open step 3 is %d words; the reads belong in the script, not the step" % len(open3.split()))
+# The limit was 220 until 0.4.0. The step grew by two rules, the fetch before the check
+# and the fast-forward of a branch that is only behind its remote copy, and by one lane
+# pointer. 270 still holds the step: the reads stay in the script, and a step that takes
+# one of them back into its prose crosses the limit again.
+if len(open3.split()) > 270:
+    bad.append("open step 3 is %d words, over the limit of 270; the reads belong in the script, not the step" % len(open3.split()))
 for needle, why in (("status --porcelain --untracked-files=normal --ignore-submodules=none", "the clean-tree read with git's hiding switched off"),
                     ("refs/stash", "the stash read, by ref rather than reflog"),
                     ("worktree list --porcelain", "the worktree read"),

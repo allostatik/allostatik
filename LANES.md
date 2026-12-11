@@ -28,7 +28,7 @@ Your AI offers lanes when you ask to work on two things at once, or when its ope
 
 ## What it costs
 
-- **More to read.** A session with lanes on reads the lane routine as well as Part 1: about 1,700 words, not counting its two sections on workers.
+- **More to read.** A session with lanes on reads the lane routine as well as Part 1: about 1,800 words, and about 1,250 more in its two sections on workers, which a session reads only when it starts or merges one.
 - **A merge for each lane.** Where `review` is `pull-request`, each lane's close waits for you to merge its pull request, with a merge commit.
 - **A folder for each session:** a full checkout of the project under `.claude/worktrees/`, from its claim to its close.
 - **One script to read.** `lanes.sh` is about 780 lines of shell, shown to you whole before it is placed.
@@ -52,7 +52,7 @@ The lane files under `allostatik/lanes/` stay as history.
 
 ## What the runs showed, and what is untried
 
-Lanes have run in one project, the one that builds Allostatik: up to four at once on one machine, each merged by its own pull request.
+Lanes have run in one project, the one that builds Allostatik: up to four at once on one machine, each merged by its own pull request. Turning lanes off has been rehearsed in a made-up project only.
 
 **Cowork beside Claude Code ran once**, and three rules came of it. A lane's open in Cowork first asks you to allow deleting in the project folder, and says what for. Without it git cannot clear its own lock files, and the claim stops halfway. Each side works only in the folder its own claim made, since git cannot run inside a folder the other side made. No session runs `git worktree prune`: each side reads the other's folders as `prunable`, and a prune would cut them off. Untried: a lane resumed or reopened from the other side, a folder removed from the other side, two Cowork lanes at once.
 

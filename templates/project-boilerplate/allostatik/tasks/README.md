@@ -58,7 +58,7 @@ There, a session can hand a task to a **worker**: a session that takes one task 
 **The header gains two states and two keys, and `touches` is required.**
 
 - `state: claimed` is a task handed to a worker. `state: review` is one finished on its branch and waiting for its merge.
-- `parent`: the lane the work returns into, by its name, as `parent: session`. Unset means the main branch. `lanes.sh` reads `parent` and `state` to name a lane's live workers.
+- `parent`: the lane the work returns into, by its name, as `parent: session`. The sitting that hands the task over sets it. `lanes.sh` reads `parent` and `state` to name a lane's live workers.
 - `approved`: the user's yes to the brief, as `<YYYY-MM-DD> <name>`. A worker has no one to ask, so the yes comes before the work.
 
 **The brief says more, because a worker has no one to ask.** Give it what a session would otherwise ask for, each under a heading of its own: what to check first, how the task came about, what must stay true, what is out of scope, what to read first. The worker's report goes under `## Integration note`, as the worker's steps say.
@@ -77,4 +77,4 @@ The fingerprint is the first 12 characters of the command's SHA-256: `printf '%s
 
 A branch that fails one goes back to a worker. One that passes is merged with a merge commit, and the task is set `done` on the parent's branch.
 
-**`allostatik/scripts/tasks.py` is an offered script that runs the same checks**, for a project with Python 3.9 or newer. It prints the task list and the open questions, records a finish line failing (`--record`), and makes the guard's three checks on a trial merge (`--verify`), where it also asks for each command's record line. Its top comment says what else it does, and the fuller brief it asks for before it calls a task ready. On GitHub, `.github/workflows/allostatik-guard.yml` runs `--verify` on each pull request from a task's branch: a signal, while the merging session's own check stays the gate. Both are offered when lanes are turned on (`LANES.md` in the tool's repo), behind the `guard` setting, and are the project's own once placed.
+**`allostatik/scripts/tasks.py` is an offered script that runs the same checks**, for a project with Python 3.9 or newer. It prints the task list and the open questions, records a finish line failing (`--record`), and makes the guard's three checks on a trial merge (`--verify`), where it also asks for each command's record line. Its top comment says what else it does, and the fuller brief it asks for before it calls a task ready. On GitHub, `.github/workflows/allostatik-guard.yml` runs a lane's end check on each pull request from a lane's branch, and `--verify` on one from a task's branch: a signal, while the merging session's own check stays the gate. Both are offered when lanes are turned on (`LANES.md` in the tool's repo), behind the `guard` setting, and are the project's own once placed.

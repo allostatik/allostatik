@@ -4,8 +4,10 @@
 #
 # TDD for the parity invariant: all three must produce identical file trees
 # and agree on guards/exit codes. Run after touching any installer or the
-# templates. Requires: bash, node >=18, python3 >=3.9. Network NOT required
-# (init.sh is exercised from the local checkout, which uses its local-clone path).
+# templates. Requires: bash, git, tar, node >=18, python3 >=3.9. Network NOT required
+# (init.sh is exercised from the local checkout, which uses its local-clone path, and in
+# case 33 from an archive of this tree that a stand-in for the download hands back).
+# Case 35 needs git 2.38 or newer, as the script it tests does, and says so where it is older.
 #
 # Usage: bash scripts/test-installers.sh
 #
@@ -1188,6 +1190,9 @@ for k in sh npm pip; do
   out="$( cd "$G" && sh allostatik/scripts/check-entries.sh stamps 2>&1 )" && [ -z "$out" ] && ok "$k install: stamps passes and prints nothing" || bad "$k install: stamps fails or prints: $out"
   out="$(python3 "$SR" --project "$G" 2>&1)" && ! has "$out" -i 'lane' && ok "$k install: --project passes, with no word about lanes" || bad "$k install: --project fails, or names lanes on an install that has none"
   out="$(python3 "$SR" --classify "$G" --root "$ROOT" 2>&1)" && ! has "$out" -i 'lane' && ok "$k install: --classify halts on nothing, with no word about lanes" || bad "$k install: --classify halts, or names lanes on an install that has none"
+  # Placed or offered: what the installer prints is the adopter's first read, and it offers no lane file either.
+  d="$WORK/quiet-$k"; mkdir -p "$d"
+  out="$(run_"$k" "$d" 2>&1)" && ! has "$out" -i 'lane' && ok "$k install: the installer's own words offer nothing of lanes" || bad "$k install: the installer fails, or its output names lanes"
 done
 
 # Case 31 (0.4.0): what a project needs to turn lanes on rides in both packages, beside the

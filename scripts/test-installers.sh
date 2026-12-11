@@ -22,6 +22,12 @@ PASS=0; FAIL=0
 say()  { printf '%s\n' "$*"; }
 ok()   { PASS=$((PASS+1)); say "  ok    $*"; }
 bad()  { FAIL=$((FAIL+1)); say "  FAIL  $*"; }
+# has TEXT [grep options] PATTERN: does a line of TEXT match? The text is an argument and
+# reaches grep on a here-string, never through a pipe. A writer piped into a grep that
+# stops at its first match can die writing to the closed pipe, and under pipefail the line
+# then fails though the match was found: one such line failed 2 runs in 150 (0.4.0 build).
+# So no line here pipes into a quiet grep: capture the output first, then ask has.
+has()  { local text="$1"; shift; grep -q "$@" <<<"$text"; }
 
 # --- Assemble runnable copies (mirrors build.sh's bundling step).
 NPM_PKG="$WORK/npm-pkg"; PIP_PKG="$WORK/pip-pkg"
@@ -68,8 +74,8 @@ if diff -r "$WORK/green-sh" "$WORK/green-npm" >/dev/null && diff -r "$WORK/green
 else
   bad "file contents differ between implementations"
 fi
-echo "$T_SH" | grep -q './CLAUDE.md' && ok "CLAUDE.md placed on greenfield" || bad "CLAUDE.md missing on greenfield"
-echo "$T_SH" | grep -q './AGENTS.md' && ok "AGENTS.md placed on greenfield" || bad "AGENTS.md missing on greenfield"
+has "$T_SH" './CLAUDE.md' && ok "CLAUDE.md placed on greenfield" || bad "CLAUDE.md missing on greenfield"
+has "$T_SH" './AGENTS.md' && ok "AGENTS.md placed on greenfield" || bad "AGENTS.md missing on greenfield"
 
 # --- Case 2: existing project — CLAUDE.md preserved, block file written, mode detected.
 say "case 2: existing-project behavior"
@@ -82,16 +88,16 @@ for impl in npm pip; do
   [ -f "$d/allostatik/CLAUDE.md.allostatik-block" ] && ok "$impl: block file written" || bad "$impl: block file missing"
   [ "$(cat "$d/AGENTS.md")" = "MINE-A" ] && ok "$impl: existing AGENTS.md untouched" || bad "$impl: AGENTS.md overwritten"
   [ -f "$d/allostatik/AGENTS.md.allostatik-block" ] && ok "$impl: AGENTS sidecar written" || bad "$impl: AGENTS sidecar missing"
-  printf '%s' "$out" | grep -q 'EXISTING project' && ok "$impl: existing mode detected" || bad "$impl: mode detection"
+  has "$out" 'EXISTING project' && ok "$impl: existing mode detected" || bad "$impl: mode detection"
   # Step 1 must follow what was actually placed. Until 0.3.11 it said "Claude
   # Code or Cursor? Skip this step" unconditionally, so every adopter whose own
   # CLAUDE.md was sidecarred was told to skip the one step their install needed
   # and the install did nothing (found by a cold install run, s120).
-  printf '%s' "$out" | grep -q 'Skip this' \
+  has "$out" 'Skip this' \
     && bad "$impl: step 1 says skip after sidecarring the adopter's file" \
     || ok "$impl: step 1 does not say skip after a sidecar"
   for f in CLAUDE.md AGENTS.md; do
-    printf '%s' "$out" | grep -q "Add the block at allostatik/$f.allostatik-block to it" \
+    has "$out" "Add the block at allostatik/$f.allostatik-block to it" \
       && ok "$impl: step 1 names the $f block to merge" \
       || bad "$impl: step 1 leaves the $f block unmentioned"
   done
@@ -104,10 +110,10 @@ for impl in npm pip; do
   d="$WORK/exist1-$impl"; mkdir -p "$d/src"
   printf '# my project\n' > "$d/README.md"; printf 'MINE\n' > "$d/CLAUDE.md"
   out="$( { [ "$impl" = npm ] && run_npm "$d"; } || true; { [ "$impl" = pip ] && run_pip "$d"; } || true )"
-  printf '%s' "$out" | grep -q 'Claude Code? Not yet' \
+  has "$out" 'Claude Code? Not yet' \
     && ok "$impl: names Claude Code as not yet pointed" \
     || bad "$impl: claims Claude Code is pointed at files when CLAUDE.md was sidecarred"
-  printf '%s' "$out" | grep -q 'Cursor? Done' \
+  has "$out" 'Cursor? Done' \
     && ok "$impl: names Cursor as done (AGENTS.md was placed)" \
     || bad "$impl: does not report the placed AGENTS.md as done"
 done
@@ -139,8 +145,8 @@ for impl in sh npm pip; do
     npm) out="$(run_npm "$d")"; BLOCK_NPM="$(block_of "$out")";;
     pip) out="$(run_pip "$d")"; BLOCK_PIP="$(block_of "$out")";;
   esac
-  printf '%s' "$out" | grep -q "$POINTER_SENTINEL" && ok "$impl: prints pointer block" || bad "$impl: pointer block missing"
-  printf '%s' "$out" | grep -q 'copy from here' && ok "$impl: copy markers present" || bad "$impl: copy markers missing"
+  has "$out" "$POINTER_SENTINEL" && ok "$impl: prints pointer block" || bad "$impl: pointer block missing"
+  has "$out" 'copy from here' && ok "$impl: copy markers present" || bad "$impl: copy markers missing"
 done
 [ -n "$BLOCK_SH" ] && [ "$BLOCK_SH" = "$BLOCK_NPM" ] && ok "block text: sh == npm" || { bad "block text: sh vs npm"; diff <(echo "$BLOCK_SH") <(echo "$BLOCK_NPM") || true; }
 [ -n "$BLOCK_SH" ] && [ "$BLOCK_SH" = "$BLOCK_PIP" ] && ok "block text: sh == pip" || { bad "block text: sh vs pip"; diff <(echo "$BLOCK_SH") <(echo "$BLOCK_PIP") || true; }
@@ -167,7 +173,7 @@ for impl in sh npm pip; do
     pip) out="$(run_pip "$d" 2>&1)" || rc=$?;;
   esac
   [ "$rc" -eq 2 ] && ok "$impl: refuses beside allostat/ (exit 2)" || bad "$impl: old-gen probe (exit $rc)"
-  printf '%s' "$out" | grep -q 'migrating-from-allostat' && ok "$impl: points at migration steps" || bad "$impl: migration pointer missing"
+  has "$out" 'migrating-from-allostat' && ok "$impl: points at migration steps" || bad "$impl: migration pointer missing"
   [ -e "$d/allostatik" ] && bad "$impl: wrote despite refusal" || ok "$impl: nothing written"
 done
 
@@ -198,10 +204,10 @@ WF="$ROOT/templates/project-boilerplate/allostatik/workflow.md"
 wf_section() { awk -v h="$1" '$0==h{f=1;next} /^## /{f=0} f' "$WF"; }
 for h in "## First run — set up the files" "## First run — existing project (migrate)"; do
   body="$(wf_section "$h")"; label="$(printf '%s' "$h" | sed 's/^## //')"
-  printf '%s' "$body" | grep -q 'session-ledger.md' \
+  has "$body" 'session-ledger.md' \
     && ok "$label: creates the ledger" \
     || bad "$label: never creates the ledger (close step 0 fails by construction on session 1)"
-  printf '%s' "$body" | grep -q 'STEP-DONE' \
+  has "$body" 'STEP-DONE' \
     && ok "$label: marks the routine finished" \
     || bad "$label: no STEP-DONE (a finished run reads as abandoned)"
 done
@@ -271,7 +277,7 @@ CL="$ROOT/CHANGELOG.md"
 V_CL="$(grep -m1 '^## ' "$CL" | sed -n 's/^## \([0-9][0-9.]*\) .*/\1/p')"
 [ -n "$V_CL" ] && [ "$V_CL" = "$V_NPM" ] && ok "head entry is $V_CL == package $V_NPM" || bad "head entry '$V_CL' vs package '$V_NPM'"
 head_entry="$(awk '/^## /{n++} n==1' "$CL")"
-printf '%s' "$head_entry" | grep -q "^\*\*Tag:\*\* \`v$V_NPM\`" && ok "head entry names tag v$V_NPM" || bad "head entry does not name tag v$V_NPM"
+has "$head_entry" "^\*\*Tag:\*\* \`v$V_NPM\`" && ok "head entry names tag v$V_NPM" || bad "head entry does not name tag v$V_NPM"
 grep -q 'Before 0.3.4' "$CL" && ok "bootstrap entry present for pre-stamp installs" || bad "bootstrap entry missing"
 
 # --- Case 13: the placed contract and its pointers — the guardrails live on the trusted side.
@@ -283,8 +289,8 @@ grep -q '^5\. \*\*Stamp integrity\.\*\*' "$WF" && ok "drift-check has check 5 (s
 grep -q 'orphaned park' "$WF" && grep -q 'nested instruction file' "$WF" && ok "drift-check names the orphaned-park and nested-instruction-file checks" || bad "drift-check does not name the orphaned-park / nested-instruction-file checks"
 for f in CLAUDE.md AGENTS.md; do
   fence="$(sed -n '/^<!-- BEGIN allostatik /,/^<!-- END allostatik /p' "$BP/$f")"
-  printf '%s' "$fence" | grep -q 'Upgrade contract' && ok "$f fence points at the contract" || bad "$f fence lacks the contract pointer"
-  printf '%s' "$fence" | grep -q -E '\[[A-Z][A-Z0-9-]*\]' && bad "$f fence body carries an adopter-filled placeholder (every filled install would classify CUSTOMIZED)" || ok "$f fence body carries no adopter-filled placeholder"
+  has "$fence" 'Upgrade contract' && ok "$f fence points at the contract" || bad "$f fence lacks the contract pointer"
+  has "$fence" -E '\[[A-Z][A-Z0-9-]*\]' && bad "$f fence body carries an adopter-filled placeholder (every filled install would classify CUSTOMIZED)" || ok "$f fence body carries no adopter-filled placeholder"
 done
 n_rules="$(sed -n '/^## Upgrade contract$/,/^## Enforcement/p' "$WF" | grep -c '^[1-9]\. \*\*')"
 [ "$n_rules" -ge 9 ] && ok "Upgrade contract carries $n_rules numbered rules" || bad "Upgrade contract has $n_rules rules (expected >= 9)"
@@ -301,7 +307,7 @@ for impl in sh npm pip; do
     npm) out="$(run_npm "$d" 2>&1 || true)";;
     pip) out="$(run_pip "$d" 2>&1 || true)";;
   esac
-  printf '%s' "$out" | grep -q 'CHANGELOG.md' && printf '%s' "$out" | grep -q "README's Upgrading section" && ok "$impl: refusal names CHANGELOG.md, then the README's Upgrading section" || bad "$impl: refusal doesn't point at CHANGELOG.md and the README's Upgrading section"
+  has "$out" 'CHANGELOG.md' && has "$out" "README's Upgrading section" && ok "$impl: refusal names CHANGELOG.md, then the README's Upgrading section" || bad "$impl: refusal doesn't point at CHANGELOG.md and the README's Upgrading section"
 done
 
 # --- Case 15: the install-side checks behave — constructed installs, not wording.
@@ -334,10 +340,11 @@ PY
 printf '| Upgrade-kept customization (region part1, v0.3.4→v0.3.4, s1) | team-channel line kept — body sha256:%s | test |\n' "$H" >> "$I/allostatik/decisions.md"
 python3 "$SR" --project "$I" >/dev/null 2>&1 && ok "blessing row naming the kept body hash makes --project pass" || bad "blessing row not honored"
 out="$(python3 "$SR" --classify "$I" --root "$ROOT" 2>/dev/null || true)"
-printf '%s' "$out" | grep -q 'part1      CUSTOMIZED .*blessed' && ok "--classify reports CUSTOMIZED + blessed" || bad "--classify misreports the blessed customization"
+has "$out" 'part1      CUSTOMIZED .*blessed' && ok "--classify reports CUSTOMIZED + blessed" || bad "--classify misreports the blessed customization"
 mv "$I/AGENTS.md" "$I/AGENTS.md.away"
 python3 "$SR" --project "$I" >/dev/null 2>&1 && ok "a project with no AGENTS.md at all is ABSENT, not a failure" || bad "a missing AGENTS.md fails --project"
-printf '%s' "$(python3 "$SR" --classify "$I" --root "$ROOT" 2>/dev/null || true)" | grep -q 'agents-md .*ABSENT' && ok "--classify reports a missing file as ABSENT" || bad "--classify misreports a missing AGENTS.md"
+out="$(python3 "$SR" --classify "$I" --root "$ROOT" 2>/dev/null || true)"
+has "$out" 'agents-md .*ABSENT' && ok "--classify reports a missing file as ABSENT" || bad "--classify misreports a missing AGENTS.md"
 grep -q 'ABSENT' "$ROOT/UPGRADING.md" && ok "UPGRADING.md documents the ABSENT class" || bad "ABSENT is implemented but undocumented in UPGRADING.md"
 
 say ""
@@ -376,14 +383,14 @@ python3 "$SR" --project "$I" >/dev/null 2>&1 && bad "foreign file inside a park 
 rm "$I/allostatik/knowledge/docs/upgrade-v9.9.9/notes.md"
 printf 'OPENED s2 2026-01-02\n' >> "$I/allostatik/session-ledger.md"
 out="$(python3 "$SR" --project "$I" 2>/dev/null || true)"
-printf '%s' "$out" | grep -q 'STALE park' && ok "a park whose upgrade died in an earlier session is reported STALE (resume deliberately or remove)" || bad "stale park not reported"
+has "$out" 'STALE park' && ok "a park whose upgrade died in an earlier session is reported STALE (resume deliberately or remove)" || bad "stale park not reported"
 printf '| Upgrade-kept park (v9.9.9, s2) | keeping for reference | test |\n' >> "$I/allostatik/decisions.md"
 python3 "$SR" --project "$I" >/dev/null 2>&1 && ok "a kept-park row exempts that park" || bad "kept-park row not honored"
 python3 - "$I" <<'PY'
 import sys; p = sys.argv[1] + "/CLAUDE.md"; s = open(p, encoding="utf-8").read(); open(p, "w", encoding="utf-8").write(s.replace("## This is an Allostatik project", "## This is an Allostatik​ project", 1))
 PY
 out="$(python3 "$SR" --project "$I" 2>/dev/null || true)"
-printf '%s' "$out" | grep -q 'invisible character U+200B' && ok "invisible character inside a region is reported" || bad "invisible character inside a region not reported"
+has "$out" 'invisible character U+200B' && ok "invisible character inside a region is reported" || bad "invisible character inside a region not reported"
 
 # --- Case 16: literal agreement — a sentence quoted verbatim in several files is a
 #     defect waiting to happen; find every copy and assert they still agree. Generated
@@ -773,20 +780,22 @@ for k in sh npm pip; do
   cmp -s "$BP/$SCS" "$WORK/green-$k/$SCS" && ok "$k install places $SCS byte-identical to the template" || bad "$k install: $SCS missing or differs"
 done
 sh "$WORK/green-sh/$SCS" --help >/dev/null 2>&1 && ok "the placed script runs under sh (--help exits 0)" || bad "the placed script does not run under sh"
-python3 "$SR" --project "$WORK/green-sh" 2>/dev/null | grep -q 'state-check (allostatik/scripts/state-check.sh): body hashes to its stamp' && ok "--project verifies the script's stamp on a fresh install" || bad "--project does not verify the script's stamp"
+out="$(python3 "$SR" --project "$WORK/green-sh" 2>/dev/null)" && has "$out" 'state-check (allostatik/scripts/state-check.sh): body hashes to its stamp' && ok "--project verifies the script's stamp on a fresh install" || bad "--project does not verify the script's stamp"
 J="$WORK/inst-sc"; rm -rf "$J"; mkdir -p "$J"; cp -R "$BP/." "$J/"
 printf '\n# an edit\n' >> "$J/$SCS"   # after the END marker: outside the body, but a script runs whole (s152), so not as shipped
 python3 "$SR" --project "$J" >/dev/null 2>&1 && bad "text after a script's END marker passed --project" || ok "text after a script's END marker fails --project, as check-entries.sh stamps fails it"
 cp "$BP/$SCS" "$J/$SCS"
 sed -i.bak 's/^any_dirty=0; any_blocked=0$/any_dirty=0; any_blocked=0; : edited/' "$J/$SCS" && rm -f "$J/$SCS.bak"
 python3 "$SR" --project "$J" >/dev/null 2>&1 && bad "an edited script without a restamp passed --project" || ok "an edited script without a restamp is an unrecorded fork"
-printf '%s' "$(python3 "$SR" --classify "$J" --root "$ROOT" 2>/dev/null || true)" | grep -q 'state-check CUSTOMIZED' && ok "--classify reports the edited script as CUSTOMIZED" || bad "--classify misreports the edited script"
+out="$(python3 "$SR" --classify "$J" --root "$ROOT" 2>/dev/null || true)"
+has "$out" 'state-check CUSTOMIZED' && ok "--classify reports the edited script as CUSTOMIZED" || bad "--classify misreports the edited script"
 rm -f "$J/$SCS"
 python3 "$SR" --project "$J" >/dev/null 2>&1 && ok "an install without the script passes --project (below 0.3.13)" || bad "an install without the script fails --project"
-printf '%s' "$(python3 "$SR" --classify "$J" --root "$ROOT" 2>/dev/null || true)" | grep -q 'state-check ABSENT .*step 4 offers it' && ok "--classify: a missing script is ABSENT, for step 4 to offer" || bad "--classify misreports a missing script"
+out="$(python3 "$SR" --classify "$J" --root "$ROOT" 2>/dev/null || true)"
+has "$out" 'state-check ABSENT .*step 4 offers it' && ok "--classify: a missing script is ABSENT, for step 4 to offer" || bad "--classify misreports a missing script"
 grep -q 'state-check' "$ROOT/UPGRADING.md" && ok "UPGRADING.md names the state-check region" || bad "UPGRADING.md does not name the state-check region"
 grep -q 'sh allostatik/scripts/state-check.sh' "$BP/allostatik/workflow.md" && ok "Part 1 runs the script by its placed path" || bad "Part 1 does not run allostatik/scripts/state-check.sh"
-if out="$(sh "$ROOT/scripts/test-state-check.sh" 2>&1)" && printf '%s' "$out" | grep -q 'failed: 0$'; then
+if out="$(sh "$ROOT/scripts/test-state-check.sh" 2>&1)" && has "$out" 'failed: 0$'; then
   ok "the script's own suite passes ($(printf '%s' "$out" | sed -n 's/^passed: \([0-9]*\).*/\1/p') cases: the readers' breaks and the plain ones)"
 else
   bad "the script's own suite fails:"; printf '%s\n' "$out" | grep '^  FAIL' || true
@@ -810,10 +819,10 @@ for k in sh npm pip; do
 done
 G="$WORK/green-sh"
 ( cd "$G" && sh allostatik/scripts/check-entries.sh shape && sh allostatik/scripts/check-entries.sh stamps ) >/dev/null 2>&1 && ok "shape and stamps pass on a fresh install" || bad "shape or stamps fails on a fresh install"
-( cd "$G" && sh allostatik/scripts/check-entries.sh fresh ) 2>&1 | grep -q '^newest: none yet$' && ok "fresh names no entry yet on a new project" || bad "fresh misreads a new project's empty log"
+out="$( ( cd "$G" && sh allostatik/scripts/check-entries.sh fresh ) 2>&1 )" && has "$out" '^newest: none yet$' && ok "fresh names no entry yet on a new project" || bad "fresh misreads a new project's empty log"
 ( cd "$G" && sh allostatik/scripts/build-index.sh ) >/dev/null 2>&1 && ok "the index builds on an empty record" || bad "build-index fails on an empty record"
 for r in build-index check-entries; do
-  python3 "$SR" --project "$G" 2>/dev/null | grep -q "$r (allostatik/scripts/$r.sh): body hashes to its stamp" && ok "--project verifies $r.sh's stamp" || bad "--project does not verify $r.sh's stamp"
+  out="$(python3 "$SR" --project "$G" 2>/dev/null)" && has "$out" "$r (allostatik/scripts/$r.sh): body hashes to its stamp" && ok "--project verifies $r.sh's stamp" || bad "--project does not verify $r.sh's stamp"
 done
 # The command Part 1 states, run as written: four lines, #! first, then BEGIN, END, and the hash
 # its stamp names. A line added above BEGIN or after END moves them, so it shows (s153 review).
@@ -823,7 +832,7 @@ own_check() {
   l1="$(printf '%s\n' "$out" | sed -n 1p)"; l2="$(printf '%s\n' "$out" | sed -n 2p)"
   l3="$(printf '%s\n' "$out" | sed -n 3p)"; l4="$(printf '%s\n' "$out" | sed -n 4p)"
   [ "$l1" = "#!/bin/sh" ] && [ "$l3" = "# END allostatik-check-entries" ] && [ -n "$l4" ] &&
-    printf '%s\n' "$l2" | grep -q "^# BEGIN allostatik-check-entries v[0-9.]* sha256:$l4\$"
+    has "$l2" "^# BEGIN allostatik-check-entries v[0-9.]* sha256:$l4\$"
 }
 # stamp-regions.py and check-entries.sh are two readings of one contract: a kept park recorded as
 # a decision file keeps the park, and a line above a script's BEGIN fails both (s153 review).

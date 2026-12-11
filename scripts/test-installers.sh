@@ -1345,5 +1345,18 @@ else
   bad "could not read init.sh's search of the unpacked archive (SRC=\$(find \"\$TMP\" … | head -1)); it cannot be checked"
 fi
 
+# Case 34 (0.4.0): the lane routine's hand steps for a worker, run as written. The routine gives a
+# project without tasks.py plain git commands for handing a task to a worker and for merging its
+# work, and only running them shows they do what the routine says. Their own suite reads each
+# command from the routine, runs it in a fresh install with lanes turned on, and drives the copies
+# that ship: lanes.sh, and the template's check-entries.sh and state-check.sh.
+say ""
+say "case 34: the lane routine's hand steps for a worker run as written (0.4.0)"
+if out="$(sh "$ROOT/scripts/test-lane-steps.sh" 2>&1)" && has "$out" 'failed: 0$'; then
+  ok "the hand steps' own suite passes ($(sed -n 's/^passed: \([0-9]*\).*/\1/p' <<<"$out") steps: a worker from claim to merge, and three that go wrong)"
+else
+  bad "the hand steps' own suite fails:"; printf '%s\n' "$out" | grep '^  FAIL' || true
+fi
+
 say "passed: $PASS  failed: $FAIL"
 [ "$FAIL" -eq 0 ]

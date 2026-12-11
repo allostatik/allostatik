@@ -1,6 +1,8 @@
 #!/bin/sh
 # test-state-check.sh — the cases two fresh readers broke the clean-start reads with (s127),
-# plus the plain ones, run against templates/project-boilerplate/allostatik/scripts/state-check.sh.
+# plus the plain ones, a branch that is only behind (s164), and the lanes reading, which a project
+# without lanes.sh never meets (s172), run against
+# templates/project-boilerplate/allostatik/scripts/state-check.sh.
 # Every case builds its own repositories under a temp dir and asserts the verdict line and
 # the exit status. POSIX sh; needs git and a sha256 tool. Run: sh scripts/test-state-check.sh
 set -u
@@ -38,6 +40,27 @@ expect() {
   [ "$got" -eq "$want" ] || fails="exit $got, wanted $want"
   for pat in "$@"; do printf '%s\n' "$out" | grep -q -- "$pat" || fails="${fails:+$fails; }no match for: $pat"; done
   if [ -z "$fails" ]; then ok "$c"; else bad "$c — $fails"; printf '%s\n' "$out" | sed 's/^/        | /'; fi
+}
+# never <case> <project> <pattern>: nothing in the output matches, in any letter case. The output is
+# read without this run's own folder, whose name the test did not choose and may hold the word.
+BASEP=$(cd "$BASE" && pwd -P)
+never() {
+  out=$($SH "$SC" "$2" 2>&1 | A="$BASE" B="$BASEP" awk '
+    BEGIN { a = ENVIRON["A"]; b = ENVIRON["B"]; if (length(a) < length(b)) { t = a; a = b; b = t } }
+    { while ((i = index($0, a)) > 0) $0 = substr($0, 1, i - 1) substr($0, i + length(a))
+      while ((i = index($0, b)) > 0) $0 = substr($0, 1, i - 1) substr($0, i + length(b))
+      print }')
+  if printf '%s\n' "$out" | grep -qi -- "$3"; then bad "$1 — a match for: $3"; printf '%s\n' "$out" | sed 's/^/        | /'; else ok "$1"; fi
+}
+# lanes_on <proj>: lanes are on where a project holds allostatik/scripts/lanes.sh. The check reads that
+# the file is there and never runs it, so an empty script stands in for the real one.
+lanes_on() { mkdir -p "$1/allostatik/scripts" && printf '#!/bin/sh\n' > "$1/allostatik/scripts/lanes.sh" && settle "$1"; }
+# claim_x <proj> <folder>: a folder of its own on lane/x, whose lane file ends on a claim by the sitting x-1,
+# as lanes.sh claim leaves it; not pushed
+claim_x() {
+  ( cd "$1" && git worktree add -q "$2" -b lane/x 2>/dev/null && cd "$2" && mkdir -p allostatik/lanes \
+    && printf 'name: x\nparent: main\n\nclaimed x-1 2026-12-01 10:00 abc1234\n' > allostatik/lanes/x.md \
+    && git add -A && git commit -q -m 'lanes: x-1 claims x' )
 }
 
 echo "state-check.sh: $SC"
@@ -147,6 +170,56 @@ if [ "$got" -eq 0 ] && printf '%s\n' "$out" | grep -q '^OK      ~/Projects/p1$';
 else bad "path map (exit $got)"; printf '%s\n' "$out" | sed 's/^/        | /'; fi
 out=$(sh "$SC" "$P" 2>&1); got=$?
 [ "$got" -eq 2 ] && printf '%s\n' "$out" | grep -q '^BLOCKED ~/Projects/p1: could not read' && ok "without the map, ~ expands against HOME and the missing path is BLOCKED" || bad "unmapped ~ path (exit $got)"
+
+# ---- no lanes: a project without allostatik/scripts/lanes.sh is read as 0.3.16 read it, and hears no word about lanes (s172)
+mk two; P=$BASE/two/proj; ( cd "$P" && git worktree add -q "$BASE/two/wt" -b side 2>/dev/null && git push -q origin side 2>/dev/null )
+expect "no lanes: a second folder is counted, in the words 0.3.16 shipped, and nothing more is said" "$P" 1 '^DIRTY .*2 non-bare worktree(s), expected 1$'
+never  "no lanes: a second folder brings no word about a lane or a claim" "$P" 'lane\|claim\|held by'
+
+mk own; P=$BASE/own/proj; ( cd "$P" && git checkout -q -b side )
+expect "no lanes: the folder's own branch, holding nothing of its own, is not excused" "$P" 1 '^DIRTY .*not at .*remote.git as the same object: side$'
+never  "no lanes: its own branch brings no word about a lane or a claim" "$P" 'lane\|claim\|held by'
+
+mk named; P=$BASE/named/proj
+( cd "$P" && git checkout -q -b lane/x && mkdir -p allostatik/lanes \
+  && printf 'name: x\nparent: main\n\nclaimed x-1 2026-12-01 10:00 abc1234\n' > allostatik/lanes/x.md \
+  && git add -A && git commit -q -m 'a lane file' && git checkout -q -b task/a main && mkdir -p allostatik/tasks \
+  && printf '%s\n' '---' 'id: a' 'title: A task.' 'state: claimed' '---' > allostatik/tasks/a.md \
+  && git add -A && git commit -q -m 'a task file' && git checkout -q main )
+expect "no lanes: branches named like a lane and like a task are branches like any other" "$P" 1 '^DIRTY .*not at .*remote.git as the same object: lane/x, task/a$'
+never  "no lanes: no claim is read from the files those branches hold" "$P" 'held by\|task a, claimed'
+
+# ---- a branch that is only behind its remote copy is named as behind, in every project (s164)
+mk behind; P=$BASE/behind/proj; git clone -q "$BASE/behind/remote.git" "$BASE/behind/second" 2>/dev/null
+( cd "$BASE/behind/second" && echo b >> a.txt && git commit -q -am more && git push -q origin main ) 2>/dev/null
+expect "only behind, not yet fetched: the remote's commit is not here, so the branch is named as before" "$P" 1 '^DIRTY .*not at .*remote.git as the same object: main$'
+( cd "$P" && git fetch -q origin ) 2>/dev/null
+expect "only behind, fetched, the folder on it: DIRTY, named as behind and by how much" "$P" 1 '^DIRTY .*behind .*remote.git: main by 1$'
+
+mk behind2; P=$BASE/behind2/proj; ( cd "$P" && git branch other && git push -q origin other ) 2>/dev/null
+git clone -q "$BASE/behind2/remote.git" "$BASE/behind2/second" 2>/dev/null
+( cd "$BASE/behind2/second" && git checkout -q other && echo b >> a.txt && git commit -q -am more && git push -q origin other ) 2>/dev/null
+( cd "$P" && git fetch -q origin ) 2>/dev/null
+expect "only behind, fetched, a branch the folder is not on: printed, never judged" "$P" 0 '^OK .*other is behind .*remote.git by 1, unused here$'
+
+mk moved; P=$BASE/moved/proj; git clone -q "$BASE/moved/remote.git" "$BASE/moved/second" 2>/dev/null
+( cd "$BASE/moved/second" && echo b >> a.txt && git commit -q -am more && git push -q origin main && git tag -f v1 >/dev/null && git push -q -f origin v1 ) 2>/dev/null
+( cd "$P" && { git fetch -q origin; git merge -q --ff-only origin/main; } ) >/dev/null 2>&1
+expect "a tag is never only behind: one moved on the remote is DIRTY, as 0.3.16 read it" "$P" 1 '^DIRTY .*not at .*remote.git as the same object: v1$'
+
+# ---- lanes on: the project holds allostatik/scripts/lanes.sh (s162 to s172)
+mk held; P=$BASE/held/proj; lanes_on "$P"; claim_x "$P" "$BASE/held/wt"
+expect "lanes on: a folder with a claim behind it is not dirt, and is named with its holder" "$P" 0 '^OK .*lane x, held by x-1, in worktree .*/held/wt' 'lane x, held by x-1, not at .*remote.git yet'
+echo x > "$BASE/held/wt/new.txt"
+expect "lanes on: what a held folder has not committed is its work in flight, printed, never judged" "$P" 0 '^OK .*/held/wt: 1 uncommitted path(s), work in flight of lane x, held by x-1'
+table "$P" "$BASE/two/proj|remote origin"; settle "$P"
+expect "lanes are asked of each repository read: a listed one without lanes.sh is still counted" "$P" 1 '^OK .*/held/proj: .*lane x, held by x-1' '^DIRTY .*/two/proj: 2 non-bare worktree(s), expected 1$'
+
+mk stray; P=$BASE/stray/proj; lanes_on "$P"; ( cd "$P" && git worktree add -q "$BASE/stray/wt" -b side 2>/dev/null && git push -q origin side 2>/dev/null )
+expect "lanes on: a folder with no claim behind it is dirt, and the line says which" "$P" 1 "^DIRTY .*/stray/wt, on side, has no lane's claim behind it\$"
+
+mk fresh; P=$BASE/fresh/proj; lanes_on "$P"; ( cd "$P" && git checkout -q -b side )
+expect "lanes on: the folder's own branch, holding nothing of its own, is a session not yet in a lane" "$P" 0 '^OK .*on side, a session not yet in a lane'
 
 # ---- the file itself
 if command -v sha256sum >/dev/null 2>&1; then SUM="sha256sum"; else SUM="shasum -a 256"; fi

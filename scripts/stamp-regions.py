@@ -323,9 +323,10 @@ def blessing_rows(project: Path) -> list[dict]:
     return rows
 
 
-def _upgrade_state(f: Path, next_session: str) -> str:
-    """One file's reading: 'in-flight', 'stale' or 'none'. `next_session` is the line that
-    starts a later session there: `OPENED ` in the ledger, `claimed ` in a lane's file."""
+def _upgrade_state(f: Path, next_session) -> str:
+    """One file's reading: 'in-flight', 'stale' or 'none'. `next_session` is how a line that
+    starts a later session begins there: `OPENED ` in the ledger, `claimed ` or `resumed ` in
+    a lane's file (a string, or a tuple of them)."""
     if not f.is_file():
         return "none"
     state = "none"
@@ -344,13 +345,14 @@ def park_state(project: Path) -> str:
     (the upgrade belongs to the current session); 'stale' = a later `OPENED` follows it (a
     previous session died mid-upgrade — surface and ask, never resume silently); 'none' otherwise.
     With lanes on the ledger is frozen and an upgrade's lines sit in the file of the lane that
-    runs it, where the later session is that lane's next `claimed` line. An upgrade is its
-    lane's, and this tool cannot know which lane is asking, so one lane's upgrade in flight
-    reads in-flight for the project, and stale only once no lane's is."""
+    runs it, where the later session is that lane's next `claimed` or `resumed` line (the lane
+    routine, *The park in a lane*). An upgrade is its lane's, and this tool cannot know which
+    lane is asking, so one lane's upgrade in flight reads in-flight for the project, and stale
+    only once no lane's is."""
     if not (project / LANES_ON).is_file():
         return _upgrade_state(project / LEDGER, "OPENED ")
     d = project / LANE_FILES
-    states = {_upgrade_state(f, "claimed ") for f in sorted(d.glob("*.md"))} if d.is_dir() else set()
+    states = {_upgrade_state(f, ("claimed ", "resumed ")) for f in sorted(d.glob("*.md"))} if d.is_dir() else set()
     return next((s for s in ("in-flight", "stale") if s in states), "none")
 
 

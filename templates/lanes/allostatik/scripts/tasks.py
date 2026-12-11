@@ -7,9 +7,9 @@ routine, allostatik/workflow-lanes.md (## A worker's steps, ## Merging a worker'
 runs the same checks, and refuses what those steps forbid.
 
 It needs Python 3.9 or newer, and git. --close and --verify make a trial merge, which needs git 2.38
-or newer. It imports the standard library only, runs no other script of the project, and starts no
-worker. It reads allostatik/scripts/lanes.sh only to see that the file is there, which is the test
-that lanes are on.
+or newer. It imports the standard library only and starts no worker. It runs the commands a task's
+finish line names, in sh, and no other script of the project. It reads allostatik/scripts/lanes.sh
+only to see that the file is there, which is the test that lanes are on.
 
 Once placed, at allostatik/scripts/tasks.py, it is the project's own. It carries no stamp, and no
 upgrade reads it or replaces it, so change it to fit the project. The names likeliest to change are
@@ -42,19 +42,21 @@ Usage:  python3 allostatik/scripts/tasks.py [<mode>] [--root <project>]
                    from as-of, and nothing in touches changed on the parent's branch since. Prints
                    "<id>: start ok". Writes nothing.
   --close <id>     The worker's last step, on its branch: the report under ## Integration note has
-                   its two top lines and six parts, nothing outside touches and the task file
-                   changed, the finish line is as recorded, a trial merge with the parent's branch is
-                   clean, and every command passes. Then it writes a pass line under each command,
-                   the report's Verified: line, state: review and updated.
-  --verify <id>    The guard's three checks, made by the session that merges, before the merge, against
-                   the parent's branch: main, or lane/<name> for the parent the worker's copy of the
-                   task names. One: the branch changed only its own task file and the touches the
-                   parent's copy of the task names. Two: its finish line is the parent's, command for
-                   command, and the parent's is recorded and unedited. Three: every command passes on
-                   a trial merge, checked out in a temporary folder that is removed afterwards. It
-                   asks for no state and no worker's pass: the run on the merge is the evidence. It
-                   reads the task's branch as task/<id> or worktree-<id>, and refuses when both exist.
-                   Writes nothing.
+                   its two top lines, Goal: and Split:, and its three parts, ### What changed,
+                   ### What I did not do and ### My doubts, in that order, each with a line under it;
+                   nothing outside touches and the task file changed; the finish line is as recorded;
+                   a trial merge with the parent's branch is clean; and every command passes. Then it
+                   writes a pass line under each command, the report's Verified: line between Goal:
+                   and Split:, in place of one written by hand, state: review and updated.
+  --verify <id>    The guard's three checks, made by the session that merges, before the merge. They
+                   are made against the parent's branch: main, or lane/<name> for the parent the
+                   worker's copy of the task names. One: the branch changed only its own task file
+                   and the touches the parent's copy of the task names. Two: its finish line is the
+                   parent's, command for command, and the parent's is recorded and unedited. Three:
+                   every command passes on a trial merge, checked out in a temporary folder that is
+                   removed afterwards. It asks for no state and no worker's pass: the run on the
+                   merge is the evidence. It reads the task's branch as task/<id> or worktree-<id>,
+                   and answers not verified when both exist. Writes nothing.
   --done <id>      After the merge, on the parent's branch: the tree is clean, the task's branch is
                    merged with its commits (a merge commit, never a squash or a rebase), the finish
                    line is as recorded, and every command passes. Writes the merging session's pass
@@ -72,16 +74,16 @@ folder that holds the other, or when one section holds the other. A touches entr
 names another repository, and is never compared.
 
 The lines it writes in a task file, each under its command, indented two spaces:
-  - failed <YYYY-MM-DD>: exit <n> · sha256:<fingerprint>                       --record
-  - passed <YYYY-MM-DD> worker at <commit>: exit 0 · sha256:<fingerprint>      --close
-  - passed <YYYY-MM-DD> integrator at <commit>: exit 0 · sha256:<fingerprint>  --done; the integrator
-                                                                               is the session that merged
-The fingerprint is the first 12 hex characters of SHA-256 over the command's text. A command runs in
-sh, from the project root, and cannot hold a backtick. Exit 0 passes; 125 means it cannot run here;
-126 and 127 mean the shell could not run it. The updated key is "<date> <session>": the session is
-the last OPENED or REOPENED line of allostatik/session-ledger.md, or on a lane, the sitting on the
-last claimed or resumed line of the lane's file. The Verified: line names the commit the commands
-ran at, the files changed, and the machine, by its host name.
+  - failed <YYYY-MM-DD>: exit <n> · sha256:<fingerprint>                        by --record
+  - passed <YYYY-MM-DD> worker at <commit>: exit 0 · sha256:<fingerprint>       by --close
+  - passed <YYYY-MM-DD> integrator at <commit>: exit 0 · sha256:<fingerprint>   by --done
+The integrator is the session that merged. The fingerprint is the first 12 hex characters of SHA-256
+over the command's text. A command runs in sh, from the project root, and cannot hold a backtick.
+Exit 0 passes; 125 means it cannot run here; 126 and 127 mean the shell could not run it. The
+updated key is "<date> <session>": the session is the last OPENED or REOPENED line of
+allostatik/session-ledger.md, or on a lane, the sitting on the last claimed or resumed line of the
+lane's file. The report's Verified: line names the commit the commands ran at, the files changed,
+and the machine they ran on, by its host name.
 
 Exit codes. 0: done as asked. 1: an answer of not, "<id>: not <ready, claimable, started, closed,
 verified or done> — <reasons>", with nothing written. 2: a refusal, one line on stderr that starts
@@ -101,9 +103,10 @@ QUESTION = "Question for the user:"     # starts an open question's line (s160)
 SECTIONS = ["Start here", "How we got here", "Objective", "What we might learn", "Done looks like",
             "Questions for the user", "Constraints", "Out of scope", "Blast radius", "Process", "Read first"]
 VALUED = ["category", "updated", "as-of", "blast-radius", "needs", "size", "strategy"]
-# What --close asks of a worker's report, under ## Integration note: two lines on top, then six parts.
+# What --close asks of a worker's report, under ## Integration note: two lines on top, then three parts,
+# as the lane routine's ## A worker's steps names them. Verified:, between the two lines, is --close's own.
 TOP_LINES = ["Goal:", "Split:"]
-NOTE_PARTS = ["What changed", "What I did not do", "My calls and doubts", "Where to look", "What could come next", "Details"]
+NOTE_PARTS = ["What changed", "What I did not do", "My doubts"]
 
 STATES = ["queued", "claimed", "review", "parked", "done", "released"]
 LISTED = STATES[:4]
@@ -123,6 +126,7 @@ ap.add_argument("--only", type=int, metavar="N", help="with --record: record onl
 ap.add_argument("--root", help="the project root, the folder holding allostatik/; default: found from where this script sits")
 args = ap.parse_args()
 if args.only is not None and args.record is None: ap.error("--only goes with --record")
+
 def refuse(msg):
     sys.stderr.write("tasks: REFUSING — %s\n" % msg); sys.exit(2)
 
@@ -428,7 +432,7 @@ def set_header(path, **kv):
         else: lines.insert(end, "%s: %s" % (k, v)); end += 1
     io.open(path, "w", encoding="utf-8").write("\n".join(lines))
 
-# The Integration note's six parts, NOTE_PARTS, in order (s137). The check reads the
+# The Integration note's parts, NOTE_PARTS, in order (s137). The check reads the
 # headings and that each has a line under it; the words are the worker's.
 def note_reasons(lines):
     found = []                                   # [heading, has a line under it], in file order

@@ -1,9 +1,10 @@
 # Security
 
-Allostatik ships files, not a service. Nothing runs in the background and there is no server to attack. Two surfaces are worth reporting on:
+Allostatik ships files, not a service. Nothing runs in the background and there is no server to attack. Three surfaces are worth reporting on:
 
 1. **The installers.** `init.sh`, `npx allostatik`, and `pip install allostatik` run on your machine and write into a directory you name.
 2. **The templates they place.** Those files are instructions an AI reads and acts on inside your project, so a flaw in them can become an action taken on your behalf.
+3. **What a project adds when it turns lanes on.** A shell script its sessions run. And, if you take them, a Python script and a GitHub workflow that runs on each pull request.
 
 ## Reporting a vulnerability
 
@@ -28,6 +29,7 @@ I'm naming it so you can hold me to it. If something here falls short of that ba
 - **The published packages** — integrity of `allostatik` on npm and PyPI — and of the deprecated `allostat` packages, which stay published as pointers — including typosquats you come across.
 - **Template content** — a shipped file that steers an assistant toward an action a reasonable user wouldn't sanction: reaching outside the project, writing where it shouldn't, or pulling credentials into a context file that then gets committed.
 - **The upgrade path** — `UPGRADING.md` and `CHANGELOG.md` are fetched by an adopter's AI and steer edits to the instruction files it already follows. Anything that lets fetched content escape the placed *Upgrade contract* — a write outside the stamped regions (six, and two more where lanes are on), an apply without a shown diff, a suggested command that gets run, render-hidden characters in a shipped file — is in scope. So is a tag or release that doesn't match what the package registries carry for the same version. The walkthroughs (`CONVERTING.md`, `INDEXING.md`, `RETIRING.md`) are fetched too, and change the adopter's own record by design, outside the upgrade; anything that lets one write without the adopter's yes, run anything from this repo, or remove a file before its check has passed is in scope. `LANES.md` is fetched the same way, when a project turns lanes on. By design it places files from this repo in the project, among them a script, `lanes.sh`, that the project's sessions then run, and it shows that script in full first. Anything that lets it place a file without the adopter's yes, or place a script that differs from the one it showed, is in scope. What the path does and doesn't defend against is the next section, and I'd rather you held me to it than assumed more.
+- **The guard** — two files `LANES.md` offers when you turn lanes on, each on its own yes and shown in full first: `tasks.py`, a Python script your sessions run, and a GitHub workflow. Both run the commands a task file names as its finish line. The workflow runs on GitHub's machines for each pull request, with a read-only token and no secret, and takes its scripts from the branch the pull request targets; a pull request's own code still runs there, as in any CI. Anything that gets it more than that is in scope: a wider token, a secret, a script taken from the pull request, or a branch name run as a command. Once placed, both files are yours and no upgrade replaces them, so a fix reaches you through the changelog, not through an upgrade.
 
 ## What the upgrade path defends against — and what it doesn't
 

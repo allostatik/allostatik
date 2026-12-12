@@ -1,6 +1,6 @@
 # Security
 
-Allostatik ships files, not a service. Nothing runs in the background and there is no server to attack. Three surfaces are worth reporting on:
+Allostatik ships files, not a service. Nothing runs in the background on your machine, and there is no server to attack. Three surfaces are worth reporting on:
 
 1. **The installers.** `init.sh`, `npx allostatik`, and `pip install allostatik` run on your machine and write into a directory you name.
 2. **The templates they place.** Those files are instructions an AI reads and acts on inside your project, so a flaw in them can become an action taken on your behalf.

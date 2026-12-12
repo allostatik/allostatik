@@ -45,7 +45,7 @@ C_ABORT='git merge --abort'
 C_OWN='git diff --name-only origin/<parent>...HEAD'
 C_INSIDE='git diff --name-only --no-renames <parent>...task/<id>'
 C_TOUCHES='git show <parent>:allostatik/tasks/<id>.md'
-C_LINE="git diff <parent> task/<id> -- allostatik/tasks/<id>.md | grep '^[-+]- \`'"
+C_LINE="git show <parent>:allostatik/tasks/<id>.md | awk '/^## /{f=(\$0==\"## Done looks like\")} f && /^- \`/'"
 C_TRIAL='git worktree add --detach <tmp> <parent>'
 C_TRIAL_MERGE='git -C <tmp> merge --no-ff --no-edit task/<id>'
 C_TRIAL_GONE='git worktree remove --force <tmp>'
@@ -64,6 +64,9 @@ M=$BASE/trial   # <tmp>: outside the project, as the routine asks
 fill() { printf '%s' "$1" | sed "s|<id>|$ID|g; s|<name>|alpha|g; s|<parent>|lane/alpha|g; s|<tmp>|$M|g"; }
 # run FOLDER COMMAND: the command, with this run's names in, run in FOLDER; its output is kept in $out
 run() { out=$( cd "$1" && eval "$(fill "$2")" 2>&1 ); }
+# line_of REF: the second check's command for one copy of the task file. The routine gives it for
+# the parent, and says to run it again with task/<id> in place of <parent>.
+line_of() { ( cd "$S" && eval "$(printf '%s' "$C_LINE" | sed "s|<id>|$ID|g; s|<parent>|$1|g")" 2>&1 ); }
 
 # --- The project: a fresh install, lanes turned on, four tasks, pushed.
 P=$BASE/proj; mkdir -p "$P"
@@ -129,7 +132,8 @@ git -C "$S" fetch -q origin
 ( cd "$S" && $SH allostatik/scripts/lanes.sh check alpha ) >/dev/null 2>&1; is $? 1 "the lane's end check refuses a lane with a worker not yet done"
 run "$S" "$C_INSIDE"; is "$(printf '%s' "$out" | tr '\n' ' ')" "a.txt allostatik/tasks/t1.md" "1 Verify, inside its files: the branch's changes are listed"
 run "$S" "$C_TOUCHES"; is "$(printf '%s\n' "$out" | sed -n 's/^touches: //p')" "a.txt" "1 Verify, inside its files: touches is read from the parent's copy"
-run "$S" "$C_LINE"; is "$out" "" "1 Verify, finish line left alone: no check was added, dropped or reworded"
+is "$(line_of lane/alpha | grep -c '^- `')" 1 "1 Verify, finish line left alone: the command prints the parent's finish line"
+is "$(line_of task/t1)" "$(line_of lane/alpha)" "1 Verify, finish line left alone: the branch's is the parent's, line for line"
 before=$(git -C "$S" rev-parse lane/alpha task/t1 | tr '\n' ' ')
 run "$S" "$C_TRIAL"; is $? 0 "1 Verify, merged result: a throwaway folder at the parent's commit"
 run "$S" "$C_TRIAL_MERGE"; is $? 0 "1 Verify, merged result: the branch merges there"
@@ -151,7 +155,12 @@ W2=$P/.claude/worktrees/t2; W3=$P/.claude/worktrees/t3; W4=$P/.claude/worktrees/
 ID=t2; echo done > "$W2/c.txt"; echo sneaky > "$W2/b.txt"; git -C "$W2" commit -q -am "t2"
 run "$S" "$C_INSIDE"; is "$(printf '%s\n' "$out" | grep -c '^b.txt$')" 1 "a branch that strays: the first check lists the file outside touches"
 ID=t3; sed 's/grep -q done c.txt/true/' "$W3/allostatik/tasks/t3.md" > "$W3/x" && mv "$W3/x" "$W3/allostatik/tasks/t3.md"; git -C "$W3" commit -q -am "t3"
-run "$S" "$C_LINE"; is "$(printf '%s\n' "$out" | grep -c .)" 2 "a reworded finish line: the second check prints the old line and the new"
+is "$( [ "$(line_of task/t3)" = "$(line_of lane/alpha)" ] && echo same || echo differs )" differs "a reworded finish line: the second check's two lists differ"
+# A heading slipped in above a check takes it out of the finish line with no list item changed: a
+# diff of changed items prints nothing there, and the two lists still differ.
+ID=t2; awk '{ print } /^## Done looks like$/ { print ""; print "## Aside" }' "$W2/allostatik/tasks/t2.md" > "$W2/x" && mv "$W2/x" "$W2/allostatik/tasks/t2.md"; git -C "$W2" commit -q -am "t2 slips a heading in"
+is "$( cd "$S" && git diff lane/alpha task/t2 -- allostatik/tasks/t2.md | grep -c '^[-+]- `' )" 0 "a check moved out from under its heading: no list item changed"
+is "$( [ "$(line_of task/t2)" = "$(line_of lane/alpha)" ] && echo same || echo differs )" differs "a check moved out from under its heading: the second check's two lists differ"
 ID=t4; echo almost > "$W4/c.txt"; git -C "$W4" commit -q -am "t4"
 run "$S" "$C_TRIAL"; run "$S" "$C_TRIAL_MERGE"; ( cd "$M" && sh -c 'grep -q done c.txt' ); is $? 1 "work that misses: the check fails on the merged result"
 run "$S" "$C_TRIAL_GONE"

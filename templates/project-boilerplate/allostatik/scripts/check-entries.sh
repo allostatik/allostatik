@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-check-entries v0.4.0 sha256:f46e3dd4e46b
+# BEGIN allostatik-check-entries v0.4.0 sha256:b98143ba41a6
 # check-entries.sh -- checks on a record kept as one file per entry (D367, D372, D373).
 # Run from the project root:  sh allostatik/scripts/check-entries.sh MODE [ARGS]
 #
@@ -32,7 +32,9 @@
 #                            Marker lines are read whole, as stamp-regions.py reads them (s153).
 #                            Fails naming each unrecorded fork or malformed region; a script region
 #                            with anything but its #! line outside its markers, since a script
-#                            runs whole; and, as un-runnable rather than passed, when no sha256
+#                            runs whole; the lane routine with any line above its BEGIN marker or
+#                            any text below its END, since it is its whole file and is read
+#                            whole; and, as un-runnable rather than passed, when no sha256
 #                            tool gives a hash (s152). It checks its own region too, but an edited
 #                            copy can report anything about itself, so Part 1 states a command that
 #                            hashes this script's region without it. The regions are six, and two
@@ -208,6 +210,10 @@ stamps() {
     if [ "$style" = sh ]; then                     # a script runs whole, so nothing but its #! line may sit outside the region (s152)
       x=$(awk -v b="$b" -v e="$e" '{ sub(/\r$/, "") } (NR < b && !(NR == 1 && /^#!/)) || (NR > e && NF) { print NR; exit }' "$file")
       [ -z "$x" ] || { echo "region $name ($file): line $x is outside its markers, so not the script as shipped"; bad=1; continue; }
+    fi
+    if [ "$name" = lanes-routine ]; then           # the lane routine is its whole file, BEGIN on its first line and END on its last: a line outside them is read, and no stamp covers it
+      x=$(awk -v b="$b" -v e="$e" '{ sub(/\r$/, "") } NR < b || (NR > e && NF) { print NR; exit }' "$file")
+      [ -z "$x" ] || { echo "region $name ($file): line $x is outside its markers, so not the lane routine as shipped"; bad=1; continue; }
     fi
     [ -n "$stamp" ] || { echo "region $name ($file): no stamp on its BEGIN marker"; bad=1; continue; }
     # the body, CRLF read as LF and a lone CR kept as content, as the stamp's definition says

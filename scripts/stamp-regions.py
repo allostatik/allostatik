@@ -48,7 +48,9 @@ Modes
                       close's check.
   --write             restamp the template regions, all eight, with the package version +
                       computed hash (template mode only), then verify.
-  --project PATH      verify an INSTALL: same structural checks; a body/stamp mismatch is
+  --project PATH      verify an INSTALL: same structural checks (a script, or the lane
+                      routine, with a line outside its markers fails, naming the file and
+                      the line); a body/stamp mismatch is
                       acceptable only when a permission entry
                       `Upgrade-kept customization (region <name>, v<a>→v<b>, <sitting>)` names
                       the body's hash as sha256:<12hex>: a row of PATH/allostatik/decisions.md,
@@ -258,17 +260,33 @@ class Region:
         return MARKER_STYLE[self.kind] == "sh"
 
     @property
+    def is_whole_file(self) -> bool:
+        """The lane routine's region is its whole file: BEGIN on its first line, END on its last."""
+        return self.name == "lanes-routine"
+
+    @property
     def outside(self) -> int | None:
         """A script runs whole: the first line outside its markers that is neither line 1's #!
-        nor blank after the END marker, 1-based (s152, as check-entries.sh stamps reads it)."""
-        if not self.is_script or self.body is None:
+        nor blank after the END marker, 1-based (s152, as check-entries.sh stamps reads it).
+        The lane routine is read whole, and its region is its whole file: there, the first line
+        above its BEGIN marker, or the first line below its END that is not blank (0.4.0). A
+        line outside the markers sits in no body a stamp covers."""
+        if not (self.is_script or self.is_whole_file) or self.body is None:
             return None
         lines = self.text.split("\n")
         for i, l in enumerate(lines):
             l = l[:-1] if l.endswith("\r") else l
-            if (i < self.begin_idx and not (i == 0 and l.startswith("#!"))) or (i > self.end_idx and l.strip()):
+            shebang = self.is_script and i == 0 and l.startswith("#!")
+            if (i < self.begin_idx and not shebang) or (i > self.end_idx and l.strip()):
                 return i + 1
         return None
+
+    @property
+    def outside_why(self) -> str:
+        """Why a line outside the markers means the file is not the one shipped."""
+        if self.is_script:
+            return "a script runs whole, so not the script as shipped"
+        return "the lane routine is its whole file, so not the lane routine as shipped"
 
     @property
     def hash(self) -> str | None:
@@ -475,15 +493,9 @@ def verify_template(root: Path, write: bool) -> int:
             rep.fail(f"{label}: {r.error}")
             continue
         rep.ok(f"{label}: markers well-formed")
-        if r.outside:
-            rep.fail(f"{label}: line {r.outside} is outside its markers — a script runs whole")
+        if r.outside:  # a script, or the lane routine, which is its whole file: BEGIN on line 1, END on the last
+            rep.fail(f"{label}: line {r.outside} is outside its markers — {r.outside_why}")
             continue
-        if r.name == "lanes-routine":  # upstream's lane routine is its whole file: BEGIN on line 1, END on the last
-            lines = r.text.split("\n")
-            extra = next((i + 1 for i, l in enumerate(lines) if (i < r.begin_idx or i > r.end_idx) and l.strip()), None)
-            if extra:
-                rep.fail(f"{label}: line {extra} is outside its markers — the lane routine ships as the whole file")
-                continue
         if not r.stamped:
             rep.fail(f"{label}: BEGIN marker carries no version/hash stamp")
             continue
@@ -550,7 +562,7 @@ def verify_project(project: Path, as_json: bool) -> int:
             results[r.name] = "unmarked"
             continue
         if r.outside:
-            rep.fail(f"{label}: line {r.outside} is outside its markers — a script runs whole, so not the script as shipped")
+            rep.fail(f"{label}: line {r.outside} is outside its markers — {r.outside_why}")
             results[r.name] = "outside-markers"
             continue
         if r.hash == r.stamp:
@@ -618,6 +630,8 @@ def classify(project: Path, root: Path, as_json: bool) -> int:
             entry.update(cls="NOT-PLACED", note="the adopter's own file; the block was never merged — offer the sidecar, not an upgrade")
         elif (i.unmarked or not i.stamped) and name in LANE_REGIONS:
             entry.update(cls="UNMARKED", note="a lane file with no stamp: placed before the release that stamps it, or not the one shipped — show it against the reference, replace only with the adopter's say-so, ends stamped")
+        elif i.outside and i.is_whole_file:
+            entry.update(cls="UNMARKED", note=f"line {i.outside} is outside its markers, and the lane routine is its whole file, so it is not the one shipped — show it against the reference, replace only with the adopter's say-so, ends stamped")
         elif ((i.unmarked or not i.stamped) and i.is_script) or i.outside:
             entry.update(cls="UNMARKED", note="a script without upstream's stamp is not the one shipped: show it against the reference, replace only with the adopter's say-so, ends stamped")
         elif i.unmarked or not i.stamped:

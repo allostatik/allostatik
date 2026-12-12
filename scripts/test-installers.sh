@@ -1046,6 +1046,30 @@ agree_case "lanes on: lanes.sh's stamp removed" fail "sed -i.b '2s/ v[0-9.]* sha
 agree_case "lanes on: a CRLF checkout of the lane routine" pass "awk '{printf \"%s\r\n\", \$0}' $LRs > x && mv x $LRs" on
 agree_case "lanes on: a lone CR inside the lane routine" fail "awk 'NR==3{printf \"%s\r\", \$0; next} {print}' $LRs > x && mv x $LRs" on
 agree_case "lanes on: a lane routine whose BEGIN names lanes.sh's tag" fail "sed -i.b '1s/allostatik-lanes-routine/allostatik-lanes/' $LRs && rm -f $LRs.b" on
+# The lane routine's part is its whole file: BEGIN on its first line, END on its last. A session
+# reads that file whole, so a line above the first marker or below the last is read, and it sits
+# in no body a stamp covers. Both readers refuse it, as they refuse a line outside a script's
+# markers, and each names the file and the line. Blank lines after END pass, as after a script's.
+above_lr="{ echo 'A line no stamp covers.'; cat $LRs; } > x && mv x $LRs"
+below_lr="echo 'A line no stamp covers.' >> $LRs"
+lr_last=$(( $(grep -c '' "$LN/$LRs" 2>/dev/null || true) + 1 ))   # the line a line added below END lands on
+agree_case "lanes on: a line above the lane routine's BEGIN" fail "$above_lr" on "region lanes-routine ($LRs): line 1 is outside its markers, so not the lane routine as shipped"
+agree_case "lanes on: a blank line above the lane routine's BEGIN" fail "{ echo; cat $LRs; } > x && mv x $LRs" on "region lanes-routine ($LRs): line 1 is outside its markers"
+agree_case "lanes on: text after the lane routine's END" fail "$below_lr" on "region lanes-routine ($LRs): line $lr_last is outside its markers, so not the lane routine as shipped"
+agree_case "lanes on: a blank line after the lane routine's END" pass "echo >> $LRs" on
+for how in above below; do
+  J="$WORK/lr-$how"; rm -rf "$J"; mkdir -p "$J"; cp -R "$BP/." "$J/"
+  lanes_over "$J" || { bad "a line $how the lane routine's markers: templates/lanes gave the copy no lane files, so this input was not built"; continue; }
+  if [ "$how" = above ]; then ( cd "$J" && eval "$above_lr" ) || true; n=1; else ( cd "$J" && eval "$below_lr" ) || true; n=$lr_last; fi
+  out="$(python3 "$SR" --project "$J" 2>&1)" && rc=0 || rc=$?
+  [ "$rc" -ne 0 ] && has "$out" -F "lanes-routine ($LRs): line $n is outside its markers" \
+    && ok "--project fails and names the file and the line: a line $how the lane routine's markers" \
+    || bad "--project on a line $how the lane routine's markers: exit $rc, or the file and line $n are not named"
+  cls="$(python3 "$SR" --classify "$J" --root "$ROOT" 2>&1)" || true
+  has "$cls" '^  lanes-routine UNMARKED .*outside its markers' \
+    && ok "--classify does not call it CURRENT: a line $how the lane routine's markers" \
+    || bad "--classify on a line $how the lane routine's markers: $(grep '^  lanes-routine' <<<"$cls" || echo 'no lanes-routine row')"
+done
 agree_case "kept by s5: the session lane's sitting, or a project without lanes" pass "$edit_p1 && $(perm part1 'v0.3.16→v0.4.0' ', s5' s5-kept)"
 agree_case "kept by alpha-1, a lane's sitting" pass "$edit_p1 && $(perm part1 'v0.3.16→v0.4.0' ', alpha-1' alpha-1-kept)"
 agree_case "kept by alpha-1, the arrow typed as ->" pass "$edit_p1 && $(perm part1 'v0.3.16->v0.4.0' ', alpha-1' alpha-1-kept)"
@@ -1387,6 +1411,36 @@ for t in $TS; do
   elif [ "$rc" = 125 ]; then bad "$t cannot run here: $(head -1 "$WORK/$t.out")"
   else bad "$t fails (exit $rc):"; grep '^FAIL ' "$WORK/$t.out" || tail -3 "$WORK/$t.out" || true; fi
 done
+
+# Case 36 (0.4.0): the index leaves out an entry whose latest status is archived or merged, and its
+# last line counts them. The index is what every session loads, and archiving is how an entry
+# leaves that load: a line holding only the entry's name is still loaded. The entry's file stays,
+# so the count is the one sign that the index is not the whole record. No case held either half:
+# a copy of the script that listed such entries again, and printed no count, passed every case.
+# Here a made-up record holds one archived decision and one merged observation, each with an
+# event counted before its status, beside two entries still in force.
+say ""
+say "case 36: the index leaves out archived and merged entries, and its last line counts them (0.4.0)"
+IX="$WORK/index"; rm -rf "$IX"; mkdir -p "$IX"; cp -R "$BP/." "$IX/"; IXA="$IX/allostatik"
+printf '| Kept | A decision still in force. |\n' > "$IXA/decisions/s1-kept.md"
+printf '| Gone | A decision archived two sessions later. |\n' > "$IXA/decisions/s1-gone.md"
+printf 'Tabs clash at the merge. Seen once.\n' > "$IXA/observations/s1-tabs.md"
+printf 'Spaces do not. The lesson that stays.\n' > "$IXA/observations/s2-spaces.md"
+printf 'entry: s1-kept\nwhat: held\ndate: 2026-01-02\nsitting: s2\n' > "$IXA/changes/s2-s1-kept-held.md"
+printf 'entry: s1-gone\nwhat: held\ndate: 2026-01-02\nsitting: s2\n' > "$IXA/changes/s2-s1-gone-held.md"
+printf 'entry: s1-gone\nwhat: archived\ndate: 2026-01-03\nsitting: s3\n' > "$IXA/changes/s3-s1-gone-archived.md"
+printf 'entry: s1-tabs\nwhat: fired\ndate: 2026-01-02\nsitting: s2\n' > "$IXA/changes/s2-s1-tabs-fired.md"
+printf 'entry: s1-tabs\nwhat: merged\ninto: s2-spaces\ndate: 2026-01-03\nsitting: s3\n' > "$IXA/changes/s3-s1-tabs-merged.md"
+out="$(cd "$IX" && sh allostatik/scripts/build-index.sh 2>&1)" && rc=0 || rc=$?
+[ "$rc" -eq 0 ] && has "$out" '^s1-kept · ' && has "$out" '^s2-spaces · ' && has "$out" '^s1-kept: held 1x' \
+  && ok "the index lists the two entries still in force, and counts the event on one" \
+  || { bad "the index does not list the entries still in force (exit $rc):"; printf '%s\n' "$out"; }
+! has "$out" '^s1-gone · ' && ok "an archived entry has no line among the entries" || bad "the index lists an archived entry: $(grep '^s1-gone · ' <<<"$out" || true)"
+! has "$out" '^s1-tabs · ' && ok "a merged entry has no line among the entries" || bad "the index lists a merged entry: $(grep '^s1-tabs · ' <<<"$out" || true)"
+! has "$out" '^s1-gone: ' && ! has "$out" '^s1-tabs: ' && ok "neither has a line among the changes, its counted event included" \
+  || bad "the index's changes list an archived or merged entry: $(grep -E '^s1-(gone|tabs): ' <<<"$out" || true)"
+last="$(tail -n 1 <<<"$out")"
+has "$last" '^not listed: 1 archived, 1 merged' && ok "the index's last line counts them: $last" || bad "the index's last line does not count 1 archived and 1 merged; it is: $last"
 
 say "passed: $PASS  failed: $FAIL"
 [ "$FAIL" -eq 0 ]

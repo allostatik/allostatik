@@ -172,6 +172,71 @@ p = tasks(d, "--verify", "a")
 case("V11 a conflict with main in %s: not verified, naming the file as it is" % ACCENT,
      p.returncode == 1 and p.stdout.strip().endswith("conflicts with main in: " + ACCENT), out(p))
 
+# O1-O6. The worker ran in another copy of the project and pushed its branch, so the merging session
+# has origin/task/a, as last fetched, and perhaps a task/a of its own that is stale. --verify and --done
+# say which branch and commit they judged. Where both are here and differ, they judge the one that holds
+# the other, and say so; where neither holds the other, they judge neither, naming both commits.
+def with_origin(d):
+    """Give D a bare origin with its main pushed, and return a second copy of the project, cloned from it."""
+    t = tempfile.mkdtemp(); atexit.register(shutil.rmtree, t, True)
+    o = os.path.join(t, "origin.git"); git(t, "init", "-q", "--bare", "-b", "main", o)
+    git(d, "remote", "add", "origin", o); git(d, "push", "-q", "origin", "main")
+    c = os.path.join(t, "copy"); git(t, "clone", "-q", o, c)
+    git(c, "config", "user.email", "t@t"); git(c, "config", "user.name", "t")
+    return c
+
+def pushed(d, c, files):
+    """In copy C, on task/a, commit FILES and push them; fetch them into D, and return the commit as D names it."""
+    git(c, "checkout", "-q", "-B", "task/a", "HEAD")
+    for rel, text in files: write(c, rel, text)
+    commit(c, "work"); git(c, "push", "-q", "origin", "task/a"); git(d, "fetch", "-q", "origin")
+    return git(d, "rev-parse", "--short", "origin/task/a")
+
+d = approved(); c = with_origin(d); there = pushed(d, c, (("a.txt", "done\n"),))
+p = tasks(d, "--verify", "a")
+case("O1 no task/a here, and origin/task/a holds the work: verified, judging origin/task/a, named with its commit",
+     p.returncode == 0 and "a: judging origin/task/a at %s" % there in p.stdout
+     and "merge of origin/task/a (%s)" % there in p.stdout, out(p))
+
+d = approved(); c = with_origin(d); here = pushed(d, c, (("a.txt", "done\n"),))
+git(d, "branch", "-q", "task/a", "origin/task/a")                    # the merging session's copy, taken then
+there = pushed(d, c, (("b.txt", "edited outside touches\n"),))
+p = tasks(d, "--verify", "a")
+case("O2 task/a here is behind origin/task/a, which edits outside touches: judged origin/task/a, said so, not verified",
+     p.returncode == 1 and "origin/task/a at %s, which holds task/a here at %s" % (there, here) in p.stdout
+     and "edited outside main's touches: b.txt" in p.stdout, out(p))
+
+d = approved(); c = with_origin(d); there = pushed(d, c, (("a.txt", "done\n"),))
+git(d, "checkout", "-q", "-b", "task/a", "origin/task/a"); write(d, "a.txt", "done\nand more\n"); here = commit(d, "more")
+git(d, "checkout", "-q", "main")
+p = tasks(d, "--verify", "a")
+case("O3 task/a here holds origin/task/a and one commit more: verified, judging task/a, said so",
+     p.returncode == 0 and "task/a at %s, which holds origin/task/a at %s" % (here, there) in p.stdout
+     and "merge of task/a (%s)" % here in p.stdout, out(p))
+
+d = approved(); c = with_origin(d); there = pushed(d, c, (("a.txt", "done\n"),))
+git(d, "checkout", "-q", "-b", "task/a"); write(d, "a.txt", "done, here\n"); here = commit(d, "other work"); git(d, "checkout", "-q", "main")
+p = tasks(d, "--verify", "a")
+case("O4 task/a here and origin/task/a each moved on from the other: not verified, naming both commits",
+     p.returncode == 1 and "not verified" in p.stdout and here in p.stdout and there in p.stdout, out(p))
+
+d = approved(); c = with_origin(d); there = pushed(d, c, (("a.txt", "done\n"),))
+git(d, "branch", "-q", "task/a", "origin/task/a")
+p = tasks(d, "--verify", "a")
+case("O5 task/a here is origin/task/a: verified, judging task/a, and saying it is the same commit",
+     p.returncode == 0 and "a: judging task/a at %s, the same commit as origin/task/a" % there in p.stdout, out(p))
+
+# O6. The worker closed its task in another copy and pushed; the session merged origin/task/a with a merge commit.
+d = approved(); tasks(d, "--claim", "a"); commit(d, "claim"); c = with_origin(d)
+git(c, "checkout", "-q", "-b", "task/a"); write(c, "a.txt", "done\n")
+write(c, TF, read(c, TF).rstrip("\n") + "\n\nGoal: Make a.\nSplit: one worker, not split.\n\n"
+      + "\n\n".join("### %s\n\nText." % h for h in ("What changed", "What I did not do", "My doubts")) + "\n")
+commit(c, "work"); pc = tasks(c, "--close", "a"); commit(c, "close"); git(c, "push", "-q", "origin", "task/a")
+git(d, "fetch", "-q", "origin"); git(d, "merge", "-q", "--no-ff", "-m", "merge task/a", "origin/task/a")
+p = tasks(d, "--done", "a")
+case("O6 a worker that closed in another copy, merged from origin/task/a: done",
+     pc.returncode == 0 and p.returncode == 0 and "state: done" in read(d, TF), out(pc) + out(p))
+
 # ---------- --done: the integrator, on main, after the merge ----------
 
 # D1. Not merged yet.

@@ -57,12 +57,17 @@ Usage:  python3 allostatik/scripts/tasks.py [<mode>] [--root <project>]
                    passes on a trial merge, checked out in a temporary folder that is removed
                    afterwards. It asks for no state and no worker's pass: the run on the merge is
                    the evidence. It reads the task's branch as task/<id> or worktree-<id>, and
-                   answers not verified when both exist. Writes nothing.
-  --done <id>      After the merge, on the parent's branch: the tree is clean, the task's branch is
-                   merged with its commits (a merge commit, never a squash or a rebase), the finish
-                   line is as recorded, and every command passes. Writes the merging session's pass
-                   line, state: done and updated. A task worked with no branch is done the same way:
-                   on main, or with lanes on, on the lane that worked it.
+                   answers not verified when both exist. Where the worker ran in another copy of
+                   the project, the branch is the remote's copy, origin/task/<id>, as last fetched.
+                   Where this copy's branch and the remote's differ, it judges the one that holds
+                   the other; where neither holds the other, it answers not verified, naming both
+                   commits. Its first line says which branch and commit it judged. Writes nothing.
+  --done <id>      After the merge, on the parent's branch: the tree is clean, the task's branch,
+                   read as --verify reads it, is merged with its commits (a merge commit, never a
+                   squash or a rebase), the finish line is as recorded, and every command passes.
+                   Writes the merging session's pass line, state: done and updated. A task worked
+                   with no branch is done the same way: on main, or with lanes on, on the lane that
+                   worked it.
 
 Ready. --ready, --claim and --start ask more of a task than the rules file asks, because a worker
 has no one to ask. A project that asks less shortens the two lists under the imports. A task is ready
@@ -470,13 +475,34 @@ def short(rev): return git("rev-parse", "--short", rev)[1].strip()
 
 def is_commit(rev): return bool(rev) and git("rev-parse", "--verify", "--quiet", rev + "^{commit}")[0] == 0
 
+def holds(a, b): return git("merge-base", "--is-ancestor", b, a)[0] == 0   # b is a, or a commit a was built on
+
 def task_branch(tid):
-    """The task's branch, task/<id> (the worker's steps) or worktree-<id> (`claude -w`), read as
-    refs/heads/ so a tag of the same name never stands in: (name or None, reasons)."""
-    names = ["task/" + tid, "worktree-" + tid]
-    found = [n for n in names if is_commit("refs/heads/" + n)]
-    if len(found) == 2: return None, ["both %s and %s exist, and which one was reviewed is not this script's guess" % tuple(names)]
-    return (found[0] if found else None), []
+    """The task's branch: (the ref judged, its name as said, what to say of it, reasons it cannot be).
+    Its name is task/<id> (the worker's steps) or worktree-<id> (`claude -w`), read as refs/heads/ so
+    that a tag of the same name never stands in. Where the worker ran in another copy of the project,
+    it is the remote's copy, origin/task/<id>, as last fetched. Where this copy and the remote's both
+    exist and differ, the one that holds the other is judged, and that is said; where neither holds the
+    other, neither is judged. With no branch at all: (None, None, "", [])."""
+    found = []
+    for n in ("task/" + tid, "worktree-" + tid):
+        here, there = "refs/heads/" + n, "refs/remotes/origin/" + n
+        h, o = is_commit(here), is_commit(there)
+        if h or o: found.append((n, here if h else None, there if o else None))
+    if not found: return None, None, "", []
+    if len(found) == 2:
+        return None, None, "", ["both %s and %s exist, and which one was reviewed is not this script's guess"
+                                % (found[0][0], found[1][0])]
+    n, here, there = found[0]
+    if not there: return here, n, "%s at %s" % (n, short(here)), []
+    if not here: return there, "origin/" + n, "origin/%s at %s; there is no %s here" % (n, short(there), n), []
+    h, o = short(here), short(there)
+    if git("rev-parse", here)[1] == git("rev-parse", there)[1]:
+        return here, n, "%s at %s, the same commit as origin/%s" % (n, h, n), []
+    if holds(there, here): return there, "origin/" + n, "origin/%s at %s, which holds %s here at %s" % (n, o, n, h), []
+    if holds(here, there): return here, n, "%s at %s, which holds origin/%s at %s, not pushed yet" % (n, h, n, o), []
+    return None, None, "", ["%s here at %s and origin/%s at %s have each moved on from the other, and which one "
+                            "was reviewed is not this script's guess" % (n, h, n, o)]
 
 def parent_name(t):
     """The lane the task's work returns into: its `parent:`, or main when it names none."""
@@ -722,10 +748,11 @@ if args.close is not None:
 if args.verify is not None:
     tid = args.verify; t = need(tid)
     if git_version() < (2, 38): refuse("the trial merge needs git 2.38 or newer; this is git %d.%d" % git_version())
-    br, why = task_branch(tid)
+    bref, br, said, why = task_branch(tid)
     if why: report(tid, "verified", why)
-    if br is None: report(tid, "verified", ["no branch task/%s or worktree-%s" % (tid, tid)])
-    bref, rel = "refs/heads/" + br, os.path.relpath(t["path"], root)
+    if bref is None: report(tid, "verified", ["no branch task/%s or worktree-%s, here or on origin" % (tid, tid)])
+    print("%s: judging %s" % (tid, said))
+    rel = os.path.relpath(t["path"], root)
     btext = file_at(bref, rel)
     if btext is None: report(tid, "verified", ["%s is missing on %s" % (rel, br)])
     pb = parent_branch(parent_name(header(rel, btext)))   # the worker's copy says where its work returns
@@ -786,14 +813,16 @@ if args.done is not None:
         if not branch().startswith("lane/"): refuse("--done for a task with no parent lane: %s; this is %s" % (ON_MAIN, branch() or "a detached HEAD"))
         pb = branch()
     if branch() != pb: refuse("--done runs on %s, after the merge; this is %s" % (pb, branch() or "a detached HEAD"))
-    br, why = task_branch(tid)
+    bref, br, said, why = task_branch(tid)
     r = list(why)
     if dirty(): r.append("uncommitted changes")
-    if br:
-        if git("merge-base", "--is-ancestor", "refs/heads/" + br, "HEAD")[0] != 0:
-            r.append("%s is not merged into %s with a merge commit (a squash or rebase merge drops its commits)" % (br, pb))
+    if bref:
+        if not holds("HEAD", bref):
+            r.append("%s (%s) is not merged into %s with a merge commit (a squash or rebase merge drops its commits)"
+                     % (br, short(bref), pb))
     elif not why and re.search(r"^  - passed \S+ worker at ", read(t["path"]), re.M):
-        r.append("a worker passed %s, but neither task/%s nor worktree-%s is here, so its merge cannot be shown" % (tid, tid, tid))
+        r.append("a worker passed %s, but neither task/%s nor worktree-%s is here or on origin, so its merge cannot be shown"
+                 % (tid, tid, tid))
     # No branch and no worker's pass: the task was worked in the regular sessions, on main or, in a
     # project with lanes, in a lane, as every task reaching past this repository is, so there
     # is no merge to show.

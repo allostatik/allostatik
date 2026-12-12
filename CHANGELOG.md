@@ -2,6 +2,21 @@
 
 What changed in each release, written for the person deciding whether to do it now. Every entry has the same parts: what's new, why it's worth it, what it costs, and how to upgrade — either the prompt to paste to your AI, or a pointer to the entry that carries it. The routine your AI follows — and the fine print on what an upgrade can and can't touch — is `UPGRADING.md`.
 
+## 0.4.1 — 2026-12-12 — Right files
+
+**Tag:** `v0.4.1`
+
+**What's new**
+
+- The npm package now carries this release's own files. The 0.4.0 package on npm held the previous release's files by mistake. It was withdrawn the same morning, and PyPI never had it.
+- Nothing else changes. Everything your AI reads and runs is 0.4.0's, word for word, as the entry below describes.
+
+**Why it's worth it.** An upgrade compares the package with the release it names, and stops when the two differ. Against 0.4.0's package it would have stopped, as it should. This one matches.
+
+**What it costs.** From 0.3.16 or earlier, the upgrade the 0.4.0 entry below describes, and nothing more. From 0.4.0, one short run that updates the version written on each upgraded file and changes nothing else.
+
+**To upgrade:** commit and push your project, then paste this to your AI: *Upgrade this project to Allostatik `v0.4.1` — run the upgrade routine under `allostatik/workflow.md` → Upgrade contract, target tag `v0.4.1`.*
+
 ## 0.4.0 — 2026-12-12 — Side by side
 
 **Tag:** `v0.4.0`

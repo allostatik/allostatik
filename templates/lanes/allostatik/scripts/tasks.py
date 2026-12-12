@@ -98,6 +98,7 @@ verified or done> — <reasons>", with nothing written. 2: a refusal, one line o
 "tasks: REFUSING —", with nothing written: no allostatik/ folder at the root; a task file with no
 header, a header line with no key, or a key given twice; no id, title or state; an id that is not the
 file's name; a state that is not one of the six; a depends-on that names no task; an id with no task
+file; a project kept in a folder inside its repository, which every mode refuses before it reads a
 file; a root that is no git repository, or a branch the mode does not run on; a command that exits
 125, 126 or 127; no OPENED line and no claimed line to date an edit with; a git older than 2.38.
 """
@@ -147,6 +148,22 @@ if not os.path.isdir(os.path.join(root, "allostatik")):
            "this script belongs at allostatik/scripts/tasks.py in a project; from anywhere else, pass --root <project>"))
 TASKS = os.path.join(root, "allostatik", "tasks")
 
+def git(*a):
+    """Run git in the project: (its exit code, what it printed). 127 where there is no git to run."""
+    try: p = subprocess.run(["git", "--no-optional-locks", "-C", root] + list(a), capture_output=True, text=True)
+    except OSError: return 127, ""
+    return p.returncode, p.stdout
+
+# The project is its repository's top folder, as the lane steps ask (allostatik/scripts/lanes.sh). Git
+# names every file from the repository's top, and a task's touches and this script's own paths start
+# at the project. In a project kept in a folder inside its repository the two never meet, and each
+# check would read the wrong files without a word. So every mode stops here, before any file is read.
+inside = git("rev-parse", "--show-prefix")
+if inside[0] == 0 and inside[1].strip("\n"):
+    refuse("the project at %s sits in a folder inside its repository, %s. This script needs the project at "
+           "its repository's top folder, as the lane steps do. Nothing read, nothing changed"
+           % (root, git("rev-parse", "--show-toplevel")[1].strip("\n")))
+
 def header(path, text=None):
     lines = (io.open(path, encoding="utf-8").read() if text is None else text).split("\n")
     if not lines or lines[0].strip() != "---" or "---" not in [l.strip() for l in lines[1:]]:
@@ -161,22 +178,18 @@ def header(path, text=None):
         h[k] = v.strip()
     return h
 
-def lane_git(*a):
-    p = subprocess.run(["git", "--no-optional-locks", "-C", root] + list(a), capture_output=True, text=True)
-    return p.returncode, p.stdout
-
 def in_lanes():
     """{task id: (lane, state)} for each task a pushed lane, not yet merged into MAIN, holds as claimed,
     in review or done, read from the task file's header: a worker started inside a
     lane is claimed there, not on main, until the lane merges."""
     out = {}
-    code, refs = lane_git("for-each-ref", "--format=%(refname)", "refs/remotes/origin/lane/")
+    code, refs = git("for-each-ref", "--format=%(refname)", "refs/remotes/origin/lane/")
     for ref in refs.split() if code == 0 else []:
-        if lane_git("merge-base", "--is-ancestor", ref, "refs/remotes/origin/" + MAIN)[0] == 0: continue
-        _, found = lane_git("grep", "-l", "-E", "^state: (claimed|review|done)$", ref, "--", "allostatik/tasks/")
+        if git("merge-base", "--is-ancestor", ref, "refs/remotes/origin/" + MAIN)[0] == 0: continue
+        _, found = git("grep", "-l", "-E", "^state: (claimed|review|done)$", ref, "--", "allostatik/tasks/")
         for f in found.split():
             path = f.split(":", 1)[1]
-            code, text = lane_git("show", "%s:%s" % (ref, path))
+            code, text = git("show", "%s:%s" % (ref, path))
             if code or not text.startswith("---\n") or "\n---" not in text[3:]: continue
             st = header(path, text).get("state", "")
             if st in ("claimed", "review", "done"):
@@ -194,7 +207,7 @@ for path in sorted(glob.glob(os.path.join(TASKS, "*.md"))):
     if h["state"] not in STATES: refuse("%s: state `%s` is not one of %s" % (name, h["state"], ", ".join(STATES)))
     h["path"] = path
     tasks[h["id"]] = h
-LANES = in_lanes() if lane_git("rev-parse", "--git-dir")[0] == 0 else {}
+LANES = in_lanes() if git("rev-parse", "--git-dir")[0] == 0 else {}
 
 for t in tasks.values():
     deps = [d.strip() for d in t.get("depends-on", "—").split(",") if d.strip() not in ("", "—")]
@@ -353,10 +366,6 @@ LANES_MODE = os.path.exists(os.path.join(root, "allostatik", "scripts", "lanes.s
 ON_MAIN = "in a project with lanes no session works on %s: run it on the lane/<name> branch of the sitting's lane, as lane/session" % MAIN
 PASS = re.compile(r"^\s+- passed \d{4}-\d{2}-\d{2} (worker|integrator) at [0-9a-f]+: exit 0 · sha256:[0-9a-f]{12}\s*$")
 LEDGER = os.path.join(root, "allostatik", "session-ledger.md")
-
-def git(*a):
-    p = subprocess.run(["git", "--no-optional-locks", "-C", root] + list(a), capture_output=True, text=True)
-    return p.returncode, p.stdout
 
 def need(tid):
     if tid not in tasks: refuse("no task `%s` (no tasks/%s.md)" % (tid, tid))

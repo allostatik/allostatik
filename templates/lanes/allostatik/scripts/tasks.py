@@ -95,12 +95,16 @@ line says how many commands passed, at which commit, and which files changed.
 
 Exit codes. 0: done as asked. 1: an answer of not, "<id>: not <ready, claimable, started, closed,
 verified or done> — <reasons>", with nothing written. 2: a refusal, one line on stderr that starts
-"tasks: REFUSING —", with nothing written: no allostatik/ folder at the root; a task file with no
-header, a header line with no key, or a key given twice; no id, title or state; an id that is not the
+"tasks: REFUSING —", with nothing written: no allostatik/ folder at the root; a task file that is
+not UTF-8 text, or has no header: a block between a first line that is `---` alone and the next that
+is, with nothing beside either; a header line with no key, or a key given twice; no id, title or
+state; an id that is not the
 file's name; a state that is not one of the six; a depends-on that names no task; an id with no task
 file; a project kept in a folder inside its repository, which every mode refuses before it reads a
 file; a root that is no git repository, or a branch the mode does not run on; a command that exits
 125, 126 or 127; no OPENED line and no claimed line to date an edit with; a git older than 2.38.
+No input ends in a Python traceback. An error the script did not foresee is a refusal too, exit 2,
+which names the error and the line it stopped at; a mode that writes may by then have written a part.
 """
 import argparse, datetime, glob, hashlib, io, os, re, subprocess, sys
 
@@ -139,9 +143,30 @@ if args.only is not None and args.record is None: ap.error("--only goes with --r
 def refuse(msg):
     sys.stderr.write("tasks: REFUSING — %s\n" % msg); sys.exit(2)
 
+SELF = os.path.abspath(__file__)        # read now: Python takes the name away before it reports an error
+
+def stopped(kind, err, trace):
+    """The last resort: an error this script did not foresee still ends in one line of its own and
+    exit 2, never in a Python traceback. What a mode had written by then stays written."""
+    if issubclass(kind, KeyboardInterrupt): return sys.__excepthook__(kind, err, trace)
+    at = 0
+    while trace is not None:
+        if os.path.abspath(trace.tb_frame.f_code.co_filename) == SELF: at = trace.tb_lineno
+        trace = trace.tb_next
+    sys.stdout.flush()
+    sys.stderr.write("tasks: REFUSING — stopped at line %d of this script on an error it did not expect, %s: %s. "
+                     "A mode that writes may have written a part: git status shows it\n" % (at, kind.__name__, err))
+    sys.stderr.flush(); os._exit(2)
+sys.excepthook = stopped
+
+# A file name or a line printed here can hold what the terminal's encoding cannot write. It is printed
+# with that part escaped.
+for stream in (sys.stdout, sys.stderr):
+    if hasattr(stream, "reconfigure"): stream.reconfigure(errors="backslashreplace")
+
 # The project root: the folder that holds allostatik/. The script sits at allostatik/scripts/tasks.py,
 # so the root is three folders up from it. A copy kept anywhere else is told the root with --root.
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(SELF)
 root = os.path.abspath(args.root) if args.root else os.path.dirname(os.path.dirname(HERE))
 if not os.path.isdir(os.path.join(root, "allostatik")):
     refuse("no allostatik/ folder in %s: %s" % (root, "check --root" if args.root else
@@ -149,8 +174,10 @@ if not os.path.isdir(os.path.join(root, "allostatik")):
 TASKS = os.path.join(root, "allostatik", "tasks")
 
 def git(*a):
-    """Run git in the project: (its exit code, what it printed). 127 where there is no git to run."""
-    try: p = subprocess.run(["git", "--no-optional-locks", "-C", root] + list(a), capture_output=True, text=True)
+    """Run git in the project: (its exit code, what it printed). 127 where there is no git to run.
+    A file name or a file's text that is not UTF-8 is kept as it is, and stops nothing."""
+    try: p = subprocess.run(["git", "--no-optional-locks", "-C", root] + list(a), capture_output=True,
+                            encoding="utf-8", errors="surrogateescape")
     except OSError: return 127, ""
     return p.returncode, p.stdout
 
@@ -164,19 +191,49 @@ if inside[0] == 0 and inside[1].strip("\n"):
            "its repository's top folder, as the lane steps do. Nothing read, nothing changed"
            % (root, git("rev-parse", "--show-toplevel")[1].strip("\n")))
 
-def header(path, text=None):
-    lines = (io.open(path, encoding="utf-8").read() if text is None else text).split("\n")
-    if not lines or lines[0].strip() != "---" or "---" not in [l.strip() for l in lines[1:]]:
-        refuse("%s has no header (a block between two `---` lines at the top)" % os.path.basename(path))
-    h = {}
-    for l in lines[1:lines.index("---", 1)]:
+def read(path):
+    """A file of the project, as text. One that cannot be read as UTF-8 text is refused by name."""
+    try:
+        with io.open(path, encoding="utf-8") as f: return f.read()
+    except (OSError, UnicodeDecodeError) as why:
+        refuse("%s cannot be read as UTF-8 text: %s" % (os.path.relpath(path, root), why))
+
+class Odd(Exception):
+    """A task file that is not written as allostatik/tasks/README.md says. Its text names the file."""
+
+def header_end(lines, name):
+    """The line that closes the header. A header is the block between a first line that is `---` alone
+    and the next line that is, as the lane steps read it (allostatik/scripts/lanes.sh). A `---` with a
+    space or a tab beside it opens and closes nothing there, so here it is refused, by line."""
+    for i, l in enumerate(lines):
+        if l == "---":
+            if i: return i
+        elif l.strip() == "---":
+            raise Odd("%s: line %d is %r, not `---` alone, so the header does not %s there: take out what is beside the `---`"
+                      % (name, i + 1, l, "close" if i else "open"))
+        elif not i: break
+    raise Odd("%s has no header (a block between two `---` lines at the top)" % name)
+
+def parse(name, text):
+    """A task file's header, as {key: value}."""
+    lines, h = text.split("\n"), {}
+    for l in lines[1:header_end(lines, name)]:
         if not l.strip(): continue
         k, sep, v = l.partition(":")
-        if not sep: refuse("%s: header line without a key: %r" % (os.path.basename(path), l))
+        if not sep: raise Odd("%s: header line without a key: %r" % (name, l))
         k = k.strip()
-        if k in h: refuse("%s: `%s` given twice" % (os.path.basename(path), k))
+        if k in h: raise Odd("%s: `%s` given twice" % (name, k))
         h[k] = v.strip()
     return h
+
+def strict(reader, *a):
+    """A task file the mode cannot go on without: one that is not as the rules write it is a refusal."""
+    try: return reader(*a)
+    except Odd as why: refuse(str(why))
+
+def header(path, text=None, where=""):
+    """The header of the task file at PATH, or of TEXT, its copy on the branch WHERE names."""
+    return strict(parse, os.path.basename(path) + where, read(path) if text is None else text)
 
 def in_lanes():
     """{task id: (lane, state)} for each task a pushed lane, not yet merged into MAIN, holds as claimed,
@@ -225,13 +282,13 @@ def unset(v): return v is None or v.strip() in ("", "—")
 def fingerprint(cmd): return hashlib.sha256(cmd.encode("utf-8")).hexdigest()[:12]
 
 def body(path):
-    """The file's lines after the header."""
-    lines = io.open(path, encoding="utf-8").read().split("\n")
-    return lines, lines.index("---", 1) + 1
+    """The file's lines, and the number of the first one after the header."""
+    lines = read(path).split("\n")
+    return lines, strict(header_end, lines, os.path.basename(path)) + 1
 
 def sections(path, text=None):
     if text is None: lines, start = body(path)
-    else: lines = text.split("\n"); start = lines.index("---", 1) + 1
+    else: lines = text.split("\n"); start = strict(header_end, lines, os.path.basename(path)) + 1
     out, cur = {}, None
     for l in lines[start:]:
         if l.startswith("## "): cur = l[3:].strip(); out[cur] = []
@@ -275,7 +332,7 @@ def overlap(a, b):
     if a == b or (fa == fb and not (sa and sb)): return True
     if fa != fb: return False
     path = os.path.join(root, fa)
-    text = io.open(path, encoding="utf-8").read() if os.path.isfile(path) else None
+    text = read(path) if os.path.isfile(path) else None
     within = lambda x, y: bool(split("\n".join(split(text, x)[0]), y)[0])
     return within(sa, sb) or within(sb, sa)
 
@@ -417,8 +474,7 @@ def moved(a, b, t):
     return out
 
 def session():
-    found = re.findall(r"^(?:OPENED|REOPENED) (s\d+)\b", io.open(LEDGER, encoding="utf-8").read(), re.M) \
-        if os.path.exists(LEDGER) else []
+    found = re.findall(r"^(?:OPENED|REOPENED) (s\d+)\b", read(LEDGER), re.M) if os.path.exists(LEDGER) else []
     if not found: refuse("no OPENED line in allostatik/session-ledger.md to date the edit with")
     return found[-1]
 
@@ -429,19 +485,19 @@ def sitting(t=None):
     lane = b[len("lane/"):] if b.startswith("lane/") else (parent_name(t) if t is not None and parent_name(t) != MAIN else None)
     lf = os.path.join(root, "allostatik", "lanes", "%s.md" % lane) if lane else None
     if lf and os.path.exists(lf):
-        found = re.findall(r"^(?:claimed|resumed) (\S+)", io.open(lf, encoding="utf-8").read(), re.M)
+        found = re.findall(r"^(?:claimed|resumed) (\S+)", read(lf), re.M)
         if found: return re.sub(r"\.\d+$", "", found[-1])
     return session()
 
 def drop_header(path, key):
-    lines = io.open(path, encoding="utf-8").read().split("\n")
-    end = lines.index("---", 1)
+    lines = read(path).split("\n")
+    end = strict(header_end, lines, os.path.basename(path))
     lines = [l for i, l in enumerate(lines) if not (0 < i < end and l.partition(":")[0].strip() == key)]
     io.open(path, "w", encoding="utf-8").write("\n".join(lines))
 
 def set_header(path, **kv):
-    lines = io.open(path, encoding="utf-8").read().split("\n")
-    end = lines.index("---", 1)
+    lines = read(path).split("\n")
+    end = strict(header_end, lines, os.path.basename(path))
     for k, v in kv.items():
         k = k.replace("_", "-")
         at = [i for i in range(1, end) if lines[i].partition(":")[0].strip() == k]
@@ -489,7 +545,8 @@ def top_reasons(lines):
 def write_verified(path, n, sha, files):
     """The Verified: line, from --close's own run, right after Goal:, replacing any already on top."""
     lines, start = body(path)
-    at = lines.index("## Integration note", start) + 1
+    # The note's heading as sections() reads it: the last such heading, whatever space follows it.
+    at = max(i for i in range(start, len(lines)) if lines[i].startswith("## ") and lines[i][3:].strip() == "Integration note") + 1
     end = at + len(top_of(lines[at:]))
     top = [l for l in lines[at:end] if not l.startswith("Verified:")]
     goal = next(i for i, l in enumerate(top) if l.startswith("Goal:"))
@@ -712,7 +769,7 @@ if args.done is not None:
     if br:
         if git("merge-base", "--is-ancestor", "refs/heads/" + br, "HEAD")[0] != 0:
             r.append("%s is not merged into %s with a merge commit (a squash or rebase merge drops its commits)" % (br, pb))
-    elif not why and re.search(r"^  - passed \S+ worker at ", io.open(t["path"], encoding="utf-8").read(), re.M):
+    elif not why and re.search(r"^  - passed \S+ worker at ", read(t["path"]), re.M):
         r.append("a worker passed %s, but neither task/%s nor worktree-%s is here, so its merge cannot be shown" % (tid, tid, tid))
     # No branch and no worker's pass: the task was worked in the regular sessions, on main or, in a
     # project with lanes, in a lane, as every task reaching past this repository is, so there

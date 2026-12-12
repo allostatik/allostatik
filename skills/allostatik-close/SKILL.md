@@ -24,8 +24,12 @@ happens, in the right order, without shortcuts.
    not bookkeeping around it** — the first is how a skipped open gets caught, and
    omitting either leaves the next session's open unable to tell a clean finish
    from an abandoned one.
-   In a project with lanes on, the file's "With lanes on:" sentences say where
-   the lane's file stands in for the ledger.
+   In a project with lanes on, a lane does not run that order as written. The
+   file's "With lanes on:" sentences point at the lane routine
+   (`allostatik/workflow-lanes.md`), which says which sessions run the close,
+   where the lane's file stands in for the ledger, and the order a lane runs
+   from "confirm it landed" to its push. The wait for the merge and the lane's
+   last steps then come before the handoff, which is still last.
 3. **"Confirm it landed" means evidence, not intention.** Use the strongest
    check the setup allows — `git status` showing exactly the edited files, a
    re-read of what's on disk, or the user confirming manual saves. An edit you

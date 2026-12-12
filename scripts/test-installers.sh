@@ -7,7 +7,7 @@
 # templates. Requires: bash, git, tar, node >=18, python3 >=3.9. Network NOT required
 # (init.sh is exercised from the local checkout, which uses its local-clone path, and in
 # case 33 from an archive of this tree that a stand-in for the download hands back).
-# Case 35 needs git 2.38 or newer, as the script it tests does, and says so where it is older.
+# Cases 35 and 37 need git 2.38 or newer, as the scripts they test do, and say so where it is older.
 #
 # Usage: bash scripts/test-installers.sh
 #
@@ -1403,6 +1403,11 @@ fi
 say ""
 say "case 35: tasks.py's own suites, run against the copy that ships (0.4.0)"
 TS="test_tasks.py test_tasks_worker.py test_tasks_integrate.py test_tasks_done_on_main.py test_tasks_verify_keeps_folders.py"
+# lanes.sh's own suite, case 37's, starts here and runs beside these five: it is the longest job the
+# suite has, and waiting on it alone would add its whole length. Its result is read at case 37.
+# Its made-up projects go under this run's own folder, so that a case that dies leaves nothing behind.
+mkdir -p "$WORK/lanes-tmp"
+( rc=0; TMPDIR="$WORK/lanes-tmp" python3 "$ROOT/scripts/test_lanes.py" > "$WORK/test_lanes.out" 2>&1 || rc=$?; echo "$rc" > "$WORK/test_lanes.rc" ) &
 for t in $TS; do ( rc=0; python3 "$ROOT/scripts/$t" > "$WORK/$t.out" 2>&1 || rc=$?; echo "$rc" > "$WORK/$t.rc" ) & done   # || keeps set -e from ending the job before its exit status is written
 wait
 for t in $TS; do
@@ -1441,6 +1446,23 @@ out="$(cd "$IX" && sh allostatik/scripts/build-index.sh 2>&1)" && rc=0 || rc=$?
   || bad "the index's changes list an archived or merged entry: $(grep -E '^s1-(gone|tabs): ' <<<"$out" || true)"
 last="$(tail -n 1 <<<"$out")"
 has "$last" '^not listed: 1 archived, 1 merged' && ok "the index's last line counts them: $last" || bad "the index's last line does not count 1 archived and 1 merged; it is: $last"
+
+# Case 37 (0.4.0): lanes.sh's own suite. The script behind every lane step is offered, never placed,
+# and no case here held what its steps do: the cases above run claim as setup, list twice, and the
+# end check for a live worker. So a copy whose end check refused nothing else, whose claim took a
+# held lane and whose end asked for no log entry passed every one of them. The suite builds a
+# made-up project a case, a bare repository for the remote and a clone a session, and runs the
+# copies that ship: lanes.sh, and the template's check-entries.sh, state-check.sh and
+# build-index.sh. Its cases run side by side, each in a process of its own; it was started beside
+# case 35's suites. A suite that exits 125 could not run here: it needs git 2.38 or newer, as the
+# end check does. That is said as a failure, since a check that could not run has not passed.
+say ""
+say "case 37: lanes.sh's own suite, run against the copy that ships (0.4.0)"
+rc="$(cat "$WORK/test_lanes.rc" 2>/dev/null || echo missing)"
+n="$( (sed -n 's/^Ran \([0-9][0-9]*\) test.*/\1/p' "$WORK/test_lanes.out" 2>/dev/null || true) | tail -n 1)"
+if [ "$rc" = 0 ] && [ "${n:-0}" -gt 0 ] && has "$(tail -n 1 "$WORK/test_lanes.out")" '^OK'; then ok "test_lanes.py passes ($n cases)"
+elif [ "$rc" = 125 ]; then bad "test_lanes.py cannot run here: $(head -1 "$WORK/test_lanes.out")"
+else bad "test_lanes.py fails (exit $rc, ${n:-0} cases ran):"; grep -E '^(FAIL|ERROR): ' "$WORK/test_lanes.out" || tail -3 "$WORK/test_lanes.out" || true; fi
 
 say "passed: $PASS  failed: $FAIL"
 [ "$FAIL" -eq 0 ]

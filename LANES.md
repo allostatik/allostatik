@@ -43,7 +43,7 @@ Say no, and nothing is placed. Your AI records the no as a decision titled `Lane
 Lanes are on while the project holds `allostatik/scripts/lanes.sh`. Turning them off is one commit on the main branch, by a session that claims no lane.
 
 1. End and merge every lane: after a fetch, `sh allostatik/scripts/lanes.sh list` prints `none`.
-2. Remove each merged lane's local branch: `git branch --merged origin/main --list 'lane/*' 'task/*'` lists them, and `git branch -d` removes each. Without lanes, one whose copy the host deleted reads `DIRTY` at every clean start.
+2. Remove each merged lane's local branch: `git branch --merged origin/main --list 'lane/*' 'task/*'` lists them. Show the list, and on a yes `git branch -d` removes each. Without lanes, one whose copy the host deleted reads `DIRTY` at every clean start.
 3. Run `sh allostatik/scripts/lanes.sh next session`, and keep the name it prints.
 4. Show what goes: `allostatik/scripts/lanes.sh` and `allostatik/workflow-lanes.md`. On a yes, `git rm` both, commit, and push the main branch.
 5. Write the ledger again: an `OPENED` line under the name from step 3. Then close as a session without lanes does.

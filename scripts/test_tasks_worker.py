@@ -330,5 +330,23 @@ p = tasks(d, "--close", "a"); text = read(d, TF)
 case("K19 --close writes Verified: between Goal: and Split: from its own run, replacing the worker's",
      p.returncode == 0 and text.count("Verified:") == 1 and "Goal: Make a.\n" + verified(1, work, "a.txt") + "\nSplit:" in text, text)
 
+# K20-K23. A file's name is read whole, as git names it: one that holds a space, or a letter outside
+# ASCII, is one name. Git's names were split on spaces, and git quoted a name outside ASCII.
+SPACE, ACCENT = "docs/My Notes.md", "docs/café.md"
+d, work = worked(files=(("a.txt", "done\n"), ("a.txt a.txt", "not in touches\n"))); before = read(d, TF)
+p = tasks(d, "--close", "a")
+case("K20 a new file `a.txt a.txt`, beside a.txt in touches: not closed, naming it whole, nothing written",
+     p.returncode == 1 and p.stdout.strip().endswith("edited outside touches: a.txt a.txt") and read(d, TF) == before, out(p))
+for n, name in (("K21", SPACE), ("K22", ACCENT)):
+    d, work = worked(touches=name, checks=("grep -q done '%s'" % name,), files=((name, "done\n"),))
+    p = tasks(d, "--close", "a")
+    case("%s a task that edits only %s, which its touches name: closed, and Verified: names the file" % (n, name),
+         p.returncode == 0 and "; changed %s, all inside touches." % name in read(d, TF), out(p))
+d, work = worked(touches="a.txt, " + ACCENT, files=(("a.txt", "done\n"), (ACCENT, "ours\n")))
+git(d, "checkout", "-q", "main"); write(d, ACCENT, "theirs\n"); commit(d); git(d, "checkout", "-q", "task/a")
+p = tasks(d, "--close", "a")
+case("K23 a conflict with main in %s: not closed, naming the file as it is" % ACCENT,
+     p.returncode == 1 and p.stdout.strip().endswith("conflicts with main in: " + ACCENT), out(p))
+
 print("%d failed" % len(failures) if failures else "all passed")
 sys.exit(1 if failures else 0)

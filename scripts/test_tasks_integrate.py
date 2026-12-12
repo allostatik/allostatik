@@ -154,6 +154,24 @@ case("V8 a check that fails on the merge, though it passed on the branch: not ve
      p.returncode == 1 and "check 2" in p.stdout and "merge" in p.stdout, out(p) + out(pc))
 case("V8 a failed verify leaves no worktree behind", p.returncode == 1 and worktrees(d) == wt0 and clean(d), git(d, "worktree", "list"))
 
+# V9-V11. A file's name is read whole, as git names it: one that holds a space, or a letter outside
+# ASCII, is one name. Git's names were split on spaces, and git quoted a name outside ASCII.
+SPACE, ACCENT = "docs/My Notes.md", "docs/café.md"
+d = worked(files=(("a.txt", "done\n"), ("a.txt a.txt", "not in touches\n")))
+p = tasks(d, "--verify", "a")
+case("V9 a new file `a.txt a.txt`, beside a.txt in touches: not verified, naming it whole",
+     p.returncode == 1 and p.stdout.strip().endswith("edited outside main's touches: a.txt a.txt"), out(p))
+for n, name in (("V10a", SPACE), ("V10b", ACCENT)):
+    d, pc = in_review(touches=name, checks=("grep -q done '%s'" % name,), files=((name, "done\n"),))
+    p = tasks(d, "--verify", "a")
+    case("%s a task that edits only %s, which its touches name: verified" % (n, name),
+         p.returncode == 0 and "verified" in p.stdout, out(p) + out(pc))
+d, _ = in_review(touches="a.txt, " + ACCENT, files=(("a.txt", "done\n"), (ACCENT, "ours\n")))
+write(d, ACCENT, "theirs\n"); commit(d, "main adds the same file")
+p = tasks(d, "--verify", "a")
+case("V11 a conflict with main in %s: not verified, naming the file as it is" % ACCENT,
+     p.returncode == 1 and p.stdout.strip().endswith("conflicts with main in: " + ACCENT), out(p))
+
 # ---------- --done: the integrator, on main, after the merge ----------
 
 # D1. Not merged yet.

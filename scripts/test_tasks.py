@@ -434,5 +434,62 @@ if os.geteuid() != 0:
     case("30f an error the script did not foresee ends in one line of its own, exit 2, and no traceback",
          refused(p, "did not expect", "PermissionError"), p.stdout + p.stderr)
 
+# 31. Lanes on. The list, --check and --ready in a sitting's own folder, with another lane pushed and
+# not merged that holds three tasks claimed: one written as the rules say, one whose file name holds a
+# space, and one whose header holds a line with no key. That last file is another lane's, and it stops
+# no mode here: the script names the branch and the file in one line, and still reads the state.
+def lanes_project(tasks):
+    """A made-up project with lanes on: the boilerplate, the lane steps and this script placed beside
+    its scripts, the two ignore lines, all pushed to a bare origin. Returns its main checkout."""
+    t = tmp(); git(t, "init", "-q", "--bare", "-b", "main", "origin.git")
+    p = os.path.join(t, "proj")
+    shutil.copytree(os.path.join(ROOT, "templates", "project-boilerplate", "allostatik"), os.path.join(p, "allostatik"))
+    shutil.copy(os.path.join(ROOT, "templates", "lanes", "allostatik", "scripts", "lanes.sh"), os.path.join(p, "allostatik", "scripts"))
+    shutil.copy(os.path.join(ROOT, "templates", "lanes", "allostatik", "workflow-lanes.md"), os.path.join(p, "allostatik"))
+    shutil.copy(SCRIPT, os.path.join(p, "allostatik", "scripts"))
+    write(p, ".gitignore", ".claude/worktrees/\n.handoff-*.md\n")
+    for name, text in tasks.items(): write(p, "allostatik/tasks/" + name, text)
+    git(p, "init", "-q", "-b", "main"); commit(p, "a made-up project, lanes on")
+    git(p, "remote", "add", "origin", os.path.join(t, "origin.git")); git(p, "push", "-q", "-u", "origin", "main")
+    return p
+
+def claim_lane(p, lane):
+    """Lane LANE held by its first sitting, in the folder the claim makes, and pushed. Returns the folder."""
+    s = subprocess.run(["sh", "allostatik/scripts/lanes.sh", "claim", lane, lane + "-1"], cwd=p, capture_output=True, text=True)
+    if s.returncode != 0: raise RuntimeError("lanes.sh claim %s: %s" % (lane, s.stdout + s.stderr))
+    f = os.path.join(p, ".claude", "worktrees", lane + "-1")
+    git(f, "push", "-q", "-u", "origin", "lane/" + lane)
+    return f
+
+def held(text, lane): return text.replace("state: queued\n", "state: claimed\nparent: %s\n" % lane)
+
+p = lanes_project({"a.md": full("a"), "b.md": full("b"), "my task.md": full("my task"), "other.md": full("other")})
+A = claim_lane(p, "alpha"); B = claim_lane(p, "beta")
+write(B, "allostatik/tasks/b.md", held(full("b"), "beta"))
+write(B, "allostatik/tasks/my task.md", held(full("my task"), "beta"))
+write(B, "allostatik/tasks/other.md", held(full("other"), "beta").replace("category: test\n", "category: test\na line with no key\n"))
+commit(B, "beta claims three tasks"); git(B, "push", "-q", "origin", "lane/beta")
+before = snapshot(os.path.join(A, "allostatik"))
+NOTE = lambda p: [l for l in p.stderr.split("\n") if "origin/lane/beta" in l and "other.md" in l]
+
+pl = mode(A, root=False)
+case("31a lanes on, the list: exit 0, from the script's own place in a sitting's folder", pl.returncode == 0 and "4 open" in pl.stdout, pl.stdout + pl.stderr)
+case("31a the list names the lane that holds a task", "- **claimed in lane beta** [`b`]" in pl.stdout, pl.stdout + pl.stderr)
+case("31a a task file whose name holds a space is read on another lane", "- **claimed in lane beta** [`my task`]" in pl.stdout, pl.stdout + pl.stderr)
+case("31a another lane's file that does not parse stops nothing: one line names the branch and the file",
+     pl.returncode == 0 and len(NOTE(pl)) == 1 and "REFUSING" not in pl.stderr, pl.stdout + pl.stderr)
+case("31a and its state is still read: the task reads held there", "- **claimed in lane beta** [`other`]" in pl.stdout, pl.stdout + pl.stderr)
+pc = mode(A, "--check", root=False)
+case("31b lanes on, --check: exit 0 and the counts, past another lane's file that does not parse",
+     pc.returncode == 0 and pc.stdout.strip() == "tasks: OK, 4 open, 0 open questions", pc.stdout + pc.stderr)
+pr = mode(A, "--ready", root=False); L = {l.split(":")[0]: l.strip() for l in pr.stdout.split("\n") if ":" in l}
+case("31c lanes on, --ready: a task no lane holds is ready, and one a lane holds names the lane",
+     pr.returncode == 0 and L.get("a") == "a: ready" and L.get("b") == "b: not ready — claimed in lane beta", pr.stdout + pr.stderr)
+case("31c --ready reads the task whose file does not parse on that lane as held there, and says which file",
+     L.get("other") == "other: not ready — claimed in lane beta" and len(NOTE(pr)) == 1, pr.stdout + pr.stderr)
+po = mode(A, "--ready", "other", root=False)
+case("31c asked by id, it is not ready, exit 1, never a refusal", po.returncode == 1 and "claimed in lane beta" in po.stdout, po.stdout + po.stderr)
+case("31 the three modes write nothing", snapshot(os.path.join(A, "allostatik")) == before)
+
 print("%d failed" % len(failures) if failures else "all passed")
 sys.exit(1 if failures else 0)

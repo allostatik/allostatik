@@ -180,11 +180,27 @@ TASKS = os.path.join(root, "allostatik", "tasks")
 
 def git(*a):
     """Run git in the project: (its exit code, what it printed). 127 where there is no git to run.
-    A file name or a file's text that is not UTF-8 is kept as it is, and stops nothing."""
-    try: p = subprocess.run(["git", "--no-optional-locks", "-C", root] + list(a), capture_output=True,
-                            encoding="utf-8", errors="surrogateescape")
+    A file name or a file's text that is not UTF-8 is kept as it is, and stops nothing. Git names a
+    file as it is, never quoted, as lanes.sh reads it; where this script reads a list of names, it asks
+    for them with -z, one name to each NUL, so that a name holding a space is still one name."""
+    try: p = subprocess.run(["git", "--no-optional-locks", "-c", "core.quotePath=false", "-C", root] + list(a),
+                            capture_output=True, encoding="utf-8", errors="surrogateescape")
     except OSError: return 127, ""
     return p.returncode, p.stdout
+
+def names(out):
+    """The names git printed with -z."""
+    return [n for n in out.split("\0") if n]
+
+def merge_tree(ours, theirs):
+    """The trial merge: (git's exit code, the merged tree, the files that clash). It moves no branch."""
+    code, out = git("merge-tree", "--write-tree", "--name-only", "-z", ours, theirs)
+    fields = out.split("\0")                     # the tree, each clashing file, an empty field, git's messages
+    clash = []
+    for n in fields[1:]:
+        if not n: break
+        clash.append(n)
+    return code, fields[0], clash
 
 # The project is its repository's top folder, as the lane steps ask (allostatik/scripts/lanes.sh). Git
 # names every file from the repository's top, and a task's touches and this script's own paths start
@@ -249,10 +265,11 @@ def in_lanes():
     holds reads as free."""
     out = {}
     code, refs = git("for-each-ref", "--format=%(refname)", "refs/remotes/origin/lane/")
-    for ref in refs.split() if code == 0 else []:
+    for ref in refs.split("\n") if code == 0 else []:
+        if not ref: continue
         if git("merge-base", "--is-ancestor", ref, "refs/remotes/origin/" + MAIN)[0] == 0: continue
-        _, found = git("grep", "-l", "-E", "^state: (claimed|review|done)$", ref, "--", "allostatik/tasks/")
-        for f in found.split():
+        _, found = git("grep", "-l", "-z", "-E", "^state: (claimed|review|done)$", ref, "--", "allostatik/tasks/")
+        for f in names(found):
             path = f.split(":", 1)[1]
             if os.path.basename(path) == "README.md": continue
             code, text = git("show", "%s:%s" % (ref, path))
@@ -588,7 +605,7 @@ def edited_outside(t, rel, base, head):
         path, _, sec = e.partition("#")
         if sec: parts.setdefault(path, []).append(sec)
         else: whole.add(path)
-    changed = [f for f in git("diff", "--name-only", "--no-renames", base, head)[1].split() if f != rel]
+    changed = [f for f in names(git("diff", "--name-only", "-z", "--no-renames", base, head)[1]) if f != rel]
     out = []
     folders = [w for w in whole if w.endswith("/")]  # a folder covers every file under it
     for f in changed:
@@ -686,13 +703,8 @@ if args.close is not None:
     for i, (cmd, recs) in enumerate(cs, 1):
         if not recs: r.append("check %d not recorded failing" % i)
         elif recs[-1] != fingerprint(cmd): r.append("check %d edited since it was recorded" % i)
-    code, out = git("merge-tree", "--write-tree", "--name-only", pref, "HEAD")
-    if code == 1:
-        names = []
-        for l in out.split("\n")[1:]:
-            if not l.strip(): break
-            names.append(l.strip())
-        r.append("conflicts with %s in: %s" % (pb, ", ".join(names) or "(unnamed)"))
+    code, _, clash = merge_tree(pref, "HEAD")
+    if code == 1: r.append("conflicts with %s in: %s" % (pb, ", ".join(clash) or "(unnamed)"))
     elif code != 0: refuse("the trial merge could not run: git merge-tree exited %d" % code)
     if r: report(tid, "closed", r)
     fails, broken = run_checks(tid, cs, root)
@@ -736,17 +748,12 @@ if args.verify is not None:
             elif recs[-1] != fingerprint(c): r.append("check %d edited on %s since it was recorded" % (i, pb))
     _, out = edited_outside(dict(mh), rel, git("merge-base", mref, bref)[1].strip(), bref)
     if out: r.append("edited outside %s's touches: " % pb + ", ".join(out))
-    code, merged = git("merge-tree", "--write-tree", "--name-only", mref, bref)
-    if code == 1:
-        names = []
-        for l in merged.split("\n")[1:]:
-            if not l.strip(): break
-            names.append(l.strip())
-        r.append("conflicts with %s in: %s" % (pb, ", ".join(names) or "(unnamed)"))
+    code, tree, clash = merge_tree(mref, bref)
+    if code == 1: r.append("conflicts with %s in: %s" % (pb, ", ".join(clash) or "(unnamed)"))
     elif code != 0: refuse("the trial merge could not run: git merge-tree exited %d" % code)
     if r: report(tid, "verified", r)
     import shutil, tempfile
-    code, commit = git("commit-tree", merged.split()[0], "-p", mref, "-p", bref, "-m", "verify %s" % br)
+    code, commit = git("commit-tree", tree, "-p", mref, "-p", bref, "-m", "verify %s" % br)
     if code != 0: refuse("could not build the merge to run the checks on (git commit-tree exited %d)" % code)
     tmp = tempfile.mkdtemp(prefix="tasks-verify-")
     wt = os.path.join(tmp, "merge")
@@ -760,7 +767,7 @@ if args.verify is not None:
         git("worktree", "remove", "--force", wt)
         real = os.path.realpath(wt)
         if any(l.startswith("worktree ") and os.path.realpath(l[9:]) == real
-               for l in git("worktree", "list", "--porcelain")[1].splitlines()):
+               for l in git("worktree", "list", "--porcelain", "-z")[1].split("\0")):
             # Kept on disk, so the command named below still has a folder to remove.
             sys.stderr.write("tasks: could not remove the temporary folder %s; it is still in git's list. "
                              "Remove it with: git worktree remove --force %s\n" % (wt, wt))

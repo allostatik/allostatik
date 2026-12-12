@@ -172,6 +172,25 @@ p = tasks(d, "--verify", "a")
 case("V11 a conflict with main in %s: not verified, naming the file as it is" % ACCENT,
      p.returncode == 1 and p.stdout.strip().endswith("conflicts with main in: " + ACCENT), out(p))
 
+# F1-F4. Check two agrees with the lane routine's second hand check, which prints each copy's list items
+# that start with a command under `## Done looks like`, whole, and asks that the two print the same lines:
+#   git show <ref>:allostatik/tasks/<id>.md | awk '/^## /{f=($0=="## Done looks like")} f && /^- `/'
+# F2 held before the change too; F1, F3 and F4 passed a finish line the hand check refuses.
+AWK = "awk '/^## /{f=($0==\"## Done looks like\")} f && /^- `/'"
+def hand_check_two(d, ref):
+    return subprocess.run("git show %s:%s | %s" % (ref, TF, AWK), shell=True, cwd=d, capture_output=True, text=True).stdout
+for n, why, edit in [
+        ("F1", "a check's words reworded, its command kept", lambda s: s.replace("— it holds.", "— it holds, mostly.")),
+        ("F2", "a heading slipped between `## Done looks like` and its check", lambda s: s.replace("## Done looks like\n", "## Done looks like\n\n## Aside\n")),
+        ("F3", "a second `## Done looks like` above the first, with a check of its own",
+         lambda s: s.replace("## Start here\n", "## Done looks like\n\n- `true` — always.\n\n## Start here\n")),
+        ("F4", "the heading written with a space after it", lambda s: s.replace("## Done looks like\n", "## Done looks like \n"))]:
+    d = worked(before_commit=lambda d, edit=edit: write(d, TF, edit(read(d, TF))))
+    differs = hand_check_two(d, "main") != hand_check_two(d, "worktree-a")
+    p = tasks(d, "--verify", "a")
+    case("%s %s: the hand check prints two different lists, and --verify says the finish line differs" % (n, why),
+         differs and p.returncode == 1 and "finish line on worktree-a differs from main's" in p.stdout, out(p))
+
 # O1-O6. The worker ran in another copy of the project and pushed its branch, so the merging session
 # has origin/task/a, as last fetched, and perhaps a task/a of its own that is stale. --verify and --done
 # say which branch and commit they judged. Where both are here and differ, they judge the one that holds

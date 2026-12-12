@@ -52,8 +52,10 @@ Usage:  python3 allostatik/scripts/tasks.py [<mode>] [--root <project>]
                    are made against the parent's branch: main, or lane/<name> for the parent the
                    worker's copy of the task names. One: the branch changed only its own task file
                    and the touches the parent's copy of the task names. Two: its finish line is the
-                   parent's, command for command, and each of the parent's carries its record line,
-                   unedited since: a task claimed by hand needs that line too. Three: every command
+                   parent's, line for line, as the lane routine's second check compares them: each
+                   line that starts with a command under a heading that is "## Done looks like"
+                   exactly. And each of the parent's checks carries its record line, unedited since:
+                   a task claimed by hand needs that line too. Three: every command
                    passes on a trial merge, checked out in a temporary folder that is removed
                    afterwards. It asks for no state and no worker's pass: the run on the merge is
                    the evidence. It reads the task's branch as task/<id> or worktree-<id>, and
@@ -331,6 +333,15 @@ def sections(path, text=None):
     for l in lines[start:]:
         if l.startswith("## "): cur = l[3:].strip(); out[cur] = []
         elif cur is not None: out[cur].append(l)
+    return out
+
+def finish_line(text):
+    """The finish line as the lane routine's second hand check prints it, to compare two copies whole:
+    each line that starts with a command, "- `", under each heading that is "## Done looks like" exactly."""
+    out, inside = [], False
+    for l in text.split("\n"):
+        if l.startswith("## "): inside = l == DONE
+        elif inside and l.startswith("- `"): out.append(l)
     return out
 
 def checks(lines):
@@ -763,12 +774,12 @@ if args.verify is not None:
     mtext = file_at(mref, rel)
     if mtext is None: report(tid, "verified", ["%s is missing on %s" % (rel, pb)])
     mh = header(rel, mtext)
-    bc, mc = checks(sections(rel, btext).get(DONE[3:], [])), checks(sections(rel, mtext).get(DONE[3:], []))
+    mc = checks(sections(rel, mtext).get(DONE[3:], []))
     r = []
     # No state and no worker's pass is required: the checks run on the merge below are the evidence, and a
     # worker's own pass is the worker vouching for itself.
     if not mc: r.append("no closing checks on %s" % pb)
-    elif [c for c, _ in bc] != [c for c, _ in mc]: r.append("the finish line on %s differs from %s's" % (br, pb))
+    elif finish_line(btext) != finish_line(mtext): r.append("the finish line on %s differs from %s's" % (br, pb))
     else:
         for i, (c, recs) in enumerate(mc, 1):
             if not recs: r.append("check %d not recorded failing on %s" % (i, pb))

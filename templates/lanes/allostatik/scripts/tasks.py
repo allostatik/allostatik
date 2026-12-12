@@ -81,6 +81,11 @@ when all of this holds:
   - it shares no touches entry with a task that is claimed or in review. Two entries are shared when
     they are the same, when one is a whole file or a folder that holds the other, or when one section
     holds the other. An entry "repo:<name>" names another repository, and is never compared.
+What another lane holds is read from each pushed lane not yet merged, by the list, --ready, --claim
+and --start, and by no other mode. A task file there that this script cannot read is that lane's to
+mend, and stops nothing here: one line on stderr, "tasks: note — ...", names the branch and the file,
+and its first line "state: claimed", "state: review" or "state: done" is read as its state, so that
+no task a lane holds reads as free.
 
 The lines it writes in a task file, each under its command, indented two spaces:
   - failed <YYYY-MM-DD>: exit <n> · sha256:<fingerprint>                        by --record
@@ -238,7 +243,10 @@ def header(path, text=None, where=""):
 def in_lanes():
     """{task id: (lane, state)} for each task a pushed lane, not yet merged into MAIN, holds as claimed,
     in review or done, read from the task file's header: a worker started inside a
-    lane is claimed there, not on main, until the lane merges."""
+    lane is claimed there, not on main, until the lane merges. That copy of the file is the other
+    lane's to write. One this script cannot read stops no mode here: it is named in one line, with
+    its branch, and read as held, in the state its first such line gives, so that no task a lane
+    holds reads as free."""
     out = {}
     code, refs = git("for-each-ref", "--format=%(refname)", "refs/remotes/origin/lane/")
     for ref in refs.split() if code == 0 else []:
@@ -246,9 +254,15 @@ def in_lanes():
         _, found = git("grep", "-l", "-E", "^state: (claimed|review|done)$", ref, "--", "allostatik/tasks/")
         for f in found.split():
             path = f.split(":", 1)[1]
+            if os.path.basename(path) == "README.md": continue
             code, text = git("show", "%s:%s" % (ref, path))
-            if code or not text.startswith("---\n") or "\n---" not in text[3:]: continue
-            st = header(path, text).get("state", "")
+            if code: continue
+            try: st = parse(path, text).get("state", "")
+            except Odd as why:
+                held = re.search(r"^state: (claimed|review|done)$", text, re.M)
+                st = held.group(1) if held else ""
+                sys.stderr.write("tasks: note — %s holds a task file this script cannot read (%s). It is that lane's "
+                                 "to mend; its line `state: %s` is read as its state\n" % (ref[len("refs/remotes/"):], why, st))
             if st in ("claimed", "review", "done"):
                 out.setdefault(os.path.basename(path)[:-3], (ref[len("refs/remotes/origin/lane/"):], st))
     return out
@@ -264,7 +278,9 @@ for path in sorted(glob.glob(os.path.join(TASKS, "*.md"))):
     if h["state"] not in STATES: refuse("%s: state `%s` is not one of %s" % (name, h["state"], ", ".join(STATES)))
     h["path"] = path
     tasks[h["id"]] = h
-LANES = in_lanes() if git("rev-parse", "--git-dir")[0] == 0 else {}
+# What other lanes hold is asked by the list, --ready, --claim and --start, and read for no other mode.
+ASKS = not args.check and all(m is None for m in (args.record, args.close, args.verify, args.done))
+LANES = in_lanes() if ASKS and git("rev-parse", "--git-dir")[0] == 0 else {}
 
 for t in tasks.values():
     deps = [d.strip() for d in t.get("depends-on", "—").split(",") if d.strip() not in ("", "—")]

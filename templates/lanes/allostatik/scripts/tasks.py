@@ -153,6 +153,7 @@ args = ap.parse_args()
 if args.only is not None and args.record is None: ap.error("--only goes with --record")
 
 def refuse(msg):
+    sys.stdout.flush()                   # what was printed before stays before, where the two are one log
     sys.stderr.write("tasks: REFUSING — %s\n" % msg); sys.exit(2)
 
 SELF = os.path.abspath(__file__)        # read now: Python takes the name away before it reports an error

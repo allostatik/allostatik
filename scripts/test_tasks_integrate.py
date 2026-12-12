@@ -256,6 +256,15 @@ p = tasks(d, "--done", "a")
 case("O6 a worker that closed in another copy, merged from origin/task/a: done",
      pc.returncode == 0 and p.returncode == 0 and "state: done" in read(d, TF), out(pc) + out(p))
 
+# O7. A refusal after the judging line comes after it in one log, as the guard's is: the worker's copy
+# names a parent lane this copy has no branch for.
+d = approved(); c = with_origin(d)
+there = pushed(d, c, ((TF, read(c, TF).replace("touches: a.txt", "touches: a.txt\nparent: ghost")),))
+p = subprocess.run([sys.executable, SCRIPT, "--root", d, "--verify", "a"], cwd=d, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+case("O7 the judging line, then the refusal, in that order in one log",
+     p.returncode == 2 and p.stdout.split("\n")[:2] == ["a: judging origin/task/a at %s; there is no task/a here" % there,
+                                                        "tasks: REFUSING — no lane/ghost branch here to merge into"], p.stdout)
+
 # ---------- --done: the integrator, on main, after the merge ----------
 
 # D1. Not merged yet.
@@ -380,17 +389,15 @@ def lanes_project():
 
 def lane_worker():
     """Up to the worker's close, pushed: task a claimed on lane alpha, worked on task/a in the folder
-    ../a beside the lane's, closed. Returns (main checkout, origin, lane's folder, worker's folder)."""
+    ../a beside the lane's, closed. Returns (main checkout, origin, lane's folder, worker's folder, the close's result)."""
     p, o, L = lanes_project()
     write(L, "a.txt", "start, on the lane\n"); asof = commit(L, "the lane moves a.txt")
     write(L, TF, task().replace("as-of: —", "as-of: " + asof)); commit(L, "task a, approved")
     placed(L, "--claim", "a"); commit(L, "claim a"); git(L, "push", "-q", "-u", "origin", "lane/alpha")
     W = os.path.join(os.path.dirname(L), "a"); git(L, "worktree", "add", "-q", "-b", "task/a", W, "lane/alpha")
     write(W, "a.txt", "done\n"); write(W, TF, read(W, TF).rstrip("\n") + NOTE); commit(W, "work")
-    pc = placed(W, "--close", "a")
-    if pc.returncode != 0: raise RuntimeError("--close: " + out(pc))
-    commit(W, "close"); git(W, "push", "-q", "-u", "origin", "task/a")
-    return p, o, L, W
+    pc = placed(W, "--close", "a"); commit(W, "close"); git(W, "push", "-q", "-u", "origin", "task/a")
+    return p, o, L, W, pc                     # a failed close is still pushed, so each case below fails on its own
 
 def step_text():
     """The workflow's one `run: |` block, de-indented, as GitHub hands it to bash."""
@@ -428,13 +435,13 @@ def pull_request(o, head_ref, base, head_sha=None):
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
     return p.returncode, p.stdout, sorted(os.listdir(tmp))
 
-p, o, L, W = lane_worker(); close = git(L, "rev-parse", "--short", "task/a")
+p, o, L, W, pc = lane_worker(); close = git(L, "rev-parse", "--short", "task/a")
 
 # G1. The guard on the task's pull request into its lane: verified, naming the commit it judged, and
 # its temp folder left empty.
 code, text, left = pull_request(o, "task/a", "lane/alpha")
 case("G1 the guard's step on task/a's pull request into lane/alpha: verified, judging task/a at its head",
-     code == 0 and "a: judging task/a at %s\n" % close in text and "a: verified" in text and "into lane/alpha" in text, text)
+     code == 0 and "a: judging task/a at %s\n" % close in text and "a: verified" in text and "into lane/alpha" in text, text + out(pc))
 case("G1 the step leaves nothing in its temp folder", code == 0 and left == [], "left: %s\n%s" % (left, text))
 
 # G2. The worker goes on in another copy of the project and pushes a commit outside touches. The run

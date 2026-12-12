@@ -348,5 +348,77 @@ p = tasks(d, "--close", "a")
 case("K23 a conflict with main in %s: not closed, naming the file as it is" % ACCENT,
      p.returncode == 1 and p.stdout.strip().endswith("conflicts with main in: " + ACCENT), out(p))
 
+# ---------- Lanes on: --claim, --start and --close for a task whose parent is a lane ----------
+# A made-up project placed as LANES.md places it: the boilerplate's allostatik/, with its three scripts,
+# lanes.sh, the lane routine and tasks.py, and task a approved on main, pushed to a bare origin. Lane
+# alpha's first sitting claims the lane in a folder of its own and moves a.txt, which task a touches;
+# the worker works on task/a in a folder of its own beside it. Each mode runs as the project's placed
+# copy, found from where it sits. No ledger is written: with lanes on, no lane writes it.
+ROOT = os.path.dirname(HERE)
+
+def placed(d, *a):
+    return subprocess.run([sys.executable, os.path.join("allostatik", "scripts", "tasks.py")] + list(a), cwd=d, capture_output=True, text=True)
+
+def lanes_sh(d, *a):
+    p = subprocess.run(["sh", os.path.join("allostatik", "scripts", "lanes.sh")] + list(a), cwd=d, capture_output=True, text=True)
+    if p.returncode != 0: raise RuntimeError("lanes.sh %s: %s" % (" ".join(a), out(p)))
+    return p
+
+t = tempfile.mkdtemp(); atexit.register(shutil.rmtree, t, True)
+o, P = os.path.join(t, "origin.git"), os.path.join(t, "proj")
+git(t, "init", "-q", "--bare", "-b", "main", o)
+shutil.copytree(os.path.join(ROOT, "templates", "project-boilerplate", "allostatik"), os.path.join(P, "allostatik"))
+shutil.copy(SCRIPT, os.path.join(P, "allostatik", "scripts"))
+for f in ("scripts/lanes.sh", "workflow-lanes.md"):
+    shutil.copy(os.path.join(ROOT, "templates", "lanes", "allostatik", f), os.path.join(P, "allostatik", f))
+write(P, ".gitignore", ".claude/worktrees/\n.handoff-*.md\n"); write(P, "a.txt", "start\n"); write(P, "b.txt", "other\n")
+git(P, "init", "-q", "-b", "main"); git(P, "config", "user.email", "t@t"); git(P, "config", "user.name", "t")
+base = commit(P, "a made-up project, lanes on"); write(P, TF, task(asof=base))
+write(P, "allostatik/tasks/b.md", task(asof=base, touches="b.txt", checks=("grep -q done b.txt",)).replace("id: a\n", "id: b\n"))
+commit(P, "tasks a and b, approved")
+git(P, "remote", "add", "origin", o); git(P, "push", "-q", "-u", "origin", "main")
+
+# LC1. On main, with lanes on, a task is not claimed: no session works there.
+before = read(P, TF)
+p = placed(P, "--claim", "a")
+case("LC1 lanes on: --claim on main refuses, saying no session works on main, and writes nothing",
+     p.returncode == 2 and "in a project with lanes no session works on main" in p.stderr and read(P, TF) == before, out(p))
+
+# LC2. On the lane: claimed, with as-of the lane's head, parent the lane, and updated dated by the
+# lane's sitting, read from the lane's file.
+lanes_sh(P, "claim", "alpha", "alpha-1"); L = os.path.join(P, ".claude", "worktrees", "alpha-1")
+write(L, "a.txt", "start, on the lane\n"); asof = commit(L, "the lane moves a.txt")
+write(L, TF, task(asof=asof)); head = commit(L, "task a, checked against the lane")
+before = read(L, TF)
+p = placed(L, "--claim", "a")
+want = before.replace("state: queued", "state: claimed").replace("as-of: %s" % asof, "as-of: %s" % head) \
+             .replace("updated: 2026-10-22 s8", "updated: %s alpha-1" % TODAY).replace("\n---\n", "\nparent: alpha\n---\n", 1)
+case("LC2 lanes on: --claim on lane/alpha writes state, as-of, updated by the lane's sitting, and parent: alpha",
+     p.returncode == 0 and read(L, TF) == want, out(p) + read(L, TF))
+git(L, "add", "-A"); git(L, "commit", "-q", "--allow-empty", "-m", "claim a"); git(L, "push", "-q", "-u", "origin", "lane/alpha")   # a failed claim still commits, so each case below fails on its own
+
+# LS1. The worker's start, on task/a: checked against lane/alpha, the parent the task names. Main's
+# a.txt is not the lane's, so a start checked against main would read a.txt as moved.
+W = os.path.join(os.path.dirname(L), "a"); git(L, "worktree", "add", "-q", "-b", "task/a", W, "lane/alpha")
+p = placed(W, "--start", "a")
+case("LS1 lanes on: --start on task/a, checked against lane/alpha: start ok", p.returncode == 0 and "a: start ok" in p.stdout, out(p))
+
+# LK1. The worker's close: the trial merge and the touches are lane/alpha's, and updated is dated by
+# the lane's sitting, from the lane's file, as the worker's copy has it.
+write(W, "a.txt", "done\n"); write(W, TF, read(W, TF).rstrip("\n") + "\n\n" + parts_note() + "\n"); work = commit(W, "work")
+p = placed(W, "--close", "a"); s = read(W, TF)
+case("LK1 lanes on: --close on task/a: review, against lane/alpha, dated by the lane's sitting",
+     p.returncode == 0 and "state: review" in s and "updated: %s alpha-1" % TODAY in s and verified(1, work, "a.txt") in s, out(p) + s)
+
+# LC3. Lane beta claims task b and pushes. In lane alpha's folder, b is then not claimable: another lane
+# holds it, as each pushed lane not yet merged says.
+lanes_sh(P, "claim", "beta", "beta-1"); B = os.path.join(P, ".claude", "worktrees", "beta-1")
+pb = placed(B, "--claim", "b"); git(B, "add", "-A"); git(B, "commit", "-q", "--allow-empty", "-m", "claim b")
+git(B, "push", "-q", "-u", "origin", "lane/beta"); git(L, "fetch", "-q", "origin"); before = read(L, "allostatik/tasks/b.md")
+p = placed(L, "--claim", "b")
+case("LC3 lanes on: --claim of a task another pushed lane holds: not claimable, naming the lane, nothing written",
+     pb.returncode == 0 and p.returncode == 1 and "b: not claimable — claimed in lane beta" in p.stdout
+     and read(L, "allostatik/tasks/b.md") == before, out(pb) + out(p))
+
 print("%d failed" % len(failures) if failures else "all passed")
 sys.exit(1 if failures else 0)

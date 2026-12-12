@@ -10,6 +10,9 @@ Run from the repo:  python3 scripts/test_tasks.py     (~1 s)
 import atexit, os, re, shutil, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# A made-up project with no repository of its own is no folder of a repository further up, wherever the
+# temp folder sits: git looks no higher than the temp folder.
+os.environ["GIT_CEILING_DIRECTORIES"] = os.path.realpath(tempfile.gettempdir())
 # Lifted at 0.4.0 from the suites of the project tasks.py was written in, where the script sat at
 # scripts/tasks.py. Here each case runs the copy that ships, which a project places at
 # allostatik/scripts/tasks.py when it takes the guard (LANES.md).
@@ -350,6 +353,143 @@ case("27 a done task's question and the marker mid-line are not", "a done one" n
 case("27 a question line does not name a task file", "Open questions" in p.stdout and "tasks/a.md" not in p.stdout.split("Open questions")[1], p.stdout)
 p, _ = run(d, "--check")
 case("27 --check counts it", p.stdout.strip() == "tasks: OK, 1 open, 1 open question", p.stdout + p.stderr)
+
+# ---- 0.4.0: what a reader of the whole release found. Each case below failed before its fix.
+
+# 28. The script and the workflow are shown whole to whoever takes them, so neither cites a session,
+# a decision or an observation of the project they were written in: no s<NN>, D<NNN> or #<NNN>.
+WORKFLOW = os.path.join(os.path.dirname(HERE), "templates", "lanes", ".github", "workflows", "allostatik-guard.yml")
+CITE = re.compile(r"\bs\d{2,3}\b|\bD\d{3}\b|#\d{3}\b")
+for n, f in [("28a", SCRIPT), ("28b", WORKFLOW)]:
+    cited = ["%d: %s" % (i, l.strip()) for i, l in enumerate(open(f, encoding="utf-8").read().split("\n"), 1) if CITE.search(l)]
+    case("%s %s cites no session, decision or observation of the project it was written in" % (n, os.path.basename(f)),
+         not cited, "%d lines:\n%s" % (len(cited), "\n".join(cited)))
+
+# ---- The cases below need git, and a made-up project with lanes on. Nothing of the machine's own git
+# settings is read from here on, and each project's commits carry a made-up name.
+ROOT = os.path.dirname(HERE)
+os.environ.update({"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_MERGE_AUTOEDIT": "no",
+                   "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+                   "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"})
+
+def git(d, *a):
+    p = subprocess.run(["git"] + list(a), cwd=d, capture_output=True, text=True)
+    if p.returncode != 0: raise RuntimeError("git %s: %s" % (" ".join(a), p.stdout + p.stderr))
+    return p.stdout.strip()
+
+def write(d, rel, text):
+    os.makedirs(os.path.dirname(os.path.join(d, rel)) or d, exist_ok=True)
+    with open(os.path.join(d, rel), "wb") as f: f.write(text if isinstance(text, bytes) else text.encode("utf-8"))
+
+def commit(d, msg):
+    git(d, "add", "-A"); git(d, "commit", "-qm", msg)
+
+def tmp():
+    d = tempfile.mkdtemp(); atexit.register(shutil.rmtree, d, True)
+    return d
+
+def refused(p, *words):
+    """Exit 2, one line in the script's own words that holds each of WORDS, and no Python traceback."""
+    return (p.returncode == 2 and p.stderr.startswith("tasks: REFUSING") and "Traceback" not in p.stderr
+            and all(w in p.stderr for w in words))
+
+def mode(d, *a, root=True):
+    """Run the script on project D: with --root, or the project's own placed copy, found from where it sits."""
+    cmd = [sys.executable, SCRIPT, "--root", d] if root else [sys.executable, os.path.join("allostatik", "scripts", "tasks.py")]
+    return subprocess.run(cmd + list(a), cwd=d, capture_output=True, text=True)
+
+# 29. A project kept in a folder inside its repository: every mode stops at once, as the lane steps do,
+# before it reads or writes anything. Git's paths start at the repository's top, and the script's at the
+# project, so every check it made there read the wrong files.
+t = tmp(); git(t, "init", "-q", "-b", "main")
+sub = os.path.join(t, "sub")
+write(sub, "allostatik/tasks/x.md", full("x", touches="a.txt", checks=("grep -q done a.txt",), recorded=False)); write(sub, "a.txt", "start\n")
+commit(t, "base"); git(t, "checkout", "-q", "-b", "task/x"); write(sub, "a.txt", "done\n"); commit(t, "work"); git(t, "checkout", "-q", "main")
+before = snapshot(sub)
+for a in [(), ("--check",), ("--ready",), ("--record", "x"), ("--claim", "x"), ("--start", "x"), ("--close", "x"), ("--verify", "x"), ("--done", "x")]:
+    p = mode(sub, *a)
+    case("29 a project in a folder inside its repository: %s is refused, naming the top folder, and nothing is written" % (" ".join(a) or "the list"),
+         refused(p, "top folder", os.path.realpath(t)) and not p.stdout and snapshot(sub) == before, p.stdout + p.stderr)
+
+# 30. A task file that is not as the rules write it is refused in the script's own words, in every mode,
+# and no input ends in a Python traceback. The header's two `---` lines are `---` alone: the lane steps
+# read them so, and a file one script reads and the other cannot is refused by this one.
+ODD = [("30a a header closed by `--- `, with a space after it", task("a").replace("---\n\n## How", "--- \n\n## How"), ("a.md", "---")),
+       ("30b a header opened by `--- `, with a space after it", task("a").replace("---\nid:", "--- \nid:"), ("a.md", "---")),
+       ("30c a header closed by a tab and `---`", task("a").replace("---\n\n## How", "\t---\n\n## How"), ("a.md", "---")),
+       ("30d a file that is not UTF-8 text", task("a").encode("utf-8").replace(b"Do a thing.", b"Do a th\xff\xfeng."), ("a.md", "UTF-8"))]
+for name, text, words in ODD:
+    d = project({}); write(d, "allostatik/tasks/a.md", text)
+    for a in [(), ("--check",), ("--ready",), ("--ready", "a"), ("--record", "a")]:
+        p, plan = run(d, *a)
+        case("%s: %s is refused, naming the file" % (name, " ".join(a) or "the list"), refused(p, *words) and plan == PLAN, p.stdout + p.stderr)
+d = project({}); os.makedirs(os.path.join(d, "allostatik", "tasks", "a.md"))
+p, plan = run(d, "--check")
+case("30e a folder named as a task file is refused, naming it", refused(p, "a.md"), p.stdout + p.stderr)
+# An error the script did not foresee, here a task file it may not write, still ends in one line of its
+# own and exit 2. (A user that may write any file cannot make the error, so the case is not run for one.)
+if os.geteuid() != 0:
+    d = project({"a.md": full("a", recorded=False)}); f = os.path.join(d, "allostatik", "tasks", "a.md"); os.chmod(f, 0o444)
+    p = record(d, "a"); os.chmod(f, 0o644)
+    case("30f an error the script did not foresee ends in one line of its own, exit 2, and no traceback",
+         refused(p, "did not expect", "PermissionError"), p.stdout + p.stderr)
+
+# 31. Lanes on. The list, --check and --ready in a sitting's own folder, with another lane pushed and
+# not merged that holds three tasks claimed: one written as the rules say, one whose file name holds a
+# space, and one whose header holds a line with no key. That last file is another lane's, and it stops
+# no mode here: the script names the branch and the file in one line, and still reads the state.
+def lanes_project(tasks):
+    """A made-up project with lanes on: the boilerplate, the lane steps and this script placed beside
+    its scripts, the two ignore lines, all pushed to a bare origin. Returns its main checkout."""
+    t = tmp(); git(t, "init", "-q", "--bare", "-b", "main", "origin.git")
+    p = os.path.join(t, "proj")
+    shutil.copytree(os.path.join(ROOT, "templates", "project-boilerplate", "allostatik"), os.path.join(p, "allostatik"))
+    shutil.copy(os.path.join(ROOT, "templates", "lanes", "allostatik", "scripts", "lanes.sh"), os.path.join(p, "allostatik", "scripts"))
+    shutil.copy(os.path.join(ROOT, "templates", "lanes", "allostatik", "workflow-lanes.md"), os.path.join(p, "allostatik"))
+    shutil.copy(SCRIPT, os.path.join(p, "allostatik", "scripts"))
+    write(p, ".gitignore", ".claude/worktrees/\n.handoff-*.md\n")
+    for name, text in tasks.items(): write(p, "allostatik/tasks/" + name, text)
+    git(p, "init", "-q", "-b", "main"); commit(p, "a made-up project, lanes on")
+    git(p, "remote", "add", "origin", os.path.join(t, "origin.git")); git(p, "push", "-q", "-u", "origin", "main")
+    return p
+
+def claim_lane(p, lane):
+    """Lane LANE held by its first sitting, in the folder the claim makes, and pushed. Returns the folder."""
+    s = subprocess.run(["sh", "allostatik/scripts/lanes.sh", "claim", lane, lane + "-1"], cwd=p, capture_output=True, text=True)
+    if s.returncode != 0: raise RuntimeError("lanes.sh claim %s: %s" % (lane, s.stdout + s.stderr))
+    f = os.path.join(p, ".claude", "worktrees", lane + "-1")
+    git(f, "push", "-q", "-u", "origin", "lane/" + lane)
+    return f
+
+def held(text, lane): return text.replace("state: queued\n", "state: claimed\nparent: %s\n" % lane)
+
+p = lanes_project({"a.md": full("a"), "b.md": full("b"), "my task.md": full("my task"), "other.md": full("other")})
+A = claim_lane(p, "alpha"); B = claim_lane(p, "beta")
+write(B, "allostatik/tasks/b.md", held(full("b"), "beta"))
+write(B, "allostatik/tasks/my task.md", held(full("my task"), "beta"))
+write(B, "allostatik/tasks/other.md", held(full("other"), "beta").replace("category: test\n", "category: test\na line with no key\n"))
+commit(B, "beta claims three tasks"); git(B, "push", "-q", "origin", "lane/beta")
+before = snapshot(os.path.join(A, "allostatik"))
+NOTE = lambda p: [l for l in p.stderr.split("\n") if "origin/lane/beta" in l and "other.md" in l]
+
+pl = mode(A, root=False)
+case("31a lanes on, the list: exit 0, from the script's own place in a sitting's folder", pl.returncode == 0 and "4 open" in pl.stdout, pl.stdout + pl.stderr)
+case("31a the list names the lane that holds a task", "- **claimed in lane beta** [`b`]" in pl.stdout, pl.stdout + pl.stderr)
+case("31a a task file whose name holds a space is read on another lane", "- **claimed in lane beta** [`my task`]" in pl.stdout, pl.stdout + pl.stderr)
+case("31a another lane's file that does not parse stops nothing: one line names the branch and the file",
+     pl.returncode == 0 and len(NOTE(pl)) == 1 and "REFUSING" not in pl.stderr, pl.stdout + pl.stderr)
+case("31a and its state is still read: the task reads held there", "- **claimed in lane beta** [`other`]" in pl.stdout, pl.stdout + pl.stderr)
+pc = mode(A, "--check", root=False)
+case("31b lanes on, --check: exit 0 and the counts, past another lane's file that does not parse",
+     pc.returncode == 0 and pc.stdout.strip() == "tasks: OK, 4 open, 0 open questions", pc.stdout + pc.stderr)
+pr = mode(A, "--ready", root=False); L = {l.split(":")[0]: l.strip() for l in pr.stdout.split("\n") if ":" in l}
+case("31c lanes on, --ready: a task no lane holds is ready, and one a lane holds names the lane",
+     pr.returncode == 0 and L.get("a") == "a: ready" and L.get("b") == "b: not ready — claimed in lane beta", pr.stdout + pr.stderr)
+case("31c --ready reads the task whose file does not parse on that lane as held there, and says which file",
+     L.get("other") == "other: not ready — claimed in lane beta" and len(NOTE(pr)) == 1, pr.stdout + pr.stderr)
+po = mode(A, "--ready", "other", root=False)
+case("31c asked by id, it is not ready, exit 1, never a refusal", po.returncode == 1 and "claimed in lane beta" in po.stdout, po.stdout + po.stderr)
+case("31 the three modes write nothing", snapshot(os.path.join(A, "allostatik")) == before)
 
 print("%d failed" % len(failures) if failures else "all passed")
 sys.exit(1 if failures else 0)

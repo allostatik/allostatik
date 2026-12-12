@@ -109,11 +109,17 @@ jobs:
           # branch under its own name.
           git update-ref "refs/heads/$BASE_REF" "$base_sha"
           git update-ref "refs/heads/$HEAD_REF" "$HEAD_SHA"
+          # The commit judged is the head this run was started for. --verify also reads the fetched copy of
+          # the task's branch, origin/task/<id>, which a later push may have moved: those copies are dropped.
+          git update-ref -d "refs/remotes/origin/task/$id"
+          git update-ref -d "refs/remotes/origin/worktree-$id"
           # Work from the target's tree, as the merging session does. The checkout left the pull request's merge commit.
           git checkout -q --detach "$base_sha"
 
-          # 3. The target's copy of the script, kept outside the repository and pointed at it with --root.
-          guard=$(mktemp -d)
+          # 3. The target's copy of the script, kept outside the repository and pointed at it with --root,
+          # in a folder of its own that is removed when the step ends, pass or fail.
+          guard=$(mktemp -d "${TMPDIR:-/tmp}/allostatik-guard.XXXXXX")
+          trap 'rm -rf "$guard"' EXIT
           git show "$base_sha:allostatik/scripts/tasks.py" > "$guard/tasks.py"
           # --verify builds a throwaway merge commit with git commit-tree, which needs a name and email.
           export GIT_AUTHOR_NAME=allostatik-guard GIT_AUTHOR_EMAIL=guard@invalid

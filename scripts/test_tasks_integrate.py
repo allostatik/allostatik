@@ -154,6 +154,117 @@ case("V8 a check that fails on the merge, though it passed on the branch: not ve
      p.returncode == 1 and "check 2" in p.stdout and "merge" in p.stdout, out(p) + out(pc))
 case("V8 a failed verify leaves no worktree behind", p.returncode == 1 and worktrees(d) == wt0 and clean(d), git(d, "worktree", "list"))
 
+# V9-V11. A file's name is read whole, as git names it: one that holds a space, or a letter outside
+# ASCII, is one name. Git's names were split on spaces, and git quoted a name outside ASCII.
+SPACE, ACCENT = "docs/My Notes.md", "docs/café.md"
+d = worked(files=(("a.txt", "done\n"), ("a.txt a.txt", "not in touches\n")))
+p = tasks(d, "--verify", "a")
+case("V9 a new file `a.txt a.txt`, beside a.txt in touches: not verified, naming it whole",
+     p.returncode == 1 and p.stdout.strip().endswith("edited outside main's touches: a.txt a.txt"), out(p))
+for n, name in (("V10a", SPACE), ("V10b", ACCENT)):
+    d, pc = in_review(touches=name, checks=("grep -q done '%s'" % name,), files=((name, "done\n"),))
+    p = tasks(d, "--verify", "a")
+    case("%s a task that edits only %s, which its touches name: verified" % (n, name),
+         p.returncode == 0 and "verified" in p.stdout, out(p) + out(pc))
+d, _ = in_review(touches="a.txt, " + ACCENT, files=(("a.txt", "done\n"), (ACCENT, "ours\n")))
+write(d, ACCENT, "theirs\n"); commit(d, "main adds the same file")
+p = tasks(d, "--verify", "a")
+case("V11 a conflict with main in %s: not verified, naming the file as it is" % ACCENT,
+     p.returncode == 1 and p.stdout.strip().endswith("conflicts with main in: " + ACCENT), out(p))
+
+# F1-F4. Check two agrees with the lane routine's second hand check, which prints each copy's list items
+# that start with a command under `## Done looks like`, whole, and asks that the two print the same lines:
+#   git show <ref>:allostatik/tasks/<id>.md | awk '/^## /{f=($0=="## Done looks like")} f && /^- `/'
+# F2 held before the change too; F1, F3 and F4 passed a finish line the hand check refuses.
+AWK = "awk '/^## /{f=($0==\"## Done looks like\")} f && /^- `/'"
+def hand_check_two(d, ref):
+    return subprocess.run("git show %s:%s | %s" % (ref, TF, AWK), shell=True, cwd=d, capture_output=True, text=True).stdout
+for n, why, edit in [
+        ("F1", "a check's words reworded, its command kept", lambda s: s.replace("— it holds.", "— it holds, mostly.")),
+        ("F2", "a heading slipped between `## Done looks like` and its check", lambda s: s.replace("## Done looks like\n", "## Done looks like\n\n## Aside\n")),
+        ("F3", "a second `## Done looks like` above the first, with a check of its own",
+         lambda s: s.replace("## Start here\n", "## Done looks like\n\n- `true` — always.\n\n## Start here\n")),
+        ("F4", "the heading written with a space after it", lambda s: s.replace("## Done looks like\n", "## Done looks like \n"))]:
+    d = worked(before_commit=lambda d, edit=edit: write(d, TF, edit(read(d, TF))))
+    differs = hand_check_two(d, "main") != hand_check_two(d, "worktree-a")
+    p = tasks(d, "--verify", "a")
+    case("%s %s: the hand check prints two different lists, and --verify says the finish line differs" % (n, why),
+         differs and p.returncode == 1 and "finish line on worktree-a differs from main's" in p.stdout, out(p))
+
+# O1-O6. The worker ran in another copy of the project and pushed its branch, so the merging session
+# has origin/task/a, as last fetched, and perhaps a task/a of its own that is stale. --verify and --done
+# say which branch and commit they judged. Where both are here and differ, they judge the one that holds
+# the other, and say so; where neither holds the other, they judge neither, naming both commits.
+def with_origin(d):
+    """Give D a bare origin with its main pushed, and return a second copy of the project, cloned from it."""
+    t = tempfile.mkdtemp(); atexit.register(shutil.rmtree, t, True)
+    o = os.path.join(t, "origin.git"); git(t, "init", "-q", "--bare", "-b", "main", o)
+    git(d, "remote", "add", "origin", o); git(d, "push", "-q", "origin", "main")
+    c = os.path.join(t, "copy"); git(t, "clone", "-q", o, c)
+    git(c, "config", "user.email", "t@t"); git(c, "config", "user.name", "t")
+    return c
+
+def pushed(d, c, files):
+    """In copy C, on task/a, commit FILES and push them; fetch them into D, and return the commit as D names it."""
+    git(c, "checkout", "-q", "-B", "task/a", "HEAD")
+    for rel, text in files: write(c, rel, text)
+    commit(c, "work"); git(c, "push", "-q", "origin", "task/a"); git(d, "fetch", "-q", "origin")
+    return git(d, "rev-parse", "--short", "origin/task/a")
+
+d = approved(); c = with_origin(d); there = pushed(d, c, (("a.txt", "done\n"),))
+p = tasks(d, "--verify", "a")
+case("O1 no task/a here, and origin/task/a holds the work: verified, judging origin/task/a, named with its commit",
+     p.returncode == 0 and "a: judging origin/task/a at %s" % there in p.stdout
+     and "merge of origin/task/a (%s)" % there in p.stdout, out(p))
+
+d = approved(); c = with_origin(d); here = pushed(d, c, (("a.txt", "done\n"),))
+git(d, "branch", "-q", "task/a", "origin/task/a")                    # the merging session's copy, taken then
+there = pushed(d, c, (("b.txt", "edited outside touches\n"),))
+p = tasks(d, "--verify", "a")
+case("O2 task/a here is behind origin/task/a, which edits outside touches: judged origin/task/a, said so, not verified",
+     p.returncode == 1 and "origin/task/a at %s, which holds task/a here at %s" % (there, here) in p.stdout
+     and "edited outside main's touches: b.txt" in p.stdout, out(p))
+
+d = approved(); c = with_origin(d); there = pushed(d, c, (("a.txt", "done\n"),))
+git(d, "checkout", "-q", "-b", "task/a", "origin/task/a"); write(d, "a.txt", "done\nand more\n"); here = commit(d, "more")
+git(d, "checkout", "-q", "main")
+p = tasks(d, "--verify", "a")
+case("O3 task/a here holds origin/task/a and one commit more: verified, judging task/a, said so",
+     p.returncode == 0 and "task/a at %s, which holds origin/task/a at %s" % (here, there) in p.stdout
+     and "merge of task/a (%s)" % here in p.stdout, out(p))
+
+d = approved(); c = with_origin(d); there = pushed(d, c, (("a.txt", "done\n"),))
+git(d, "checkout", "-q", "-b", "task/a"); write(d, "a.txt", "done, here\n"); here = commit(d, "other work"); git(d, "checkout", "-q", "main")
+p = tasks(d, "--verify", "a")
+case("O4 task/a here and origin/task/a each moved on from the other: not verified, naming both commits",
+     p.returncode == 1 and "not verified" in p.stdout and here in p.stdout and there in p.stdout, out(p))
+
+d = approved(); c = with_origin(d); there = pushed(d, c, (("a.txt", "done\n"),))
+git(d, "branch", "-q", "task/a", "origin/task/a")
+p = tasks(d, "--verify", "a")
+case("O5 task/a here is origin/task/a: verified, judging task/a, and saying it is the same commit",
+     p.returncode == 0 and "a: judging task/a at %s, the same commit as origin/task/a" % there in p.stdout, out(p))
+
+# O6. The worker closed its task in another copy and pushed; the session merged origin/task/a with a merge commit.
+d = approved(); tasks(d, "--claim", "a"); commit(d, "claim"); c = with_origin(d)
+git(c, "checkout", "-q", "-b", "task/a"); write(c, "a.txt", "done\n")
+write(c, TF, read(c, TF).rstrip("\n") + "\n\nGoal: Make a.\nSplit: one worker, not split.\n\n"
+      + "\n\n".join("### %s\n\nText." % h for h in ("What changed", "What I did not do", "My doubts")) + "\n")
+commit(c, "work"); pc = tasks(c, "--close", "a"); commit(c, "close"); git(c, "push", "-q", "origin", "task/a")
+git(d, "fetch", "-q", "origin"); git(d, "merge", "-q", "--no-ff", "-m", "merge task/a", "origin/task/a")
+p = tasks(d, "--done", "a")
+case("O6 a worker that closed in another copy, merged from origin/task/a: done",
+     pc.returncode == 0 and p.returncode == 0 and "state: done" in read(d, TF), out(pc) + out(p))
+
+# O7. A refusal after the judging line comes after it in one log, as the guard's is: the worker's copy
+# names a parent lane this copy has no branch for.
+d = approved(); c = with_origin(d)
+there = pushed(d, c, ((TF, read(c, TF).replace("touches: a.txt", "touches: a.txt\nparent: ghost")),))
+p = subprocess.run([sys.executable, SCRIPT, "--root", d, "--verify", "a"], cwd=d, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+case("O7 the judging line, then the refusal, in that order in one log",
+     p.returncode == 2 and p.stdout.split("\n")[:2] == ["a: judging origin/task/a at %s; there is no task/a here" % there,
+                                                        "tasks: REFUSING — no lane/ghost branch here to merge into"], p.stdout)
+
 # ---------- --done: the integrator, on main, after the merge ----------
 
 # D1. Not merged yet.
@@ -240,6 +351,146 @@ write(d, "a.txt", "done\nagain\n"); commit(d, "fix")
 pc = tasks(d, "--close", "a")
 case("B1 a second --close passes and adds a second worker pass under the check",
      pc.returncode == 0 and read(d, TF).count("  - passed ") == 2, out(pc) + read(d, TF))
+
+# ---------- Lanes on: a task whose parent is a lane, and the guard's own step ----------
+# A made-up project placed as LANES.md places it: the boilerplate's allostatik/, lanes.sh, the lane
+# routine, tasks.py and the guard's workflow, pushed to a bare origin. Lane alpha's first sitting claims
+# the lane in a folder of its own, moves a.txt, and hands task a to a worker on task/a, in a folder of
+# its own beside it. Each mode runs as the project's placed copy, found from where it sits.
+ROOT = os.path.dirname(HERE)
+WORKFLOW = os.path.join(ROOT, "templates", "lanes", ".github", "workflows", "allostatik-guard.yml")
+NOTE = ("\n\nGoal: Make a.\nSplit: one worker, not split.\n\n"
+        + "\n\n".join("### %s\n\nText." % h for h in ("What changed", "What I did not do", "My doubts")) + "\n")
+
+def placed(d, *a):
+    return subprocess.run([sys.executable, os.path.join("allostatik", "scripts", "tasks.py")] + list(a), cwd=d, capture_output=True, text=True)
+
+def lanes_sh(d, *a):
+    p = subprocess.run(["sh", os.path.join("allostatik", "scripts", "lanes.sh")] + list(a), cwd=d, capture_output=True, text=True)
+    if p.returncode != 0: raise RuntimeError("lanes.sh %s: %s" % (" ".join(a), out(p)))
+    return p
+
+def lanes_project():
+    """The made-up project's main checkout, with lane alpha claimed by alpha-1 in its own folder. Returns
+    (main checkout, the bare origin, lane alpha's folder)."""
+    t = tempfile.mkdtemp(); atexit.register(shutil.rmtree, t, True)
+    o, p = os.path.join(t, "origin.git"), os.path.join(t, "proj")
+    git(t, "init", "-q", "--bare", "-b", "main", o)
+    shutil.copytree(os.path.join(ROOT, "templates", "project-boilerplate", "allostatik"), os.path.join(p, "allostatik"))
+    shutil.copy(SCRIPT, os.path.join(p, "allostatik", "scripts"))
+    for f in ("scripts/lanes.sh", "workflow-lanes.md"):
+        shutil.copy(os.path.join(ROOT, "templates", "lanes", "allostatik", f), os.path.join(p, "allostatik", f))
+    os.makedirs(os.path.join(p, ".github", "workflows")); shutil.copy(WORKFLOW, os.path.join(p, ".github", "workflows"))
+    write(p, ".gitignore", ".claude/worktrees/\n.handoff-*.md\n"); write(p, "a.txt", "start\n"); write(p, "b.txt", "other\n")
+    git(p, "init", "-q", "-b", "main"); git(p, "config", "user.email", "t@t"); git(p, "config", "user.name", "t")
+    commit(p, "a made-up project, lanes on"); git(p, "remote", "add", "origin", o); git(p, "push", "-q", "-u", "origin", "main")
+    lanes_sh(p, "claim", "alpha", "alpha-1")
+    return p, o, os.path.join(p, ".claude", "worktrees", "alpha-1")
+
+def lane_worker():
+    """Up to the worker's close, pushed: task a claimed on lane alpha, worked on task/a in the folder
+    ../a beside the lane's, closed. Returns (main checkout, origin, lane's folder, worker's folder, the close's result)."""
+    p, o, L = lanes_project()
+    write(L, "a.txt", "start, on the lane\n"); asof = commit(L, "the lane moves a.txt")
+    write(L, TF, task().replace("as-of: —", "as-of: " + asof)); commit(L, "task a, approved")
+    placed(L, "--claim", "a"); commit(L, "claim a"); git(L, "push", "-q", "-u", "origin", "lane/alpha")
+    W = os.path.join(os.path.dirname(L), "a"); git(L, "worktree", "add", "-q", "-b", "task/a", W, "lane/alpha")
+    write(W, "a.txt", "done\n"); write(W, TF, read(W, TF).rstrip("\n") + NOTE); commit(W, "work")
+    pc = placed(W, "--close", "a"); commit(W, "close"); git(W, "push", "-q", "-u", "origin", "task/a")
+    return p, o, L, W, pc                     # a failed close is still pushed, so each case below fails on its own
+
+def step_text():
+    """The workflow's one `run: |` block, de-indented, as GitHub hands it to bash."""
+    lines = open(WORKFLOW, encoding="utf-8").read().split("\n")
+    at = [i for i, l in enumerate(lines) if re.match(r"^\s*run: \|\s*$", l)]
+    if len(at) != 1: raise RuntimeError("the workflow holds %d `run: |` blocks, not one" % len(at))
+    key, body, ind = len(lines[at[0]]) - len(lines[at[0]].lstrip()), [], None
+    for l in lines[at[0] + 1:]:
+        if not l.strip(): body.append(""); continue
+        n = len(l) - len(l.lstrip())
+        if n <= key: break
+        ind = n if ind is None else ind
+        body.append(l[ind:])
+    return "\n".join(body) + "\n"
+
+def pull_request(o, head_ref, base, head_sha=None):
+    """The guard's step, run as GitHub runs it on a pull request from HEAD_REF into BASE: the pull
+    request's merge commit checked out, detached, in a fresh clone that holds every branch under
+    origin/ and none of its own, and only the environment the workflow gives it. HEAD_SHA is the head
+    the run was started for, by default the branch's tip. Returns (exit code, output, what the step
+    left in its temp folder)."""
+    t = tempfile.mkdtemp(); atexit.register(shutil.rmtree, t, True)
+    r, tmp, home = os.path.join(t, "runner"), os.path.join(t, "tmp"), os.path.join(t, "home")
+    os.makedirs(tmp); os.makedirs(home)
+    git(t, "clone", "-q", o, r)
+    head_sha = head_sha or git(r, "rev-parse", "origin/" + head_ref)
+    git(r, "checkout", "-q", "--detach", "origin/" + base)
+    git(r, "-c", "user.name=github", "-c", "user.email=github@invalid", "merge", "-q", "--no-ff", "--no-edit", head_sha)
+    for b in git(r, "for-each-ref", "--format=%(refname:short)", "refs/heads/").split("\n"):
+        if b: git(r, "branch", "-q", "-D", b)
+    step = os.path.join(t, "step.sh"); write(t, "step.sh", step_text())
+    env = {"PATH": os.environ["PATH"], "HOME": home, "TMPDIR": tmp, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+           "HEAD_REF": head_ref, "HEAD_SHA": head_sha, "BASE_REF": base, "GITHUB_WORKSPACE": r}
+    p = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", step], cwd=r, env=env,
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+    return p.returncode, p.stdout, sorted(os.listdir(tmp))
+
+p, o, L, W, pc = lane_worker(); close = git(L, "rev-parse", "--short", "task/a")
+
+# G1. The guard on the task's pull request into its lane: verified, naming the commit it judged, and
+# its temp folder left empty.
+code, text, left = pull_request(o, "task/a", "lane/alpha")
+case("G1 the guard's step on task/a's pull request into lane/alpha: verified, judging task/a at its head",
+     code == 0 and "a: judging task/a at %s\n" % close in text and "a: verified" in text and "into lane/alpha" in text, text + out(pc))
+case("G1 the step leaves nothing in its temp folder", code == 0 and left == [], "left: %s\n%s" % (left, text))
+
+# G2. The worker goes on in another copy of the project and pushes a commit outside touches. The run
+# started for the earlier head judges that head, and passes; the run for the new head fails, naming the
+# file. Each leaves its temp folder empty.
+X = os.path.join(tempfile.mkdtemp(), "x"); atexit.register(shutil.rmtree, os.path.dirname(X), True)
+git(os.path.dirname(X), "clone", "-q", "-b", "task/a", o, X); git(X, "config", "user.email", "t@t"); git(X, "config", "user.name", "t")
+write(X, "b.txt", "edited outside touches\n"); commit(X, "outside"); git(X, "push", "-q", "origin", "task/a")
+git(L, "fetch", "-q", "origin"); bad = git(L, "rev-parse", "--short", "origin/task/a")
+code, text, left = pull_request(o, "task/a", "lane/alpha", head_sha=git(L, "rev-parse", close))
+case("G2 a run started for the earlier head judges that head, not the branch's newer tip",
+     code == 0 and "a: judging task/a at %s\n" % close in text, text)
+code, text, left = pull_request(o, "task/a", "lane/alpha")
+case("G2 the run for the new head: not verified, naming the file, and nothing left in its temp folder",
+     code != 0 and "edited outside lane/alpha's touches: b.txt" in text and left == [], "left: %s\n%s" % (left, text))
+
+# L1. --verify in the lane's folder, after a fetch: task/a here is the close, origin/task/a holds the
+# commit outside touches, so origin/task/a is judged, said, and not verified. With the branch put back,
+# it is verified against lane/alpha, the parent the worker's copy names.
+pv = placed(L, "--verify", "a")
+case("L1 lanes on: --verify judges origin/task/a, which holds task/a here, against lane/alpha, and finds b.txt",
+     pv.returncode == 1 and "origin/task/a at %s, which holds task/a here at %s" % (bad, close) in pv.stdout
+     and "edited outside lane/alpha's touches: b.txt" in pv.stdout, out(pv))
+git(W, "push", "-q", "-f", "origin", "task/a"); git(L, "fetch", "-q", "origin")
+pv = placed(L, "--verify", "a")
+case("L1 lanes on: --verify passes the task on lane/alpha, into lane/alpha",
+     pv.returncode == 0 and "into lane/alpha (" in pv.stdout, out(pv))
+
+# L2. --verify in a child lane's folder, which holds the task as its parent alpha does: the work returns
+# into lane/alpha, so it is verified there.
+lanes_sh(p, "child", "alpha", "beta", "beta-1"); B = os.path.join(p, ".claude", "worktrees", "beta-1")
+pv = placed(B, "--verify", "a")
+case("L2 lanes on: --verify on lane/beta for a task whose parent is alpha: not verified, verify on lane/alpha",
+     pv.returncode == 1 and "on lane/beta, but a's work returns into lane/alpha" in pv.stdout, out(pv))
+
+# L3. --done in the lane's folder after the merge: the lane's sitting dates it, from the lane's file.
+git(L, "merge", "-q", "--no-ff", "-m", "merge task/a", "task/a")
+pd = placed(L, "--done", "a"); s = read(L, TF)
+case("L3 lanes on: --done on lane/alpha after the merge: done, dated by the lane's sitting",
+     pd.returncode == 0 and "state: done" in s and "updated: %s alpha-1" % TODAY in s and s.count(" integrator at ") == 1, out(pd) + s)
+commit(L, "a done"); git(L, "worktree", "remove", W)
+
+# G3. The guard on the lane's own pull request into main: its end check, run by the target's copy of
+# lanes.sh, passes once the sitting has ended.
+write(L, "allostatik/log/alpha-1-outcomes.md", "Sitting alpha-1 outcomes: task a done.\n"); commit(L, "alpha-1: log")
+lanes_sh(L, "end", "alpha", "alpha-1"); git(L, "push", "-q", "origin", "lane/alpha")
+code, text, left = pull_request(o, "lane/alpha", "main")
+case("G3 the guard's step on lane/alpha's pull request into main: its end check passes",
+     code == 0 and "allostatik-guard: lane alpha passed its end check" in text and left == [], "left: %s\n%s" % (left, text))
 
 print("%d failed" % len(failures) if failures else "all passed")
 sys.exit(1 if failures else 0)

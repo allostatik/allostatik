@@ -55,10 +55,10 @@ Usage:  python3 allostatik/scripts/tasks.py [<mode>] [--root <project>]
                    parent's, line for line, as the lane routine's second check compares them: each
                    line that starts with a command under a heading that is "## Done looks like"
                    exactly. And each of the parent's checks carries its record line, unedited since:
-                   a task claimed by hand needs that line too. Three: every command
-                   passes on a trial merge, checked out in a temporary folder that is removed
-                   afterwards. It asks for no state and no worker's pass: the run on the merge is
-                   the evidence. It reads the task's branch as task/<id> or worktree-<id>, and
+                   a task claimed by hand needs that line too. Three: every command passes on a
+                   trial merge, checked out in a temporary folder that is removed afterwards. It
+                   asks for no state and no worker's pass: the run on the merge is the evidence.
+                   It reads the task's branch as task/<id> or worktree-<id>, and
                    answers not verified when both exist. Where the worker ran in another copy of
                    the project, the branch is the remote's copy, origin/task/<id>, as last fetched.
                    Where this copy's branch and the remote's differ, it judges the one that holds

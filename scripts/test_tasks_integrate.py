@@ -343,5 +343,147 @@ pc = tasks(d, "--close", "a")
 case("B1 a second --close passes and adds a second worker pass under the check",
      pc.returncode == 0 and read(d, TF).count("  - passed ") == 2, out(pc) + read(d, TF))
 
+# ---------- Lanes on: a task whose parent is a lane, and the guard's own step ----------
+# A made-up project placed as LANES.md places it: the boilerplate's allostatik/, lanes.sh, the lane
+# routine, tasks.py and the guard's workflow, pushed to a bare origin. Lane alpha's first sitting claims
+# the lane in a folder of its own, moves a.txt, and hands task a to a worker on task/a, in a folder of
+# its own beside it. Each mode runs as the project's placed copy, found from where it sits.
+ROOT = os.path.dirname(HERE)
+WORKFLOW = os.path.join(ROOT, "templates", "lanes", ".github", "workflows", "allostatik-guard.yml")
+NOTE = ("\n\nGoal: Make a.\nSplit: one worker, not split.\n\n"
+        + "\n\n".join("### %s\n\nText." % h for h in ("What changed", "What I did not do", "My doubts")) + "\n")
+
+def placed(d, *a):
+    return subprocess.run([sys.executable, os.path.join("allostatik", "scripts", "tasks.py")] + list(a), cwd=d, capture_output=True, text=True)
+
+def lanes_sh(d, *a):
+    p = subprocess.run(["sh", os.path.join("allostatik", "scripts", "lanes.sh")] + list(a), cwd=d, capture_output=True, text=True)
+    if p.returncode != 0: raise RuntimeError("lanes.sh %s: %s" % (" ".join(a), out(p)))
+    return p
+
+def lanes_project():
+    """The made-up project's main checkout, with lane alpha claimed by alpha-1 in its own folder. Returns
+    (main checkout, the bare origin, lane alpha's folder)."""
+    t = tempfile.mkdtemp(); atexit.register(shutil.rmtree, t, True)
+    o, p = os.path.join(t, "origin.git"), os.path.join(t, "proj")
+    git(t, "init", "-q", "--bare", "-b", "main", o)
+    shutil.copytree(os.path.join(ROOT, "templates", "project-boilerplate", "allostatik"), os.path.join(p, "allostatik"))
+    shutil.copy(SCRIPT, os.path.join(p, "allostatik", "scripts"))
+    for f in ("scripts/lanes.sh", "workflow-lanes.md"):
+        shutil.copy(os.path.join(ROOT, "templates", "lanes", "allostatik", f), os.path.join(p, "allostatik", f))
+    os.makedirs(os.path.join(p, ".github", "workflows")); shutil.copy(WORKFLOW, os.path.join(p, ".github", "workflows"))
+    write(p, ".gitignore", ".claude/worktrees/\n.handoff-*.md\n"); write(p, "a.txt", "start\n"); write(p, "b.txt", "other\n")
+    git(p, "init", "-q", "-b", "main"); git(p, "config", "user.email", "t@t"); git(p, "config", "user.name", "t")
+    commit(p, "a made-up project, lanes on"); git(p, "remote", "add", "origin", o); git(p, "push", "-q", "-u", "origin", "main")
+    lanes_sh(p, "claim", "alpha", "alpha-1")
+    return p, o, os.path.join(p, ".claude", "worktrees", "alpha-1")
+
+def lane_worker():
+    """Up to the worker's close, pushed: task a claimed on lane alpha, worked on task/a in the folder
+    ../a beside the lane's, closed. Returns (main checkout, origin, lane's folder, worker's folder)."""
+    p, o, L = lanes_project()
+    write(L, "a.txt", "start, on the lane\n"); asof = commit(L, "the lane moves a.txt")
+    write(L, TF, task().replace("as-of: —", "as-of: " + asof)); commit(L, "task a, approved")
+    placed(L, "--claim", "a"); commit(L, "claim a"); git(L, "push", "-q", "-u", "origin", "lane/alpha")
+    W = os.path.join(os.path.dirname(L), "a"); git(L, "worktree", "add", "-q", "-b", "task/a", W, "lane/alpha")
+    write(W, "a.txt", "done\n"); write(W, TF, read(W, TF).rstrip("\n") + NOTE); commit(W, "work")
+    pc = placed(W, "--close", "a")
+    if pc.returncode != 0: raise RuntimeError("--close: " + out(pc))
+    commit(W, "close"); git(W, "push", "-q", "-u", "origin", "task/a")
+    return p, o, L, W
+
+def step_text():
+    """The workflow's one `run: |` block, de-indented, as GitHub hands it to bash."""
+    lines = open(WORKFLOW, encoding="utf-8").read().split("\n")
+    at = [i for i, l in enumerate(lines) if re.match(r"^\s*run: \|\s*$", l)]
+    if len(at) != 1: raise RuntimeError("the workflow holds %d `run: |` blocks, not one" % len(at))
+    key, body, ind = len(lines[at[0]]) - len(lines[at[0]].lstrip()), [], None
+    for l in lines[at[0] + 1:]:
+        if not l.strip(): body.append(""); continue
+        n = len(l) - len(l.lstrip())
+        if n <= key: break
+        ind = n if ind is None else ind
+        body.append(l[ind:])
+    return "\n".join(body) + "\n"
+
+def pull_request(o, head_ref, base, head_sha=None):
+    """The guard's step, run as GitHub runs it on a pull request from HEAD_REF into BASE: the pull
+    request's merge commit checked out, detached, in a fresh clone that holds every branch under
+    origin/ and none of its own, and only the environment the workflow gives it. HEAD_SHA is the head
+    the run was started for, by default the branch's tip. Returns (exit code, output, what the step
+    left in its temp folder)."""
+    t = tempfile.mkdtemp(); atexit.register(shutil.rmtree, t, True)
+    r, tmp, home = os.path.join(t, "runner"), os.path.join(t, "tmp"), os.path.join(t, "home")
+    os.makedirs(tmp); os.makedirs(home)
+    git(t, "clone", "-q", o, r)
+    head_sha = head_sha or git(r, "rev-parse", "origin/" + head_ref)
+    git(r, "checkout", "-q", "--detach", "origin/" + base)
+    git(r, "-c", "user.name=github", "-c", "user.email=github@invalid", "merge", "-q", "--no-ff", "--no-edit", head_sha)
+    for b in git(r, "for-each-ref", "--format=%(refname:short)", "refs/heads/").split("\n"):
+        if b: git(r, "branch", "-q", "-D", b)
+    step = os.path.join(t, "step.sh"); write(t, "step.sh", step_text())
+    env = {"PATH": os.environ["PATH"], "HOME": home, "TMPDIR": tmp, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+           "HEAD_REF": head_ref, "HEAD_SHA": head_sha, "BASE_REF": base, "GITHUB_WORKSPACE": r}
+    p = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", step], cwd=r, env=env,
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+    return p.returncode, p.stdout, sorted(os.listdir(tmp))
+
+p, o, L, W = lane_worker(); close = git(L, "rev-parse", "--short", "task/a")
+
+# G1. The guard on the task's pull request into its lane: verified, naming the commit it judged, and
+# its temp folder left empty.
+code, text, left = pull_request(o, "task/a", "lane/alpha")
+case("G1 the guard's step on task/a's pull request into lane/alpha: verified, judging task/a at its head",
+     code == 0 and "a: judging task/a at %s\n" % close in text and "a: verified" in text and "into lane/alpha" in text, text)
+case("G1 the step leaves nothing in its temp folder", code == 0 and left == [], "left: %s\n%s" % (left, text))
+
+# G2. The worker goes on in another copy of the project and pushes a commit outside touches. The run
+# started for the earlier head judges that head, and passes; the run for the new head fails, naming the
+# file. Each leaves its temp folder empty.
+X = os.path.join(tempfile.mkdtemp(), "x"); atexit.register(shutil.rmtree, os.path.dirname(X), True)
+git(os.path.dirname(X), "clone", "-q", "-b", "task/a", o, X); git(X, "config", "user.email", "t@t"); git(X, "config", "user.name", "t")
+write(X, "b.txt", "edited outside touches\n"); commit(X, "outside"); git(X, "push", "-q", "origin", "task/a")
+git(L, "fetch", "-q", "origin"); bad = git(L, "rev-parse", "--short", "origin/task/a")
+code, text, left = pull_request(o, "task/a", "lane/alpha", head_sha=git(L, "rev-parse", close))
+case("G2 a run started for the earlier head judges that head, not the branch's newer tip",
+     code == 0 and "a: judging task/a at %s\n" % close in text, text)
+code, text, left = pull_request(o, "task/a", "lane/alpha")
+case("G2 the run for the new head: not verified, naming the file, and nothing left in its temp folder",
+     code != 0 and "edited outside lane/alpha's touches: b.txt" in text and left == [], "left: %s\n%s" % (left, text))
+
+# L1. --verify in the lane's folder, after a fetch: task/a here is the close, origin/task/a holds the
+# commit outside touches, so origin/task/a is judged, said, and not verified. With the branch put back,
+# it is verified against lane/alpha, the parent the worker's copy names.
+pv = placed(L, "--verify", "a")
+case("L1 lanes on: --verify judges origin/task/a, which holds task/a here, against lane/alpha, and finds b.txt",
+     pv.returncode == 1 and "origin/task/a at %s, which holds task/a here at %s" % (bad, close) in pv.stdout
+     and "edited outside lane/alpha's touches: b.txt" in pv.stdout, out(pv))
+git(W, "push", "-q", "-f", "origin", "task/a"); git(L, "fetch", "-q", "origin")
+pv = placed(L, "--verify", "a")
+case("L1 lanes on: --verify passes the task on lane/alpha, into lane/alpha",
+     pv.returncode == 0 and "into lane/alpha (" in pv.stdout, out(pv))
+
+# L2. --verify in a child lane's folder, which holds the task as its parent alpha does: the work returns
+# into lane/alpha, so it is verified there.
+lanes_sh(p, "child", "alpha", "beta", "beta-1"); B = os.path.join(p, ".claude", "worktrees", "beta-1")
+pv = placed(B, "--verify", "a")
+case("L2 lanes on: --verify on lane/beta for a task whose parent is alpha: not verified, verify on lane/alpha",
+     pv.returncode == 1 and "on lane/beta, but a's work returns into lane/alpha" in pv.stdout, out(pv))
+
+# L3. --done in the lane's folder after the merge: the lane's sitting dates it, from the lane's file.
+git(L, "merge", "-q", "--no-ff", "-m", "merge task/a", "task/a")
+pd = placed(L, "--done", "a"); s = read(L, TF)
+case("L3 lanes on: --done on lane/alpha after the merge: done, dated by the lane's sitting",
+     pd.returncode == 0 and "state: done" in s and "updated: %s alpha-1" % TODAY in s and s.count(" integrator at ") == 1, out(pd) + s)
+commit(L, "a done"); git(L, "worktree", "remove", W)
+
+# G3. The guard on the lane's own pull request into main: its end check, run by the target's copy of
+# lanes.sh, passes once the sitting has ended.
+write(L, "allostatik/log/alpha-1-outcomes.md", "Sitting alpha-1 outcomes: task a done.\n"); commit(L, "alpha-1: log")
+lanes_sh(L, "end", "alpha", "alpha-1"); git(L, "push", "-q", "origin", "lane/alpha")
+code, text, left = pull_request(o, "lane/alpha", "main")
+case("G3 the guard's step on lane/alpha's pull request into main: its end check passes",
+     code == 0 and "allostatik-guard: lane alpha passed its end check" in text and left == [], "left: %s\n%s" % (left, text))
+
 print("%d failed" % len(failures) if failures else "all passed")
 sys.exit(1 if failures else 0)

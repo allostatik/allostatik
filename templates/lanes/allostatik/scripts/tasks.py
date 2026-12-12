@@ -105,7 +105,7 @@ import argparse, datetime, glob, hashlib, io, os, re, subprocess, sys
 
 # ---- What a project is likeliest to change. ----
 MAIN = "main"                           # the main branch, as allostatik/scripts/lanes.sh names it
-QUESTION = "Question for the user:"     # starts an open question's line (s160)
+QUESTION = "Question for the user:"     # starts an open question's line
 # What --ready asks of a brief before a worker gets it: a line under each of these sections, and a
 # value for each of these header keys. A project that asks less of a brief shortens the two lists.
 SECTIONS = ["Start here", "How we got here", "Objective", "What we might learn", "Done looks like",
@@ -167,7 +167,7 @@ def lane_git(*a):
 
 def in_lanes():
     """{task id: (lane, state)} for each task a pushed lane, not yet merged into MAIN, holds as claimed,
-    in review or done, read from the task file's header (s165): a worker started inside a
+    in review or done, read from the task file's header: a worker started inside a
     lane is claimed there, not on main, until the lane merges."""
     out = {}
     code, refs = lane_git("for-each-ref", "--format=%(refname)", "refs/remotes/origin/lane/")
@@ -202,7 +202,7 @@ for t in tasks.values():
         if d not in tasks: refuse("%s: depends-on `%s`, and there is no tasks/%s.md" % (t["id"], d, d))
     t["deps"] = deps
 
-# ---- The ready check and the recorder (s133). ----
+# ---- The ready check and the recorder. ----
 CHECK = re.compile(r"^- `([^`]+)`")
 RECORD = re.compile(r"^\s+- failed \d{4}-\d{2}-\d{2}: exit \d+ · sha256:([0-9a-f]{12})\s*$")
 DONE = "## Done looks like"
@@ -254,10 +254,10 @@ def split(text, wanted):
 
 def overlap(a, b):
     """Same entry; or one is a whole file and the other that file or a section of it; or one
-    section holds the other, read from the file by split()'s rule (s138). A file not there yet
+    section holds the other, read from the file by split()'s rule. A file not there yet
     holds no sections, so two of its sections do not clash."""
     (fa, _, sa), (fb, _, sb) = a.partition("#"), b.partition("#")
-    if fa.endswith("/") or fb.endswith("/"):  # a folder covers every file under it (s146)
+    if fa.endswith("/") or fb.endswith("/"):  # a folder covers every file under it
         return (fa.endswith("/") and fb.startswith(fa)) or (fb.endswith("/") and fa.startswith(fb))
     if a == b or (fa == fb and not (sa and sb)): return True
     if fa != fb: return False
@@ -273,7 +273,7 @@ def reasons(t, any_state=False):
     secs = sections(t["path"])
     empty = [s for s in SECTIONS if not any(l.strip() for l in secs.get(s, []))]
     # Every brief section empty: one reason stands in for the rest, since writing the brief fixes them
-    # all. *How we got here* counts neither way: a moved task already has it (s135).
+    # all. *How we got here* counts neither way: a moved task already has it.
     if set(SECTIONS) - {"How we got here"} <= set(empty): r.append("no brief yet")
     else:
         if unset(t.get("approved")): r.append("not approved")
@@ -285,7 +285,7 @@ def reasons(t, any_state=False):
         for i, (cmd, recs) in enumerate(cs, 1):
             if not recs: r.append("check %d not recorded failing" % i)
             elif recs[-1] != fingerprint(cmd): r.append("check %d edited since it was recorded" % i)
-        # Each Read first item says why it is listed (s137).
+        # Each Read first item says why it is listed.
         unmarked = [l for l in secs.get("Read first", []) if l.startswith("- ") and not re.match(r"- (needed|helpful): ", l)]
         if unmarked:
             one = len(unmarked) == 1
@@ -346,9 +346,9 @@ if args.record is not None:
     sys.exit(0)
 
 
-# ---- The worker's moves (s134). ----
+# ---- The worker's moves. ----
 # A project with lanes (lanes.sh present, the one test of it): every session works in a lane, and none
-# on main (s166), so nothing is claimed or done there.
+# on main, so nothing is claimed or done there.
 LANES_MODE = os.path.exists(os.path.join(root, "allostatik", "scripts", "lanes.sh"))
 ON_MAIN = "in a project with lanes no session works on %s: run it on the lane/<name> branch of the sitting's lane, as lane/session" % MAIN
 PASS = re.compile(r"^\s+- passed \d{4}-\d{2}-\d{2} (worker|integrator) at [0-9a-f]+: exit 0 · sha256:[0-9a-f]{12}\s*$")
@@ -380,7 +380,7 @@ def task_branch(tid):
     return (found[0] if found else None), []
 
 def parent_name(t):
-    """The lane the task's work returns into: its `parent:`, or main when it names none (s165)."""
+    """The lane the task's work returns into: its `parent:`, or main when it names none."""
     p = t.get("parent", "")
     return MAIN if unset(p) else p
 
@@ -415,7 +415,7 @@ def session():
 
 def sitting(t=None):
     """The sitting an edit is dated with: on lane/<name>, or for a worker whose parent is a lane, that
-    lane's sitting from its lane file; otherwise the session's, from the ledger's last OPENED line (s165)."""
+    lane's sitting from its lane file; otherwise the session's, from the ledger's last OPENED line."""
     b = branch()
     lane = b[len("lane/"):] if b.startswith("lane/") else (parent_name(t) if t is not None and parent_name(t) != MAIN else None)
     lf = os.path.join(root, "allostatik", "lanes", "%s.md" % lane) if lane else None
@@ -440,7 +440,7 @@ def set_header(path, **kv):
         else: lines.insert(end, "%s: %s" % (k, v)); end += 1
     io.open(path, "w", encoding="utf-8").write("\n".join(lines))
 
-# The Integration note's parts, NOTE_PARTS, in order (s137). The check reads the
+# The Integration note's parts, NOTE_PARTS, in order. The check reads the
 # headings and that each has a line under it; the words are the worker's.
 def note_reasons(lines):
     found = []                                   # [heading, has a line under it], in file order
@@ -457,7 +457,7 @@ def note_reasons(lines):
         r.append("Integration note: parts out of order, or one repeated; the order is " + ", ".join(NOTE_PARTS))
     return r
 
-# Three lines on top of the note, before its first part (s142). Goal: and
+# Three lines on top of the note, before its first part. Goal: and
 # Split: are the worker's; the check reads that they are there, on top, in order, never their words.
 # Verified: is --close's own, written by write_verified once every check has passed.
 def top_of(lines):
@@ -508,7 +508,7 @@ def edited_outside(t, rel, base, head):
         else: whole.add(path)
     changed = [f for f in git("diff", "--name-only", "--no-renames", base, head)[1].split() if f != rel]
     out = []
-    folders = [w for w in whole if w.endswith("/")]  # a folder covers every file under it (s146)
+    folders = [w for w in whole if w.endswith("/")]  # a folder covers every file under it
     for f in changed:
         if f in whole or any(f.startswith(w) for w in folders): continue
         if f in parts:
@@ -561,7 +561,7 @@ if args.claim is not None:
     if r: report(tid, "claimable", r)
     head = short("HEAD")
     set_header(t["path"], state="claimed", as_of=head, updated="%s %s" % (TODAY, sess), **extra)
-    if not extra and "parent" in t: drop_header(t["path"], "parent")   # claimed on main: main's (s165)
+    if not extra and "parent" in t: drop_header(t["path"], "parent")   # claimed on main: main's
     print("%s: claimed at %s on %s. Commit this, then start the worker's branch task/%s from it." % (tid, head, on, tid))
     sys.exit(0)
 
@@ -624,7 +624,7 @@ if args.close is not None:
     sys.exit(0)
 
 
-# ---- The merging session's moves (s134). ----
+# ---- The merging session's moves. ----
 if args.verify is not None:
     tid = args.verify; t = need(tid)
     if git_version() < (2, 38): refuse("the trial merge needs git 2.38 or newer; this is git %d.%d" % git_version())
@@ -634,7 +634,7 @@ if args.verify is not None:
     bref, rel = "refs/heads/" + br, os.path.relpath(t["path"], root)
     btext = file_at(bref, rel)
     if btext is None: report(tid, "verified", ["%s is missing on %s" % (rel, br)])
-    pb = parent_branch(parent_name(header(rel, btext)))   # the worker's copy says where its work returns (s165)
+    pb = parent_branch(parent_name(header(rel, btext)))   # the worker's copy says where its work returns
     if branch().startswith("lane/") and branch() != pb:
         report(tid, "verified", ["on %s, but %s's work returns into %s: verify there" % (branch(), tid, pb)])
     mref = "refs/heads/" + pb         # the branch, never a tag of the same name
@@ -674,7 +674,7 @@ if args.verify is not None:
         fails, broken = run_checks(tid, mc, wt, " on the merge")
     finally:
         # Remove the one folder this run made, and never prune: a prune drops every folder git cannot
-        # reach from here, and another session's own folder reads exactly so (s172).
+        # reach from here, and another session's own folder reads exactly so.
         git("worktree", "remove", "--force", wt)
         real = os.path.realpath(wt)
         if any(l.startswith("worktree ") and os.path.realpath(l[9:]) == real
@@ -693,7 +693,7 @@ if args.verify is not None:
 if args.done is not None:
     tid = args.done; t = need(tid)
     pb = parent_branch(parent_name(t))
-    if LANES_MODE and pb == MAIN:   # worked in a lane's own sitting: done there (s150, moved s166)
+    if LANES_MODE and pb == MAIN:   # worked in a lane's own sitting: done there
         if not branch().startswith("lane/"): refuse("--done for a task with no parent lane: %s; this is %s" % (ON_MAIN, branch() or "a detached HEAD"))
         pb = branch()
     if branch() != pb: refuse("--done runs on %s, after the merge; this is %s" % (pb, branch() or "a detached HEAD"))
@@ -706,7 +706,7 @@ if args.done is not None:
     elif not why and re.search(r"^  - passed \S+ worker at ", io.open(t["path"], encoding="utf-8").read(), re.M):
         r.append("a worker passed %s, but neither task/%s nor worktree-%s is here, so its merge cannot be shown" % (tid, tid, tid))
     # No branch and no worker's pass: the task was worked in the regular sessions, on main or, in a
-    # project with lanes, in a lane, as every task reaching past this repository is (s150), so there
+    # project with lanes, in a lane, as every task reaching past this repository is, so there
     # is no merge to show.
     if t["state"] == "done": r.append("already done")
     cs = checks(sections(t["path"]).get(DONE[3:], []))
@@ -736,7 +736,7 @@ counts = ", ".join("%d %s" % (sum(1 for t in listed if t["state"] == s), "in rev
                    for s in LISTED)
 gone = len(tasks) - len(listed)
 
-# Printed, never saved (s160): a saved list is a file two closing sessions both rewrite.
+# Printed, never saved: a saved list is a file two closing sessions both rewrite.
 def questions(t):
     """An open task's open questions: its lines that start with the marker, in file order."""
     lines, start = body(t["path"])

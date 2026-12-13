@@ -7,8 +7,9 @@ description: Run the Allostatik session-close ritual — update canonical files,
 
 You are closing a session in an Allostatik project. The routine is NOT in this
 skill — it is the **Session close** and **Writing the handoff** sections of the
-project's own `allostatik/workflow.md`, plus any *Closing-protocol additions* in
-its Part 2. Read them and follow them as written. This skill makes sure that
+project's own `allostatik/routines/close.md` (in a project before 0.5.0, of its
+`allostatik/workflow.md`), plus any *Closing-protocol additions* in Part 2 of
+`workflow.md`. Read them and follow them as written. This skill makes sure that
 happens, in the right order, without shortcuts.
 
 ## Hard rules (these outrank helpfulness)
@@ -51,8 +52,9 @@ happens, in the right order, without shortcuts.
 
 ## Flow
 
-1. Read `allostatik/workflow.md` **Session close**, **Writing the handoff**, and
-   Part 2's *Closing-protocol additions* / *Handoff conventions*.
+1. Read **Session close** and **Writing the handoff** in
+   `allostatik/routines/close.md` (before 0.5.0, in `allostatik/workflow.md`),
+   and `workflow.md` Part 2's *Closing-protocol additions* / *Handoff conventions*.
 2. **Before any step runs, ask whether the session is ending** — close step 0's
    second half. A session cannot observe that it is finished, and a request for a
    handoff is not that answer. If it is not ending, run nothing and write no

@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-check-entries v0.4.1 sha256:b98143ba41a6
+# BEGIN allostatik-check-entries v0.5.0 sha256:08f48f655ccf
 # check-entries.sh -- checks on a record kept as one file per entry (D367, D372, D373).
 # Run from the project root:  sh allostatik/scripts/check-entries.sh MODE [ARGS]
 #
@@ -37,11 +37,24 @@
 #                            whole; and, as un-runnable rather than passed, when no sha256
 #                            tool gives a hash (s152). It checks its own region too, but an edited
 #                            copy can report anything about itself, so Part 1 states a command that
-#                            hashes this script's region without it. The regions are six, and two
-#                            more where lanes are on: workflow-lanes.md and scripts/lanes.sh. Lanes
-#                            are on where the project holds lanes.sh, and with lanes off the two
-#                            are not read. A project that holds one of those two files without the
-#                            other fails this check.
+#                            hashes this script's region without it. The regions are thirteen, and
+#                            two more where lanes are on: workflow-lanes.md and scripts/lanes.sh.
+#                            Seven of the thirteen are the routine files under routines/ (0.5.0),
+#                            each its whole file, as the lane routine is; one that Part 1 names and
+#                            the project lacks fails, and an install from before 0.5.0 has none.
+#                            Lanes are on where the project holds lanes.sh, and with lanes off the
+#                            two are not read. A project that holds one of those two files without
+#                            the other fails this check.
+#   start                    The start: what every session reads before its first reply, in bytes,
+#                            since a byte tracks a token more closely than a word does. It counts
+#                            the manifest (CLAUDE.md, or AGENTS.md where there is no CLAUDE.md) and
+#                            each file it loads, the lane routine where lanes are on, and the record
+#                            the open reads: the index it builds in the entries shape, or in the
+#                            files shape the saved index or the two record files. Prints the count
+#                            beside the figure Part 2 of workflow.md records in its Settings, a row
+#                            `start`. Exit 1 when the start has grown past that figure, a ratchet and
+#                            not a target: the user trims what grew or records the new figure. Exit
+#                            2 when no figure is recorded (load-budget, s179-s180).
 #   converted COMMIT         The conversion from the old files lost no byte (D373, D380). COMMIT holds
 #                            the old decisions.md, observations.md and log.md. For each one there,
 #                            allostatik/record-conversion/NAME.list names its pieces in order, one
@@ -56,7 +69,7 @@ A=allostatik
 FOLDERS="$A/decisions $A/observations $A/changes $A/log $A/record-conversion"
 g() { git --no-optional-locks "$@"; }
 h12() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | cut -c1-12; }
-usage() { echo "usage: sh $A/scripts/check-entries.sh shape | written-once COMMIT | arrived COMMIT SITTING | fresh | stamps | converted COMMIT" >&2; exit 2; }
+usage() { echo "usage: sh $A/scripts/check-entries.sh shape | written-once COMMIT | arrived COMMIT SITTING | fresh | stamps | start | converted COMMIT" >&2; exit 2; }
 [ -d "$A" ] || { echo "no $A/ here: run this from the project root" >&2; exit 2; }   # else every check passes on nothing
 
 shape() {
@@ -180,6 +193,9 @@ stamps() {
   set -- "part1 $A/workflow.md html" "claude-md CLAUDE.md html" "agents-md AGENTS.md html" \
          "state-check $A/scripts/state-check.sh sh" "build-index $A/scripts/build-index.sh sh" \
          "check-entries $A/scripts/check-entries.sh sh"
+  for r in about close files-shape first-run offer-lanes stamps upgrade-contract; do
+    set -- "$@" "routine-$r $A/routines/$r.md html"   # the routine files, each its whole file (0.5.0)
+  done
   # The two lane files are regions only where lanes are on, and lanes are on where the project
   # holds lanes.sh. Both come and go together, so a project that holds one of those two files
   # without the other fails this check.
@@ -192,6 +208,10 @@ stamps() {
     set -- $spec; name=$1; file=$2; style=$3
     case "$name" in claude-md|agents-md) tag="allostatik" ;; *) tag="allostatik-$name" ;; esac
     if [ ! -f "$file" ]; then                      # a fence or a script may be absent (Part 1); the routine may not
+      case "$name" in routine-*)                    # absent before 0.5.0; missing once Part 1 points at it
+        grep -qF "$file" "$A/workflow.md" 2>/dev/null || continue
+        echo "region $name ($file): Part 1 points at this file, and it is missing"; bad=1; continue ;;
+      esac
       [ "$name" = part1 ] || continue
       echo "region part1 ($file): the file is missing"; bad=1; continue
     fi
@@ -202,6 +222,7 @@ stamps() {
           claude-md|agents-md) continue ;;           # no markers: the adopter's own file, not a region
           part1) echo "region part1 ($file): no markers, so not the routine as shipped"; bad=1; continue ;;
           lanes-routine) echo "region lanes-routine ($file): no markers, so not the lane routine as shipped"; bad=1; continue ;;
+          routine-*) echo "region $name ($file): no markers, so not the routine file as shipped"; bad=1; continue ;;
           *) echo "region $name ($file): no BEGIN marker, so not the script as shipped"; bad=1; continue ;;
         esac ;;
       bad:*) echo "region $name ($file): malformed, ${m#bad: }"; bad=1; continue ;;
@@ -211,10 +232,11 @@ stamps() {
       x=$(awk -v b="$b" -v e="$e" '{ sub(/\r$/, "") } (NR < b && !(NR == 1 && /^#!/)) || (NR > e && NF) { print NR; exit }' "$file")
       [ -z "$x" ] || { echo "region $name ($file): line $x is outside its markers, so not the script as shipped"; bad=1; continue; }
     fi
-    if [ "$name" = lanes-routine ]; then           # the lane routine is its whole file, BEGIN on its first line and END on its last: a line outside them is read, and no stamp covers it
+    case "$name" in lanes-routine|routine-*)      # the lane routine and each routine file are their whole file, BEGIN on its first line and END on its last: a line outside them is read, and no stamp covers it
       x=$(awk -v b="$b" -v e="$e" '{ sub(/\r$/, "") } NR < b || (NR > e && NF) { print NR; exit }' "$file")
-      [ -z "$x" ] || { echo "region $name ($file): line $x is outside its markers, so not the lane routine as shipped"; bad=1; continue; }
-    fi
+      what="lane routine"; [ "$name" = lanes-routine ] || what="routine file"
+      [ -z "$x" ] || { echo "region $name ($file): line $x is outside its markers, so not the $what as shipped"; bad=1; continue; } ;;
+    esac
     [ -n "$stamp" ] || { echo "region $name ($file): no stamp on its BEGIN marker"; bad=1; continue; }
     # the body, CRLF read as LF and a lone CR kept as content, as the stamp's definition says
     hash=$(sed -n "$((b + 1)),$((e - 1))p" "$file" | awk '{ sub(/\r$/, ""); print }' | h12)
@@ -233,6 +255,38 @@ stamps() {
     bad=1
   done
   exit $bad
+}
+
+start() {
+  if [ -f CLAUDE.md ]; then man=CLAUDE.md; list=$(sed -n 's/^@\([^ ]*\).*/\1/p' CLAUDE.md)
+  elif [ -f AGENTS.md ]; then man=AGENTS.md    # no import syntax there: the fenced block lists each file as a bullet
+    list=$(awk '/^<!-- BEGIN allostatik/ { f = 1 } /^<!-- END allostatik/ { f = 0 } f' AGENTS.md | sed -n 's/^- `\([^`]*\)`$/\1/p')
+  else echo "no CLAUDE.md or AGENTS.md here, so no manifest to count from"; exit 2; fi
+  bytes() { wc -c < "$1" | tr -d ' '; }
+  total=$(bytes "$man"); k=0; missing=""
+  for f in $list; do
+    if [ -f "$f" ]; then total=$((total + $(bytes "$f"))); k=$((k + 1)); else missing="$missing $f"; fi
+  done
+  parts="$man and the $k files it loads $total"
+  if [ -f "$A/scripts/lanes.sh" ] && [ -f "$A/workflow-lanes.md" ]; then
+    n=$(bytes "$A/workflow-lanes.md"); total=$((total + n)); parts="$parts, the lane routine $n"
+  fi
+  n=0
+  if [ -d "$A/decisions" ]; then
+    [ -f "$A/scripts/build-index.sh" ] && n=$(sh "$A/scripts/build-index.sh" 2>/dev/null | wc -c | tr -d ' ')
+  elif [ -f "$A/decisions-and-observations-index.md" ]; then n=$(bytes "$A/decisions-and-observations-index.md")
+  else for f in "$A/decisions.md" "$A/observations.md"; do [ -f "$f" ] && n=$((n + $(bytes "$f"))); done
+  fi
+  total=$((total + n)); parts="$parts, the record $n"
+  fig=$(awk -F'|' '/^<!-- END allostatik-part1/ { p = 1 } p && $2 ~ /^ *`start` *$/ {
+    v = $3; gsub(/,/, "", v); if (match(v, /[0-9]+/)) { print substr(v, RSTART, RLENGTH); exit } }' "$A/workflow.md" 2>/dev/null)
+  line="start: $total bytes ($parts)${missing:+; missing:$missing}"
+  [ -n "$fig" ] || { echo "$line; no figure recorded: Part 2 of $A/workflow.md has no Settings row \`start\`"; exit 2; }
+  if [ "$total" -gt "$fig" ]; then
+    echo "$line; grown past the $fig recorded: trim what grew, or record $total in Settings as the new figure"; exit 1
+  fi
+  echo "$line; at or under the $fig recorded"
+  exit 0
 }
 
 converted() {
@@ -278,6 +332,7 @@ case "${1:-}" in
   arrived) shift; arrived "$@" ;;
   fresh) fresh ;;
   stamps) stamps ;;
+  start) start ;;
   converted) shift; converted "$@" ;;
   *) usage ;;
 esac

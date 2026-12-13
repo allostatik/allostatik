@@ -95,7 +95,7 @@ fi
 
 # --- Verify: every expected file landed.
 MISSING=""
-for f in project-instructions.md plan.md decisions/README.md observations/README.md changes/README.md log/README.md scripts/build-index.sh scripts/check-entries.sh vision.md workflow.md knowledge/resources.md knowledge/environment.md; do
+for f in project-instructions.md plan.md decisions/README.md observations/README.md changes/README.md log/README.md scripts/build-index.sh scripts/check-entries.sh vision.md workflow.md routines/about.md routines/close.md routines/files-shape.md routines/first-run.md routines/offer-lanes.md routines/stamps.md routines/upgrade-contract.md knowledge/resources.md knowledge/environment.md; do
   [ -f "$TARGET/allostatik/$f" ] || MISSING="$MISSING $f"
 done
 [ -z "$MISSING" ] || { echo "error: placement incomplete, missing:$MISSING" >&2; exit 4; }
@@ -146,12 +146,12 @@ echo "     fill anything in (git init first if the folder isn't a repo yet) —"
 echo "     every later diff is then provably yours."
 if [ "$MODE" = "existing" ]; then
   echo "  3. This looks like an EXISTING project. In your first session, Claude should"
-  echo "     follow workflow.md's 'First run — existing project (migrate)' routine:"
+  echo "     follow the 'First run — existing project (migrate)' routine in allostatik/routines/first-run.md:"
   echo "     it walks YOU through each file, drawing on your current docs — it must"
   echo "     not silently bulk-fill them. If it starts writing files without you,"
   echo "     stop it and point it at that routine."
 else
-  echo "  3. Fresh project: your first session runs workflow.md's first-run setup —"
+  echo "  3. Fresh project: your first session runs the first-run setup in allostatik/routines/first-run.md —"
   echo "     Claude proposes, you keep/change/drop, file by file."
 fi
 echo "  4. Confirm it took: new conversation in the project, ask 'where do things stand?'"

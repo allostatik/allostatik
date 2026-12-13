@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """stamp-regions.py — the reference implementation for Allostatik's stamped regions.
 
-Six regions are upstream-owned, and two more where lanes are on. Everything else in an
+Thirteen regions are upstream-owned, and two more where lanes are on. Everything else in an
 install belongs to the adopter.
 
   name          file (relative to a project root / the template root)   markers
@@ -13,13 +13,20 @@ install belongs to the adopter.
   check-entries allostatik/scripts/check-entries.sh                     BEGIN/END allostatik-check-entries
   lanes-routine allostatik/workflow-lanes.md                            BEGIN/END allostatik-lanes-routine
   lanes         allostatik/scripts/lanes.sh                             BEGIN/END allostatik-lanes
+  routine-NAME  allostatik/routines/NAME.md, seven of them (0.5.0)      BEGIN/END allostatik-routine-NAME
+
+The seven routine files are Part 1's rarely-run routines, moved word for word to files read
+at their moment: about, close, files-shape, first-run, offer-lanes, stamps, upgrade-contract.
+Each is its whole file, as the lane routine is, and each applies with part1 or not at all.
+A routine file that Part 1 names and the project lacks fails; an install from before 0.5.0
+has none, and Part 1 there names none.
 
 The last two are the lane files. Lanes are on where a project holds
 allostatik/scripts/lanes.sh, and that is the one test. With lanes off the two are not read
-at all. With lanes on they are read as the six are. A project that holds one of those two
-files without the other fails the check, named as a fault. In this repository the six sit
-under templates/project-boilerplate/, which every installer copies, and the two under
-templates/lanes/, which none does.
+at all. With lanes on they are read as the other thirteen are. A project that holds one of those two
+files without the other fails the check, named as a fault. In this repository the six, and
+the seven routine files, sit under templates/project-boilerplate/, which every installer
+copies, and the two under templates/lanes/, which none does.
 
 A stamp lives on the BEGIN marker line. The markdown regions write their markers as HTML
 comments; the scripts write the same markers as `#` comment lines (line 2, after the
@@ -42,11 +49,11 @@ for the template repo only; the install-facing modes never write.
 
 Modes
   (none) / --verify   verify the TEMPLATE regions under --root (default: this repo), all
-                      eight: markers well-formed, stamp version == package version, body
+                      fifteen: markers well-formed, stamp version == package version, body
                       hash == stamp hash, no invisible characters in any template file or
                       fetched doc. Exit 1 on any failure. This is the suite's and the
                       close's check.
-  --write             restamp the template regions, all eight, with the package version +
+  --write             restamp the template regions, all fifteen, with the package version +
                       computed hash (template mode only), then verify.
   --project PATH      verify an INSTALL: same structural checks (a script, or the lane
                       routine, with a line outside its markers fails, naming the file and
@@ -63,7 +70,7 @@ Modes
                       print CURRENT / AHEAD / PRISTINE-STALE / CUSTOMIZED / UNMARKED /
                       NOT-PLACED / ABSENT / MALFORMED per region (the upgrade routine's
                       table), and run the invisible-character tripwire over the install's
-                      region files. Six regions with lanes off, eight with lanes on; one
+                      region files. Thirteen regions with lanes off, fifteen with lanes on; one
                       of the two lane files without the other prints a FAULT line and
                       halts. Never writes.
   --json              machine-readable output for --project / --classify.
@@ -93,16 +100,22 @@ REGIONS = {
     "lanes-routine": ("allostatik/workflow-lanes.md", "allostatik-lanes-routine"),
     "lanes": ("allostatik/scripts/lanes.sh", "allostatik-lanes"),
 }
+ROUTINES = ("about", "close", "files-shape", "first-run", "offer-lanes", "stamps", "upgrade-contract")
+for _r in ROUTINES:  # Part 1's rarely-run routines, each its own whole-file region (0.5.0)
+    REGIONS[f"routine-{_r}"] = (f"allostatik/routines/{_r}.md", f"allostatik-routine-{_r}")
+ROUTINE_REGIONS = tuple(f"routine-{r}" for r in ROUTINES)
 LANE_REGIONS = ("lanes-routine", "lanes")  # the two lane files: read only where lanes are on, and they apply with part1 or not at all
-CORE_REGIONS = tuple(n for n in REGIONS if n not in LANE_REGIONS)  # the six every project has
+CORE_REGIONS = tuple(n for n in REGIONS if n not in LANE_REGIONS)  # the thirteen every project has: the six, and the seven routine files
 LANES_ON = Path(REGIONS["lanes"][0])  # lanes are on where a project holds this file: the one test
 SCRIPTS = {"state-check": "0.3.13", "build-index": "0.3.15", "check-entries": "0.3.15"}  # the scripts an upgrade brings, and the release that adds each
-COUPLED = {"build-index", "check-entries"}  # Part 1 runs their modes: they apply with part1, as one unit (UPGRADING step 3)
+COUPLED = {"build-index", "check-entries", *ROUTINE_REGIONS}  # Part 1 runs their modes, or points at them: they apply with part1, as one unit (UPGRADING step 3)
+ROUTINES_SINCE = "0.5.0"  # the release that moves the routines out of Part 1
 FENCES = {"claude-md", "agents-md"}  # the two fenced blocks: an unmarked file there is the adopter's own
 MARKER_STYLE = {"allostatik-part1": "html", "allostatik": "html", "allostatik-state-check": "sh",
                 "allostatik-build-index": "sh", "allostatik-check-entries": "sh",
-                "allostatik-lanes-routine": "html", "allostatik-lanes": "sh"}
-TEMPLATE_SUBDIR = Path("templates/project-boilerplate")  # what every installer copies: the six
+                "allostatik-lanes-routine": "html", "allostatik-lanes": "sh",
+                **{f"allostatik-routine-{r}": "html" for r in ROUTINES}}
+TEMPLATE_SUBDIR = Path("templates/project-boilerplate")  # what every installer copies: the thirteen
 LANES_SUBDIR = Path("templates/lanes")  # what a project gets only when it turns lanes on: the two. No installer copies it.
 VERSION_SOURCE = Path("installers/npm/package.json")  # lockstep source (suite case 8 guards it)
 FETCHED_DOCS = ["UPGRADING.md", "CHANGELOG.md", "INDEXING.md", "RETIRING.md", "CONVERTING.md", "LANES.md"]  # every root doc Part 1 tells an AI to fetch; scanned for invisible characters too
@@ -136,7 +149,7 @@ DECISIONS_DIR = Path("allostatik/decisions")  # the entries shape: one decision 
 # marker line the hash doesn't cover — the routine diffs marker lines, but the parser
 # refuses the trick outright). One pair of patterns per marker style: HTML comments in
 # the markdown regions, `#` comment lines in the script.
-_KIND = r"(?P<kind>allostatik(?:-part1|-state-check|-build-index|-check-entries|-lanes-routine|-lanes)?)"
+_KIND = r"(?P<kind>allostatik(?:-part1|-state-check|-build-index|-check-entries|-lanes-routine|-lanes|-routine-(?:about|close|files-shape|first-run|offer-lanes|stamps|upgrade-contract))?)"
 _STAMP = r"(?: v(?P<ver>\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?) sha256:(?P<hash>[0-9a-f]{12}))?"
 _REST = r"(?P<rest> \((?:(?!--).)*\))?"
 MARKERS = {
@@ -261,8 +274,8 @@ class Region:
 
     @property
     def is_whole_file(self) -> bool:
-        """The lane routine's region is its whole file: BEGIN on its first line, END on its last."""
-        return self.name == "lanes-routine"
+        """The lane routine's region, and each routine file's, is its whole file: BEGIN on its first line, END on its last."""
+        return self.name == "lanes-routine" or self.name in ROUTINE_REGIONS
 
     @property
     def outside(self) -> int | None:
@@ -286,11 +299,22 @@ class Region:
         """Why a line outside the markers means the file is not the one shipped."""
         if self.is_script:
             return "a script runs whole, so not the script as shipped"
+        if self.name in ROUTINE_REGIONS:
+            return "a routine file is its whole file, so not the routine file as shipped"
         return "the lane routine is its whole file, so not the lane routine as shipped"
 
     @property
     def hash(self) -> str | None:
         return body_hash(self.body) if self.body is not None else None
+
+
+def _points_at(project: Path, r: "Region") -> bool:
+    """Part 1 names this routine file, so the project needs it (0.5.0 on)."""
+    wf = project / REGIONS["part1"][0]
+    try:
+        return REGIONS[r.name][0] in read_text_strict(wf)
+    except (OSError, UnicodeDecodeError):
+        return False
 
 
 def package_version(root: Path) -> str:
@@ -303,14 +327,14 @@ def load_regions(base: Path, names=CORE_REGIONS) -> dict[str, Region]:
 
 
 def template_regions(root: Path) -> dict[str, Region]:
-    """Upstream's copies, all eight: the six under templates/project-boilerplate/ and the two
+    """Upstream's copies, all fifteen: the thirteen under templates/project-boilerplate/ and the two
     lane files under templates/lanes/, each laid out as it sits in a project."""
     return {**load_regions(root / TEMPLATE_SUBDIR), **load_regions(root / LANES_SUBDIR, LANE_REGIONS)}
 
 
 def lanes_state(project: Path) -> tuple[str, str | None]:
     """('off', None): no lane file, so the two lane regions are not read. ('on', None): both
-    files, read as the six are. ('fault', what): one without the other, which is never a
+    files, read as the thirteen are. ('fault', what): one without the other, which is never a
     state a project is left in: turning lanes on places both, and turning them off removes both."""
     have = {n: (project / REGIONS[n][0]).is_file() for n in LANE_REGIONS}
     if all(have.values()):
@@ -322,7 +346,7 @@ def lanes_state(project: Path) -> tuple[str, str | None]:
 
 
 def project_regions(project: Path) -> tuple[dict[str, Region], str, str | None]:
-    """The regions to read in a project (six, or eight with lanes on), and its lanes state."""
+    """The regions to read in a project (thirteen, or fifteen with lanes on), and its lanes state."""
     state, fault = lanes_state(project)
     return load_regions(project, CORE_REGIONS + (LANE_REGIONS if state == "on" else ())), state, fault
 
@@ -533,6 +557,12 @@ def verify_project(project: Path, as_json: bool) -> int:
             if r.name == "part1":
                 rep.fail(f"{label}: file missing")
                 results[r.name] = "missing"
+            elif r.name in ROUTINE_REGIONS and _points_at(project, r):
+                rep.fail(f"{label}: Part 1 points at this file, and it is missing")
+                results[r.name] = "missing"
+            elif r.name in ROUTINE_REGIONS:
+                rep.ok(f"{label}: file not present (skipped — an install below {ROUTINES_SINCE}, whose Part 1 names no routine file; the upgrade places it with part1)")
+                results[r.name] = "absent"
             elif r.name in SCRIPTS:
                 rep.ok(f"{label}: file not present (skipped — an install below {SCRIPTS[r.name]}; the upgrade "
                        + ("places it with part1)" if r.name in COUPLED else "offers it)"))
@@ -548,6 +578,10 @@ def verify_project(project: Path, as_json: bool) -> int:
         if r.unmarked and r.name in FENCES:
             rep.ok(f"{label}: no markers — the adopter's own file, not a region (the block was never merged; sidecar allostatik/{r.path.name}.allostatik-block is the copy to merge)")
             results[r.name] = "not-placed"
+            continue
+        if (r.unmarked or not r.stamped) and r.name in ROUTINE_REGIONS:
+            rep.fail(f"{label}: no stamp — not the routine file as shipped; the upgrade routine replaces it, shown first (UPGRADING.md)")
+            results[r.name] = "unmarked"
             continue
         if (r.unmarked or not r.stamped) and r.name in LANE_REGIONS:
             rep.fail(f"{label}: no stamp — a lane file placed before the release that stamps it, or not the file as shipped; the upgrade routine replaces it, shown first (UPGRADING.md)")
@@ -607,7 +641,7 @@ def classify(project: Path, root: Path, as_json: bool) -> int:
     if not (base / "allostatik").is_dir():
         print(f"error: {base} not found — pass --root <allostatik repo>", file=sys.stderr)
         return 2
-    inst, lanes, lanes_fault = project_regions(project)  # six regions, or eight where lanes are on
+    inst, lanes, lanes_fault = project_regions(project)  # thirteen regions, or fifteen where lanes are on
     up = template_regions(root)
     bad = [n for n in inst if not up[n].present or up[n].error or not up[n].stamped]
     if bad:
@@ -628,10 +662,12 @@ def classify(project: Path, root: Path, as_json: bool) -> int:
             halt = True
         elif i.unmarked and name in FENCES:
             entry.update(cls="NOT-PLACED", note="the adopter's own file; the block was never merged — offer the sidecar, not an upgrade")
+        elif (i.unmarked or not i.stamped) and name in ROUTINE_REGIONS:
+            entry.update(cls="UNMARKED", note="a routine file with no stamp is not the one shipped — show it against the reference, replace only with the adopter's say-so, ends stamped")
         elif (i.unmarked or not i.stamped) and name in LANE_REGIONS:
             entry.update(cls="UNMARKED", note="a lane file with no stamp: placed before the release that stamps it, or not the one shipped — show it against the reference, replace only with the adopter's say-so, ends stamped")
         elif i.outside and i.is_whole_file:
-            entry.update(cls="UNMARKED", note=f"line {i.outside} is outside its markers, and the lane routine is its whole file, so it is not the one shipped — show it against the reference, replace only with the adopter's say-so, ends stamped")
+            entry.update(cls="UNMARKED", note=f"line {i.outside} is outside its markers, and {'a routine file' if name in ROUTINE_REGIONS else 'the lane routine'} is its whole file, so it is not the one shipped — show it against the reference, replace only with the adopter's say-so, ends stamped")
         elif ((i.unmarked or not i.stamped) and i.is_script) or i.outside:
             entry.update(cls="UNMARKED", note="a script without upstream's stamp is not the one shipped: show it against the reference, replace only with the adopter's say-so, ends stamped")
         elif i.unmarked or not i.stamped:

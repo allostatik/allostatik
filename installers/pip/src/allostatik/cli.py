@@ -48,6 +48,13 @@ CORE_FILES = [
     "scripts/check-entries.sh",
     "vision.md",
     "workflow.md",
+    "routines/about.md",
+    "routines/close.md",
+    "routines/files-shape.md",
+    "routines/first-run.md",
+    "routines/offer-lanes.md",
+    "routines/stamps.md",
+    "routines/upgrade-contract.md",
     "knowledge/resources.md",
     "knowledge/environment.md",
 ]
@@ -296,14 +303,14 @@ def main(argv: "list[str] | None" = None) -> None:
     if mode == "existing":
         lines += [
             "  3. This looks like an EXISTING project. In your first session, Claude should",
-            "     follow workflow.md's 'First run — existing project (migrate)' routine:",
+            "     follow the 'First run — existing project (migrate)' routine in allostatik/routines/first-run.md:",
             "     it walks YOU through each file, drawing on your current docs — it must",
             "     not silently bulk-fill them. If it starts writing files without you,",
             "     stop it and point it at that routine.",
         ]
     else:
         lines += [
-            "  3. Fresh project: your first session runs workflow.md's first-run setup —",
+            "  3. Fresh project: your first session runs the first-run setup in allostatik/routines/first-run.md —",
             "     Claude proposes, you keep/change/drop, file by file.",
         ]
     lines += ["  4. Confirm it took: new conversation in the project, ask 'where do things stand?'"]

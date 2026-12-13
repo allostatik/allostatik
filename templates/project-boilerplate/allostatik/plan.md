@@ -8,7 +8,7 @@ It ships as a lean spine: these section headers plus the discipline for keeping 
 
 ## Living document discipline
 
-Keep this file current at session close, as part of the close routine in `workflow.md` — that routine owns the *how*; this is just what to touch here:
+Keep this file current at session close, as part of the close routine, `allostatik/routines/close.md` — that routine owns the *how*; this is just what to touch here:
 
 - **Current state and open questions?** Neither lives here. Both go in the session's log entry, `log/s<N>-outcomes.md`, and the next open reads the newest one.
 - **Item finished or deferred? Mark it.** Strike a done block's head line with `~~`, or put `[parked]` on a deferred

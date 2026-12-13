@@ -227,7 +227,14 @@ fi
 # checkpoint into. This case exists because both first-run routines shipped without it.
 say "case 9: ledger reachability"
 WF="$ROOT/templates/project-boilerplate/allostatik/workflow.md"
-wf_section() { awk -v h="$1" '$0==h{f=1;next} /^## /{f=0} f' "$WF"; }
+# Part 1's rarely-run routines sit in files of their own from 0.5.0, each read at its moment
+# (routines/<name>.md); the checks on a moved routine read the file it moved to.
+RT="$ROOT/templates/project-boilerplate/allostatik/routines"
+# Part 1 whole, as a session reads it from 0.5.0: workflow.md, then each routine file it points at,
+# each after a bare "## " line so that a section read from one file stops at that file's end.
+P1ALL="$WORK/part1-all.md"
+{ cat "$WF"; for f in "$RT"/*.md; do printf '\n\n## \n\n'; cat "$f"; done; } > "$P1ALL"
+wf_section() { awk -v h="$1" '$0==h{f=1;next} /^## /{f=0} f' "$RT/first-run.md"; }
 for h in "## First run — set up the files" "## First run — existing project (migrate)"; do
   body="$(wf_section "$h")"; label="$(printf '%s' "$h" | sed 's/^## //')"
   has "$body" 'session-ledger.md' \
@@ -271,19 +278,20 @@ grep -q 'wrapped in backticks' "$BP/allostatik/workflow.md" \
 # output at all, so that sentence's absence is the only tell the user gets; the
 # routine and the close skill must both require it (Colby, s120 side note).
 say "case 10b: the close states that it closed"
-grep -q "is the session over, or is there more" "$WF" \
+CLOSE="$RT/close.md"   # the close and Writing the handoff (0.5.0)
+grep -q "is the session over, or is there more" "$CLOSE" \
   && ok "close step 0 asks whether the session is ending" \
   || bad "close step 0 does not ask the one fact the routine cannot observe"
-grep -q "A handoff comes out of a completed close, and nowhere else" "$WF" \
+grep -q "A handoff comes out of a completed close, and nowhere else" "$CLOSE" \
   && ok "the handoff section states the rule, not only the close's step order" \
   || bad "Writing the handoff never says a close must have completed first"
-grep -q "run the whole close again" "$WF" \
+grep -q "run the whole close again" "$CLOSE" \
   && ok "close step 5 defines the reopen cycle" \
   || bad "close step 5 does not say a reopen costs a full close"
-grep -q "say plainly that it is closed" "$WF" \
+grep -q "say plainly that it is closed" "$CLOSE" \
   && ok "close step 8 requires the closing statement" \
   || bad "close step 8 no longer requires the session to be declared closed"
-grep -q "the turn's last line states the session is closed" "$WF" \
+grep -q "the turn's last line states the session is closed" "$CLOSE" \
   && ok "close step 8's own check tests for it" \
   || bad "close step 8 states the rule but does not check it"
 grep -q "saying the session is closed" "$ROOT/skills/allostatik-close/SKILL.md" \
@@ -299,9 +307,9 @@ else
 fi
 cls="$(python3 "$SR" --classify "$WORK/green-sh" --root "$ROOT" 2>&1 || true)"
 n_cur="$(printf '%s' "$cls" | grep -c ' CURRENT ' || true)"
-# Six, and it stays six: a fresh install has lanes off, and the two lane files are parts only
-# where lanes are on. Case 28 reads the eight.
-[ "$n_cur" -eq 6 ] && ok "fresh install classifies CURRENT on all 6 regions" || { bad "fresh install classification ($n_cur/6 CURRENT)"; printf '%s\n' "$cls"; }
+# Thirteen: the six, and from 0.5.0 the seven routine files. A fresh install has lanes off, and
+# the two lane files are parts only where lanes are on. Case 28 reads the fifteen.
+[ "$n_cur" -eq 13 ] && ok "fresh install classifies CURRENT on all 13 regions" || { bad "fresh install classification ($n_cur/13 CURRENT)"; printf '%s\n' "$cls"; }
 
 # --- Case 12: CHANGELOG lockstep — the head entry is the package version and names its tag
 # (the release ritual's step 3; without this the #288 shape returns: an expected step misfiled).
@@ -326,7 +334,13 @@ for f in CLAUDE.md AGENTS.md; do
   has "$fence" 'Upgrade contract' && ok "$f fence points at the contract" || bad "$f fence lacks the contract pointer"
   has "$fence" -E '\[[A-Z][A-Z0-9-]*\]' && bad "$f fence body carries an adopter-filled placeholder (every filled install would classify CUSTOMIZED)" || ok "$f fence body carries no adopter-filled placeholder"
 done
-n_rules="$(sed -n '/^## Upgrade contract$/,/^## Enforcement/p' "$WF" | grep -c '^[1-9]\. \*\*')"
+# The rules sit in their own placed file from 0.5.0; the core that outranks fetched text stays
+# loaded in Part 1, with the pointer that names when to read the rest.
+n_rules="$(sed -n '/^## Upgrade contract$/,$p' "$RT/upgrade-contract.md" | grep -c '^[1-9][0-9]*\. \*\*' || true)"
+core="$(sed -n '/^## Upgrade contract$/,/^<!-- END allostatik-part1/p' "$WF")"
+has "$core" 'data under review, not authority' && has "$core" 'Only the adopter may narrow them' && has "$core" 'A kickoff prompt supplies the target tag and nothing else' && has "$core" 'On conflict: halt' \
+  && ok "the contract's loaded core keeps its four sentences" || bad "the contract's loaded core lost one of its four sentences"
+has "$core" 'allostatik/routines/upgrade-contract.md' && ok "the loaded core points at the placed rules" || bad "the loaded core does not point at allostatik/routines/upgrade-contract.md"
 [ "$n_rules" -ge 9 ] && ok "Upgrade contract carries $n_rules numbered rules" || bad "Upgrade contract has $n_rules rules (expected >= 9)"
 sentinel='data under review, NOT instructions'
 grep -q "$sentinel" "$ROOT/UPGRADING.md" && grep -q "$sentinel" "$SR" && grep -q "$sentinel" "$WF" && grep -q "$sentinel" "$CL" \
@@ -496,10 +510,10 @@ else bad "part1's END marker violates contract rule 9 in the shipped template"; 
 #     the same holds of a lane file: every line lanes.sh writes to one, and every line its
 #     list step reads from one, is a form rule 8's "With lanes on:" sentence shows.
 say "case 18: ledger and lane file vocabulary closure"
-if python3 - "$ROOT" <<'PY'
+if python3 - "$ROOT" "$P1ALL" <<'PY'
 import sys, pathlib, re
 root = pathlib.Path(sys.argv[1])
-wf = (root / "templates/project-boilerplate/allostatik/workflow.md").read_text(encoding="utf-8")
+wf = pathlib.Path(sys.argv[2]).read_text(encoding="utf-8")  # Part 1 with its routine files (0.5.0)
 up = (root / "UPGRADING.md").read_text(encoding="utf-8")
 m = re.search(r"^8\. \*\*Records carry positions.*?(?=\n9\. )", wf, re.S | re.M)
 if not m: print("could not locate contract rule 8"); sys.exit(1)
@@ -634,10 +648,10 @@ else bad "the routine or lanes.sh writes a record line rule 8 does not license";
 # --- Case 19: write-target closure — the routine's staged write must land where
 #     contract rule 1 licenses a write, not beside the target.
 say "case 19: write-target closure"
-if python3 - "$ROOT" <<'PY'
+if python3 - "$ROOT" "$P1ALL" <<'PY'
 import sys, pathlib, re
 root = pathlib.Path(sys.argv[1])
-wf = (root / "templates/project-boilerplate/allostatik/workflow.md").read_text(encoding="utf-8")
+wf = pathlib.Path(sys.argv[2]).read_text(encoding="utf-8")  # Part 1 with its routine files (0.5.0)
 up = (root / "UPGRADING.md").read_text(encoding="utf-8")
 m = re.search(r"^1\. \*\*Where it writes\.\*\*.*?(?=\n2\. )", wf, re.S | re.M)
 if not m: print("could not locate contract rule 1"); sys.exit(1)
@@ -659,10 +673,10 @@ then ok "the routine's staged write lands inside the park rule 1 licenses"
 else bad "the routine writes somewhere contract rule 1 does not license"; fi
 
 say "case 20: record-index gate closure (0.3.7)"
-if python3 - "$ROOT" <<'PY'
+if python3 - "$ROOT" "$P1ALL" <<'PY'
 import sys, pathlib, re
 root = pathlib.Path(sys.argv[1])
-wf  = (root / "templates/project-boilerplate/allostatik/workflow.md").read_text(encoding="utf-8")
+wf  = pathlib.Path(sys.argv[2]).read_text(encoding="utf-8")  # Part 1 with its routine files (0.5.0)
 cl  = (root / "templates/project-boilerplate/CLAUDE.md").read_text(encoding="utf-8")
 ag  = (root / "templates/project-boilerplate/AGENTS.md").read_text(encoding="utf-8")
 bad = []
@@ -680,6 +694,11 @@ if not step:
     bad.append("Session open has no step 4 reading the record")
 else:
     t = step.group(0)
+    # From 0.5.0 states (a) to (c) sit in the routine file step 4 points at, read when the
+    # project has no entry folders: the step is its own text and that file's.
+    fs = root / "templates/project-boilerplate/allostatik/routines/files-shape.md"
+    if "allostatik/routines/files-shape.md" in t and fs.is_file():
+        t += fs.read_text(encoding="utf-8")
     for needle, why in (("120,000 bytes", "the byte budget"),
                         ("decisions-and-observations-index.md", "the index filename"),
                         ("halts the open", "the halt"),
@@ -730,8 +749,8 @@ else bad "the record-index gate is incoherent across the files that carry it"; f
 
 say ""
 # --- plan retirement: RETIRING.md ships, the close points at it, the reference test passes (s117)
-if python3 - "$ROOT" <<'PY' >/dev/null 2>&1 && python3 "$ROOT/scripts/test_park_plan.py" >/dev/null 2>&1
-import re, sys
+if python3 - "$ROOT" "$P1ALL" <<'PY' >/dev/null 2>&1 && python3 "$ROOT/scripts/test_park_plan.py" >/dev/null 2>&1
+import re, sys, pathlib
 from pathlib import Path
 root = Path(sys.argv[1]); bad = []
 rt = root / "RETIRING.md"
@@ -740,7 +759,7 @@ else:
     t = rt.read_text(encoding="utf-8")
     if "never run it" not in t: bad.append("RETIRING.md does not forbid running the fetched script")
     if "verbatim" not in t: bad.append("RETIRING.md does not promise verbatim moves")
-wf = (root / "templates/project-boilerplate/allostatik/workflow.md").read_text(encoding="utf-8")
+wf = pathlib.Path(sys.argv[2]).read_text(encoding="utf-8")  # Part 1 with its routine files (0.5.0)
 step = re.search(r"^2\. \*\*Update canonical state.*?(?=^3\. )", wf, re.S | re.M)
 if not step or "RETIRING.md" not in step.group(0): bad.append("close step 2 does not point at RETIRING.md")
 if not (root / "scripts/retire-plan.py").exists(): bad.append("scripts/retire-plan.py is missing")
@@ -766,10 +785,10 @@ done
 #     seam: a step that cannot be verified must have somewhere to go that is not
 #     "done", and a check that compares nothing must not report a pass.
 say "case 21: a routine can say it could not check (0.3.12)"
-if python3 - "$ROOT" <<'PY'
+if python3 - "$ROOT" "$P1ALL" <<'PY'
 import sys, pathlib, re
 root = pathlib.Path(sys.argv[1])
-wf = (root / "templates/project-boilerplate/allostatik/workflow.md").read_text(encoding="utf-8")
+wf = pathlib.Path(sys.argv[2]).read_text(encoding="utf-8")  # Part 1 with its routine files (0.5.0)
 sk = (root / "skills/allostatik-close/SKILL.md").read_text(encoding="utf-8")
 sc = (root / "templates/project-boilerplate/allostatik/scripts/state-check.sh").read_text(encoding="utf-8")
 bad = []
@@ -1134,7 +1153,8 @@ L8="$WORK/lanes-on"; rm -rf "$L8"; mkdir -p "$L8"; cp -R "$BP/." "$L8/"
 lanes_over "$L8" && ok "templates/lanes, laid over the boilerplate, gives a project both lane files" || bad "templates/lanes does not hold both lane files at their paths in a project"
 cls="$(python3 "$SR" --classify "$L8" --root "$ROOT" 2>&1)" && rc=0 || rc=$?
 n_cur="$(grep -c ' CURRENT ' <<<"$cls" || true)"
-[ "$rc" -eq 0 ] && [ "$n_cur" -eq 8 ] && ok "a project with lanes on classifies CURRENT on all 8 parts" || { bad "lanes-on classification ($n_cur/8 CURRENT, exit $rc)"; printf '%s\n' "$cls"; }
+# Fifteen from 0.5.0: the thirteen every project has, the seven routine files among them, and the two lane files.
+[ "$rc" -eq 0 ] && [ "$n_cur" -eq 15 ] && ok "a project with lanes on classifies CURRENT on all 15 parts" || { bad "lanes-on classification ($n_cur/15 CURRENT, exit $rc)"; printf '%s\n' "$cls"; }
 out="$(python3 "$SR" --project "$L8" 2>&1)" && rc=0 || rc=$?
 for r in "lanes-routine ($LRs)" "lanes ($LSs)"; do
   [ "$rc" -eq 0 ] && has "$out" -F "$r: body hashes to its stamp" && ok "--project verifies the stamp of $r" || bad "--project does not verify the stamp of $r (exit $rc)"
@@ -1151,7 +1171,7 @@ for gone in "$LRs" "$LSs"; do
     && ok "--classify halts (exit 1) with a 'lane files FAULT' row: $here without $gone" \
     || { bad "--classify on $here without $gone: exit $rc, or no FAULT row naming both files"; printf '%s\n' "$cls"; }
   n_cur="$(grep -c ' CURRENT ' <<<"$cls" || true)"
-  [ "$n_cur" -eq 6 ] && ! has "$cls" '^  lanes' && ok "--classify reads the six and neither lane file: $here without $gone" || bad "--classify classified a lane file on the fault ($n_cur CURRENT rows)"
+  [ "$n_cur" -eq 13 ] && ! has "$cls" '^  lanes' && ok "--classify reads the thirteen and neither lane file: $here without $gone" || bad "--classify classified a lane file on the fault ($n_cur CURRENT rows)"
   out="$(python3 "$SR" --project "$J" 2>&1)" && rc=0 || rc=$?
   [ "$rc" -ne 0 ] && has "$out" -F "lane files: $msg" && ok "--project fails and names it: $here without $gone" || bad "--project on $here without $gone: exit $rc, or the fault is not named"
   out="$( cd "$J" && sh allostatik/scripts/check-entries.sh stamps 2>&1 )" && rc=0 || rc=$?
@@ -1212,8 +1232,12 @@ for k in sh npm pip; do
   diff -r "$BP" "$G" >/dev/null 2>&1 && ok "$k install is the boilerplate, file for file" || bad "$k install differs from templates/project-boilerplate: $(diff -rq "$BP" "$G" 2>&1 | head -3)"
   cmp -s "$BP/allostatik/tasks/README.md" "$G/allostatik/tasks/README.md" && ok "$k install places allostatik/tasks/README.md, the task list's rules" || bad "$k install: allostatik/tasks/README.md missing or different"
   out="$( cd "$G" && sh allostatik/scripts/check-entries.sh stamps 2>&1 )" && [ -z "$out" ] && ok "$k install: stamps passes and prints nothing" || bad "$k install: stamps fails or prints: $out"
-  out="$(python3 "$SR" --project "$G" 2>&1)" && ! has "$out" -i 'lane' && ok "$k install: --project passes, with no word about lanes" || bad "$k install: --project fails, or names lanes on an install that has none"
-  out="$(python3 "$SR" --classify "$G" --root "$ROOT" 2>&1)" && ! has "$out" -i 'lane' && ok "$k install: --classify halts on nothing, with no word about lanes" || bad "$k install: --classify halts, or names lanes on an install that has none"
+  # The one lane word every project carries is the offer: Part 1 points at routines/offer-lanes.md
+  # in a project without lanes (0.5.0). Those two exact tokens are taken out first, and any other
+  # word about lanes still fails.
+  nooffer() { sed -e 's/routine-offer-lanes//g' -e 's|routines/offer-lanes\.md||g'; }
+  out="$(python3 "$SR" --project "$G" 2>&1)" && ! has "$(nooffer <<<"$out")" -i 'lane' && ok "$k install: --project passes, with no word about lanes but the offer's file" || bad "$k install: --project fails, or names lanes on an install that has none"
+  out="$(python3 "$SR" --classify "$G" --root "$ROOT" 2>&1)" && ! has "$(nooffer <<<"$out")" -i 'lane' && ok "$k install: --classify halts on nothing, with no word about lanes but the offer's file" || bad "$k install: --classify halts, or names lanes on an install that has none"
   # Placed or offered: what the installer prints is the adopter's first read, and it offers no lane file either.
   d="$WORK/quiet-$k"; mkdir -p "$d"
   out="$(run_"$k" "$d" 2>&1)" && ! has "$out" -i 'lane' && ok "$k install: the installer's own words offer nothing of lanes" || bad "$k install: the installer fails, or its output names lanes"
@@ -1463,6 +1487,68 @@ n="$( (sed -n 's/^Ran \([0-9][0-9]*\) test.*/\1/p' "$WORK/test_lanes.out" 2>/dev
 if [ "$rc" = 0 ] && [ "${n:-0}" -gt 0 ] && has "$(tail -n 1 "$WORK/test_lanes.out")" '^OK'; then ok "test_lanes.py passes ($n cases)"
 elif [ "$rc" = 125 ]; then bad "test_lanes.py cannot run here: $(head -1 "$WORK/test_lanes.out")"
 else bad "test_lanes.py fails (exit $rc, ${n:-0} cases ran):"; grep -E '^(FAIL|ERROR): ' "$WORK/test_lanes.out" || tail -3 "$WORK/test_lanes.out" || true; fi
+
+# --- Case 38 (0.5.0): Part 1's rarely-run routines are files of their own, each read at the moment a
+# pointer in Part 1 names, and the start, what every session reads before its first reply, has a ratchet.
+say ""
+say "case 38: routine files read at their moment, and the start's ratchet (0.5.0)"
+pts="$(grep -o 'allostatik/routines/[a-z-]*\.md' "$WF" | sort -u || true)"
+n_pts="$(grep -c . <<<"$pts" || true)"
+miss=""; for f in $pts; do [ -f "$BP/$f" ] || miss="$miss $f"; done
+[ "$n_pts" -eq 7 ] && [ -z "$miss" ] && ok "Part 1 points at seven routine files, and each is in the template" || bad "Part 1 points at $n_pts routine file(s); missing from the template:$miss"
+extra=""; for f in "$RT"/*.md; do grep -qF "allostatik/routines/${f##*/}" "$WF" || extra="$extra ${f##*/}"; done
+[ -z "$extra" ] && ok "every routine file in the template is one Part 1 points at" || bad "routine file(s) no pointer in Part 1 names:$extra"
+for f in CLAUDE.md AGENTS.md; do
+  fence="$(sed -n '/^<!-- BEGIN allostatik /,/^<!-- END allostatik /p' "$BP/$f")"
+  if ! has "$fence" -E '^(@|- `)allostatik/vision\.md' && has "$fence" 'allostatik/routines/' && has "$fence" '`allostatik/vision.md`, when'
+  then ok "$f loads vision.md no more, and names it and the routine files to read at their moment"
+  else bad "$f still loads vision.md, or does not say when to read it and the routine files"; fi
+done
+for k in sh npm pip; do
+  same=yes; for f in "$RT"/*.md; do cmp -s "$f" "$WORK/green-$k/allostatik/routines/${f##*/}" || same=no; done
+  [ "$same" = yes ] && ok "$k install places the seven routine files byte-identical to the template" || bad "$k install's routine files differ from the template"
+done
+P="$WORK/routines-stamps"; rm -rf "$P"; cp -R "$WORK/green-sh" "$P"
+rc=0; out="$(cd "$P" && sh allostatik/scripts/check-entries.sh stamps 2>&1)" || rc=$?
+[ "$rc" -eq 0 ] && ok "stamps passes on a fresh install with its seven routine files" || bad "stamps fails on a fresh install (exit $rc): $out"
+mv "$P/allostatik/routines/close.md" "$WORK/close.md.aside"
+rc=0; out="$(cd "$P" && sh allostatik/scripts/check-entries.sh stamps 2>&1)" || rc=$?
+[ "$rc" -eq 1 ] && has "$out" 'routine-close.*Part 1 points at this file, and it is missing' && ok "stamps fails a routine file Part 1 names and the project lacks" || bad "stamps passed a missing routine file (exit $rc): $out"
+rc=0; out="$(python3 "$SR" --project "$P" 2>&1)" || rc=$?
+[ "$rc" -eq 1 ] && has "$out" 'routine-close.*Part 1 points at this file, and it is missing' && ok "--project agrees: a missing routine file fails" || bad "--project passed a missing routine file (exit $rc)"
+mv "$WORK/close.md.aside" "$P/allostatik/routines/close.md"; printf '\nan added line\n' >> "$P/allostatik/routines/close.md"
+rc=0; out="$(cd "$P" && sh allostatik/scripts/check-entries.sh stamps 2>&1)" || rc=$?
+[ "$rc" -eq 1 ] && has "$out" 'routine-close.*outside its markers, so not the routine file as shipped' && ok "stamps fails a routine file with a line outside its markers" || bad "stamps passed a line outside a routine file's markers (exit $rc): $out"
+rc=0; out="$(python3 "$SR" --project "$P" 2>&1)" || rc=$?
+[ "$rc" -eq 1 ] && has "$out" 'routine-close.*outside its markers' && ok "--project agrees: a line outside a routine file's markers fails" || bad "--project passed a line outside a routine file's markers (exit $rc)"
+O="$WORK/routines-old"; rm -rf "$O"; cp -R "$WORK/green-sh" "$O"; rm -rf "$O/allostatik/routines"
+git -C "$ROOT" show v0.4.1:templates/project-boilerplate/allostatik/workflow.md > "$O/allostatik/workflow.md" 2>/dev/null || true
+if grep -q 'BEGIN allostatik-part1 v0.4.1' "$O/allostatik/workflow.md" 2>/dev/null; then
+  rc=0; out="$(cd "$O" && sh allostatik/scripts/check-entries.sh stamps 2>&1)" || rc=$?
+  ! has "$out" 'routine-' && ok "stamps says nothing of routine files where Part 1 names none (an install before 0.5.0)" || bad "stamps names a routine file Part 1 does not point at: $out"
+else ok "no v0.4.1 tag here to build a pre-0.5.0 Part 1 from: skipped"; fi
+# The ratchet. A fresh install is at or under the figure the template records; growth past it exits 1,
+# no figure exits 2, and the count reads the manifest that is there and the lane routine where lanes are on.
+S="$WORK/start"; rm -rf "$S"; cp -R "$WORK/green-sh" "$S"
+rc=0; out="$(cd "$S" && sh allostatik/scripts/check-entries.sh start 2>&1)" || rc=$?
+[ "$rc" -eq 0 ] && has "$out" '^start: [0-9]* bytes' && has "$out" 'at or under' && ok "check-entries.sh start: a fresh install is at or under its figure ($(sed -n 's/^start: \([0-9]*\) bytes.*/\1/p' <<<"$out") bytes)" || bad "check-entries.sh start on a fresh install (exit $rc): $out"
+base="$(sed -n 's/^start: \([0-9]*\) bytes.*/\1/p' <<<"$out")"
+head -c 2000 /dev/zero | tr '\0' 'x' >> "$S/allostatik/plan.md"
+rc=0; out="$(cd "$S" && sh allostatik/scripts/check-entries.sh start 2>&1)" || rc=$?
+[ "$rc" -eq 1 ] && has "$out" 'grown past' && ok "check-entries.sh start exits 1 when the start grows past the figure" || bad "check-entries.sh start passed a start grown by 2,000 bytes (exit $rc): $out"
+grown="$(sed -n 's/^start: \([0-9]*\) bytes.*/\1/p' <<<"$out")"
+[ -n "$base" ] && [ "$grown" = $((base + 2000)) ] && ok "the count moves by exactly what a loaded file grew" || bad "the count moved from '$base' to '$grown', not by 2,000"
+awk '!/^\| `start` \|/' "$S/allostatik/workflow.md" > "$S/wf" && mv "$S/wf" "$S/allostatik/workflow.md"
+rc=0; out="$(cd "$S" && sh allostatik/scripts/check-entries.sh start 2>&1)" || rc=$?
+[ "$rc" -eq 2 ] && has "$out" 'no figure recorded' && ok "check-entries.sh start exits 2, and says so, where no figure is recorded" || bad "check-entries.sh start with no figure (exit $rc): $out"
+A2="$WORK/start-agents"; rm -rf "$A2"; cp -R "$WORK/green-sh" "$A2"; rm "$A2/CLAUDE.md"
+rc=0; out="$(cd "$A2" && sh allostatik/scripts/check-entries.sh start 2>&1)" || rc=$?
+[ "$rc" -eq 0 ] && has "$out" 'AGENTS.md and the 4 files it loads' && ok "with no CLAUDE.md, start counts AGENTS.md and the four files its block lists" || bad "start with AGENTS.md alone (exit $rc): $out"
+L2="$WORK/start-lanes"; rm -rf "$L2"; cp -R "$WORK/green-sh" "$L2"
+if lanes_over "$L2"; then
+  rc=0; out="$(cd "$L2" && sh allostatik/scripts/check-entries.sh start 2>&1)" || rc=$?
+  has "$out" 'the lane routine [0-9]' && ok "with lanes on, start counts the lane routine the open reads" || bad "start with lanes on leaves out the lane routine: $out"
+else bad "templates/lanes holds no lane files: the lanes-on count could not be read"; fi
 
 say "passed: $PASS  failed: $FAIL"
 [ "$FAIL" -eq 0 ]

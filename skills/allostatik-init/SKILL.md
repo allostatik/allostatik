@@ -40,12 +40,12 @@ authoritative there.
    - No shell (e.g. a files-only surface): have the person get the repo (clone
      or Download ZIP) and copy `templates/project-boilerplate/allostatik/` into
      the project root, plus the `CLAUDE.md` handling per rule below. Verify
-     yourself afterward: list `allostatik/` and confirm the twelve core files
+     yourself afterward: list `allostatik/` and confirm the nineteen core files
      `init.sh` verifies (`project-instructions.md`, `plan.md`, the record
      folders' `decisions/README.md`, `observations/README.md`,
      `changes/README.md` and `log/README.md`, `scripts/build-index.sh`,
-     `scripts/check-entries.sh`, `vision.md`, `workflow.md`,
-     `knowledge/resources.md`, `knowledge/environment.md`) plus the two folder
+     `scripts/check-entries.sh`, `vision.md`, `workflow.md`, the seven routine
+     files in `routines/`, `knowledge/resources.md`, `knowledge/environment.md`) plus the two folder
      READMEs (`knowledge/docs/README.md`, `skills/README.md`).
    - `CLAUDE.md`: never overwrite an existing one — add Allostatik's managed
      block to it instead.
@@ -53,9 +53,9 @@ authoritative there.
    instructions field (or the placed `CLAUDE.md` / `AGENTS.md` handles it on
    Claude Code and Cursor). Confirm with the person where it landed — this
    surface-specific step is where setups silently fail.
-4. **Hand off to the canonical routine.** Greenfield → `workflow.md` "First run
-   — set up the files." Migrate → `workflow.md` "First run — existing project
-   (migrate)". Follow it as written — it is the source of truth for the
+4. **Hand off to the canonical routine,** in `allostatik/routines/first-run.md`
+   (before 0.5.0, in `workflow.md`). Greenfield → "First run — set up the
+   files." Migrate → "First run — existing project (migrate)". Follow it as written — it is the source of truth for the
    walkthrough, including the mandatory cross-check for silently dropped
    content on the migrate path.
 5. **Confirm it took.** Have the person start a fresh conversation and ask

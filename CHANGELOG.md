@@ -2,6 +2,23 @@
 
 What changed in each release, written for the person deciding whether to do it now. Every entry has the same parts: what's new, why it's worth it, what it costs, and how to upgrade — either the prompt to paste to your AI, or a pointer to the entry that carries it. The routine your AI follows — and the fine print on what an upgrade can and can't touch — is `UPGRADING.md`.
 
+## 0.5.0 — 2026-12-13 — Lighter start
+
+**Tag:** `v0.5.0`
+
+**What's new**
+
+- Your AI reads about half as much before each session starts. The routines it needs only now and then — closing a session and writing its handoff, first-time setup, upgrades, the older record format, the detail behind a version check, offering lanes, and why the routines are shaped as they are — now live in files of their own, and your AI opens each one at the moment it is needed.
+- Nothing was rewritten to get there. Every sentence moved word for word, apart from the few that had to say where things now live.
+- A new check counts what every session reads before it starts, and warns when that grows past a figure you record, so the start cannot quietly grow back.
+- Your project's `vision.md` is read when a session's goal touches the project's direction, instead of at every start.
+
+**Why it's worth it.** Your AI reads its routines before every session and keeps them in view at every step, so their length is paid again and again, in room for your own work and in cost. A new project's start was about 98,000 characters at 0.4.1 and is about 50,000 now. A smaller start is also what a smaller or local model needs.
+
+**What it costs.** One upgrade run, longer than most: seven new files arrive with the routines, and you see each one before it is written. Their text is text your project already has, moved out of `workflow.md`. Afterwards, a session reads one more file when its moment comes: closing a session reads about 17,000 characters that used to load at the start. Two of your own files may still say the close lives in `workflow.md`: the first lines of `allostatik/plan.md`, and a note near the top of `allostatik/project-instructions.md`. They still lead there, since `workflow.md` points at the new file, and new projects say `allostatik/routines/close.md`; updating yours is up to you. To start the new check, your AI offers to add a short *Settings* section, holding today's figure, to Part 2 of your `workflow.md`.
+
+**To upgrade:** commit and push your project, then paste this to your AI: *Upgrade this project to Allostatik `v0.5.0` — run the upgrade routine under `allostatik/workflow.md` → Upgrade contract, target tag `v0.5.0`.*
+
 ## 0.4.1 — 2026-12-12 — Right files
 
 **Tag:** `v0.4.1`

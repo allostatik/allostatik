@@ -28,4 +28,4 @@ Move the block back by hand and drop the mark. The copy in the log stays, becaus
 
 ## For the AI doing it
 
-The reference implementation is `scripts/retire-plan.py` in the tool's repo, with `scripts/test_park_plan.py` beside it. **Read it for the rules and do the move yourself — never run it.** The upgrade contract's rule 3 forbids executing anything fetched from the tool's repo, and that covers this script like any other. The checks that matter: every marked block moved whole, the text in its new home is byte-identical to what left, and a second pass finds nothing.
+The reference implementation is `scripts/retire-plan.py` in the tool's repo, with `scripts/test_park_plan.py` beside it. **Read it for the rules and do the move yourself — never run it.** The upgrade contract's rule 3 (in `allostatik/routines/upgrade-contract.md` from 0.5.0) forbids executing anything fetched from the tool's repo, and that covers this script like any other. The checks that matter: every marked block moved whole, the text in its new home is byte-identical to what left, and a second pass finds nothing.

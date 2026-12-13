@@ -127,7 +127,7 @@ Read the script yourself, and quote any line that worries you: one that writes o
 | `guard` | `local` | `local`: the sitting that merges a worker's branch runs the guard's checks. `github`: a workflow also runs each lane's end check on its pull request. |
 ```
 
-Pick `branch` only where the remote has no pull requests. Then offer two more edits to Part 2, each shown first: a later session will not have this page. Under `## Handoff conventions`: "A lane's handoff is a file, `.handoff-<sitting>.md`, in the main checkout's root, never committed." Under `## Working notes`: the four answers below, word for word, and the three Cowork rules above where the user works in Cowork. *Check:* the three rows are in Part 2.
+Pick `branch` only where the remote has no pull requests. From 0.5.0, where the section already holds a `start` row, raise its figure in the same edit by what the lane routine adds to every start: run `sh allostatik/scripts/check-entries.sh start` once both lane files are placed, and show the count it prints as the new figure. Then offer two more edits to Part 2, each shown first: a later session will not have this page. Under `## Handoff conventions`: "A lane's handoff is a file, `.handoff-<sitting>.md`, in the main checkout's root, never committed." Under `## Working notes`: the four answers below, word for word, and the three Cowork rules above where the user works in Cowork. *Check:* the three rows are in Part 2.
 
 **7. Commit, and close.** Make the two offers below first. Commit what steps 4 to 6 wrote, naming each path in `git add`. Append `STEP-DONE lanes-on`, and close as a session without lanes does. *Check:* after the close's push, `git cat-file -e origin/main:allostatik/scripts/lanes.sh` exits 0.
 

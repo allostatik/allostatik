@@ -1,4 +1,4 @@
-<!-- BEGIN allostatik-routine-close v0.5.0 sha256:5128e7dacd42 -->
+<!-- BEGIN allostatik-routine-close v0.5.0 sha256:047e9fa8fe99 -->
 # Session close, and writing the handoff
 
 *Moved word for word from Part 1 of `allostatik/workflow.md`, so "this file" here means `workflow.md`, and a section named here that is not in this file is there. Read when the session is ending, when the user asks to close it, and whenever anyone asks for a handoff.*
@@ -57,7 +57,7 @@ What every handoff carries:
 - **The next session's goal** — in the four parts the open reads back: how we got here, what it is for, what we might learn, what done looks like. A goal is a starting point; the next open rewrites it in its own words, and that rewrite is its check.
 - **Required reading** — the specific files (and sections) to read first, in order. Point at them; don't paste them.
 - **The commit it was written against** — where the project uses version control, each repo's short `HEAD` hash at the close, and what the next session should see. A handoff is a set of pointers, and pointers go stale the moment someone commits after it was written. The next open checks the hashes before it trusts anything else (*Session open* step 2). The command that produces them is this project's — put it under *Handoff conventions* in Part 2.
-- **A pointer to the close routine** — a reminder to run this file's session-open and session-close steps.
+- **A pointer to the close routine** — a reminder to run the session open in `workflow.md` and the close in `routines/close.md`.
 
 **Order it for the reader: plain on top, technical beneath.** The top mirrors the next session's open: first the goal, in the four parts the open reads back. Then required reading — and the close's debrief belongs there as a pointer to this session's `log.md` entry, never as a copy of it. Beneath: the state each repo or workstream is in now, and open items with the trigger each is waiting on. The test for a section is whether the next session needs it to begin. A section that reports on the session now ending — what moved, what was learned, what it was named — belongs to the close and its record instead. A section with nothing to say is dropped, not filled.
 

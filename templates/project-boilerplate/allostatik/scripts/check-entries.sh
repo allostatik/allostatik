@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-check-entries v0.5.0 sha256:08f48f655ccf
+# BEGIN allostatik-check-entries v0.5.0 sha256:f9f6904446a3
 # check-entries.sh -- checks on a record kept as one file per entry (D367, D372, D373).
 # Run from the project root:  sh allostatik/scripts/check-entries.sh MODE [ARGS]
 #
@@ -50,7 +50,8 @@
 #                            the manifest (CLAUDE.md, or AGENTS.md where there is no CLAUDE.md) and
 #                            each file it loads, the lane routine where lanes are on, and the record
 #                            the open reads: the index it builds in the entries shape, or in the
-#                            files shape the saved index or the two record files. Prints the count
+#                            files shape its routine file and the saved index or the two record
+#                            files. Line ends are read with CR taken off. Prints the count
 #                            beside the figure Part 2 of workflow.md records in its Settings, a row
 #                            `start`. Exit 1 when the start has grown past that figure, a ratchet and
 #                            not a target: the user trims what grew or records the new figure. Exit
@@ -209,7 +210,8 @@ stamps() {
     case "$name" in claude-md|agents-md) tag="allostatik" ;; *) tag="allostatik-$name" ;; esac
     if [ ! -f "$file" ]; then                      # a fence or a script may be absent (Part 1); the routine may not
       case "$name" in routine-*)                    # absent before 0.5.0; missing once Part 1 points at it
-        grep -qF "$file" "$A/workflow.md" 2>/dev/null || continue
+        awk '/^<!-- BEGIN allostatik-part1/ { f = 1 } /^<!-- END allostatik-part1/ { f = 0 } f' "$A/workflow.md" 2>/dev/null |
+          grep -qF "$file" || continue              # Part 1's own text, never a note in Part 2
         echo "region $name ($file): Part 1 points at this file, and it is missing"; bad=1; continue ;;
       esac
       [ "$name" = part1 ] || continue
@@ -258,9 +260,10 @@ stamps() {
 }
 
 start() {
-  if [ -f CLAUDE.md ]; then man=CLAUDE.md; list=$(sed -n 's/^@\([^ ]*\).*/\1/p' CLAUDE.md)
+  # CR is taken off first, so a checkout with CRLF line ends reads the same paths (else none resolve and it passes on nothing)
+  if [ -f CLAUDE.md ]; then man=CLAUDE.md; list=$(tr -d '\r' < CLAUDE.md | sed -n 's/^@\([^ ]*\).*/\1/p')
   elif [ -f AGENTS.md ]; then man=AGENTS.md    # no import syntax there: the fenced block lists each file as a bullet
-    list=$(awk '/^<!-- BEGIN allostatik/ { f = 1 } /^<!-- END allostatik/ { f = 0 } f' AGENTS.md | sed -n 's/^- `\([^`]*\)`$/\1/p')
+    list=$(tr -d '\r' < AGENTS.md | awk '/^<!-- BEGIN allostatik/ { f = 1 } /^<!-- END allostatik/ { f = 0 } f' | sed -n 's/^- `\([^`]*\)`$/\1/p')
   else echo "no CLAUDE.md or AGENTS.md here, so no manifest to count from"; exit 2; fi
   bytes() { wc -c < "$1" | tr -d ' '; }
   total=$(bytes "$man"); k=0; missing=""
@@ -274,14 +277,16 @@ start() {
   n=0
   if [ -d "$A/decisions" ]; then
     [ -f "$A/scripts/build-index.sh" ] && n=$(sh "$A/scripts/build-index.sh" 2>/dev/null | wc -c | tr -d ' ')
-  elif [ -f "$A/decisions-and-observations-index.md" ]; then n=$(bytes "$A/decisions-and-observations-index.md")
-  else for f in "$A/decisions.md" "$A/observations.md"; do [ -f "$f" ] && n=$((n + $(bytes "$f"))); done
+  else                                           # the files shape: open step 4 reads its routine file at every open, then the record
+    [ -f "$A/routines/files-shape.md" ] && n=$(bytes "$A/routines/files-shape.md")
+    if [ -f "$A/decisions-and-observations-index.md" ]; then n=$((n + $(bytes "$A/decisions-and-observations-index.md")))
+    else for f in "$A/decisions.md" "$A/observations.md"; do [ -f "$f" ] && n=$((n + $(bytes "$f"))); done; fi
   fi
   total=$((total + n)); parts="$parts, the record $n"
   fig=$(awk -F'|' '/^<!-- END allostatik-part1/ { p = 1 } p && $2 ~ /^ *`start` *$/ {
     v = $3; gsub(/,/, "", v); if (match(v, /[0-9]+/)) { print substr(v, RSTART, RLENGTH); exit } }' "$A/workflow.md" 2>/dev/null)
   line="start: $total bytes ($parts)${missing:+; missing:$missing}"
-  [ -n "$fig" ] || { echo "$line; no figure recorded: Part 2 of $A/workflow.md has no Settings row \`start\`"; exit 2; }
+  [ -n "$fig" ] || { echo "$line; no figure recorded: add a Settings section to Part 2 of $A/workflow.md with the row | \`start\` | $total bytes |, or a figure the user chooses, to start the ratchet"; exit 2; }
   if [ "$total" -gt "$fig" ]; then
     echo "$line; grown past the $fig recorded: trim what grew, or record $total in Settings as the new figure"; exit 1
   fi

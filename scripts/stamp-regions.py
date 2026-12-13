@@ -309,12 +309,10 @@ class Region:
 
 
 def _points_at(project: Path, r: "Region") -> bool:
-    """Part 1 names this routine file, so the project needs it (0.5.0 on)."""
-    wf = project / REGIONS["part1"][0]
-    try:
-        return REGIONS[r.name][0] in read_text_strict(wf)
-    except (OSError, UnicodeDecodeError):
-        return False
+    """Part 1 names this routine file, so the project needs it (0.5.0 on). Part 1's own text, between
+    its markers, as check-entries.sh reads it: a note in Part 2 naming the file is the adopter's, not a pointer."""
+    p1 = Region("part1", project / REGIONS["part1"][0], REGIONS["part1"][1])
+    return bool(p1.body) and REGIONS[r.name][0] in p1.body
 
 
 def package_version(root: Path) -> str:

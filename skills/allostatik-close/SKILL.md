@@ -14,8 +14,8 @@ happens, in the right order, without shortcuts.
 
 ## Hard rules (these outrank helpfulness)
 
-1. **The project's `workflow.md` is authoritative, not this skill.** Its Part 2
-   may add close steps or skip rows; they apply.
+1. **The project's own routines are authoritative, not this skill.** Part 2 of
+   its `workflow.md` may add close steps or skip rows; they apply.
 2. **Order is load-bearing; the handoff is LAST.** Verify this session opened in
    the ledger → debrief → update canonical files → re-paste deployed
    surfaces → confirm it landed → mark the session closed in the ledger →
@@ -26,7 +26,7 @@ happens, in the right order, without shortcuts.
    omitting either leaves the next session's open unable to tell a clean finish
    from an abandoned one.
    In a project with lanes on, a lane does not run that order as written. The
-   file's "With lanes on:" sentences point at the lane routine
+   close's "With lanes on:" sentences point at the lane routine
    (`allostatik/workflow-lanes.md`), which says which sessions run the close,
    where the lane's file stands in for the ledger, and the order a lane runs
    from "confirm it landed" to its push. The wait for the merge and the lane's

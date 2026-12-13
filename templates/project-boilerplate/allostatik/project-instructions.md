@@ -9,7 +9,7 @@ Edit at the project-scope location above; sync to the paste destination per your
 
 ## Session rituals
 
-This project's current state lives in files in the `allostatik/` folder — not in these instructions, which describe the *system*, not where it currently is. On a filesystem surface (Claude Code, Cursor, Claude Desktop with file access) those files load from the repo, and `workflow.md` holds the full routines. These two rituals are the short version:
+This project's current state lives in files in the `allostatik/` folder — not in these instructions, which describe the *system*, not where it currently is. On a filesystem surface (Claude Code, Cursor, Claude Desktop with file access) those files load from the repo, and `workflow.md` holds the full routines, the rarely-run ones in `allostatik/routines/`. These two rituals are the short version:
 
 **Opening.** Before answering anything that depends on current state — "where are we," "what's next," the status of any work — load the `allostatik/` files if you don't already have them, then run the open checks: is the session log current (`sh allostatik/scripts/check-entries.sh fresh`, or `log.md`'s newest entry in the files shape; if it's behind, a prior close was skipped — backfill it before new work), and do the deployed surfaces still match canonical? Don't reconstruct state from these instructions alone.
 

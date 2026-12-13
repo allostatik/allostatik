@@ -1,8 +1,9 @@
 #!/bin/sh
 # allostatik init — places the allostatik/ template files into a project.
 # Mechanical only, by design: this script fetches REAL files and puts them in
-# the RIGHT place. The walkthrough that fills them stays in workflow.md's
-# first-run routine (greenfield) or its migrate routine (existing project) —
+# the RIGHT place. The walkthrough that fills them stays in the first-run
+# routine (greenfield) or the migrate routine (existing project), in
+# allostatik/routines/first-run.md —
 # run by whatever AI surface you use. Automate the mechanical; gate the meaningful.
 #
 # Usage:

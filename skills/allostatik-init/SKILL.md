@@ -1,6 +1,6 @@
 ---
 name: allostatik-init
-description: Set up Allostatik in a project — new or existing. Use when a user asks to install, set up, adopt, or migrate a project onto Allostatik, or asks to "run" the Allostatik repo. Places the real template files, then hands off to workflow.md's first-run or migrate routine.
+description: Set up Allostatik in a project — new or existing. Use when a user asks to install, set up, adopt, or migrate a project onto Allostatik, or asks to "run" the Allostatik repo. Places the real template files, then hands off to the project's first-run or migrate routine (`allostatik/routines/first-run.md`; before 0.5.0, in `workflow.md`).
 ---
 
 # allostatik-init — the conversational on-ramp
@@ -9,8 +9,8 @@ You are helping a person set Allostatik up in their project. Allostatik is not a
 runnable app: it is a folder of canonical context files plus session routines.
 "Installing" it means (1) placing the real template files, (2) deploying a
 pointer, (3) walking the person through filling the files. This skill covers
-the whole flow; the file-filling detail lives in `workflow.md` and stays
-authoritative there.
+the whole flow; the file-filling detail lives in `allostatik/routines/first-run.md` (before
+0.5.0, in `workflow.md`) and stays authoritative there.
 
 ## Hard rules (these outrank helpfulness)
 
@@ -26,7 +26,7 @@ authoritative there.
    it out before placing anything.
 3. **Placement is mechanical; filling is gated.** Prefer `init.sh` for
    placement (it fetches real files and verifies). Never fill the files by
-   bulk-writing — the walkthrough in `workflow.md` is where content gets made,
+   bulk-writing — the first-run walkthrough is where content gets made,
    with the person approving file by file.
 
 ## Flow

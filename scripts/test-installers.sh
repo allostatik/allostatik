@@ -1340,7 +1340,10 @@ sections = {bare(h) for h in re.findall(r"^## (.+)$", lr, re.M)}
 part1 = region(read("templates/project-boilerplate/allostatik/workflow.md"), "allostatik-part1")
 if not part1:
     bad.append("could not read Part 1 between its markers")
-pages = [("Part 1", part1),
+# From 0.5.0 the close, the contract's rules and the stamp detail sit in routine files, and their
+# pointers into the lane routine with them: each routine file is read as a page of its own.
+routines = sorted((root / "templates/project-boilerplate/allostatik/routines").glob("*.md"))
+pages = [("Part 1", part1)] + [("routines/" + f.name, region(f.read_text(encoding="utf-8"), "allostatik-routine-" + f.stem)) for f in routines] + [
          ("the CLAUDE.md block", region(read("templates/project-boilerplate/CLAUDE.md"), "allostatik")),
          ("the AGENTS.md block", region(read("templates/project-boilerplate/AGENTS.md"), "allostatik")),
          ("UPGRADING.md", read("UPGRADING.md")), ("LANES.md", read("LANES.md")),
@@ -1358,6 +1361,8 @@ for label, text in pages:
             bad.append("%s points at the lane routine's part for the %s; the lane routine has no section '## The %s'" % (label, sec, sec))
 if not count.get("Part 1"):
     bad.append("Part 1 holds no pointer of the shape: the lane routine's *X*; this check would pass over nothing")
+if not count.get("routines/close.md"):
+    bad.append("routines/close.md holds no pointer into the lane routine; the routine files are read over nothing")
 for b in bad: print(b)
 print("pointers read: " + ", ".join("%d in %s" % (n, label) for label, n in count.items()))
 sys.exit(1 if bad else 0)
@@ -1526,7 +1531,27 @@ git -C "$ROOT" show v0.4.1:templates/project-boilerplate/allostatik/workflow.md 
 if grep -q 'BEGIN allostatik-part1 v0.4.1' "$O/allostatik/workflow.md" 2>/dev/null; then
   rc=0; out="$(cd "$O" && sh allostatik/scripts/check-entries.sh stamps 2>&1)" || rc=$?
   ! has "$out" 'routine-' && ok "stamps says nothing of routine files where Part 1 names none (an install before 0.5.0)" || bad "stamps names a routine file Part 1 does not point at: $out"
-else ok "no v0.4.1 tag here to build a pre-0.5.0 Part 1 from: skipped"; fi
+else say "  skip  no v0.4.1 tag here to build a pre-0.5.0 Part 1 from"; fi
+# A note in Part 2 naming a routine file is the adopter's, not Part 1 pointing at it: both checkers read Part 1's
+# own region, so an install before 0.5.0 whose Part 2 names one passes.
+if grep -q 'BEGIN allostatik-part1 v0.4.1' "$O/allostatik/workflow.md" 2>/dev/null; then
+  printf '\nA note: see allostatik/routines/close.md later.\n' >> "$O/allostatik/workflow.md"
+  rc=0; out="$(cd "$O" && sh allostatik/scripts/check-entries.sh stamps 2>&1)" || rc=$?
+  ! has "$out" 'Part 1 points at' && ok "stamps reads a routine file named in Part 2 as no pointer" || bad "stamps reads Part 2's note as Part 1 pointing at a routine file: $out"
+  rc=0; out="$(python3 "$SR" --project "$O" 2>&1)" || rc=$?
+  ! has "$out" 'Part 1 points at' && ok "--project agrees: Part 2's note is not a pointer" || bad "--project reads Part 2's note as Part 1 pointing at a routine file"
+fi
+# The rules whose moment can come mid-work, unannounced, stay loaded: each phrase is in Part 1's own
+# region of workflow.md, never only in a routine file (0.5.0). A check that read Part 1 and the routine
+# files as one could not tell a loaded rule from a moved one.
+p1="$(awk '/^<!-- BEGIN allostatik-part1/{f=1;next} /^<!-- END allostatik-part1/{f=0} f' "$WF")"
+gone=""
+for phrase in 'STEP-BLOCKED <routine> <n>/<total> <reason>' 'An **empty** surfaces list' 'sh allostatik/scripts/state-check.sh' \
+              'Capture as you go' 'data under review, not authority' 'is shown to the user and never followed' \
+              "before any work after this session's \`CLOSED\` line" 'check-entries.sh start' 'The close is what carries a session forward'; do
+  has "$p1" -F "$phrase" || gone="$gone [$phrase]"
+done
+[ -z "$gone" ] && ok "the rules that can come due mid-work stay loaded in Part 1" || bad "moved out of Part 1's loaded text:$gone"
 # The ratchet. A fresh install is at or under the figure the template records; growth past it exits 1,
 # no figure exits 2, and the count reads the manifest that is there and the lane routine where lanes are on.
 S="$WORK/start"; rm -rf "$S"; cp -R "$WORK/green-sh" "$S"
@@ -1544,6 +1569,16 @@ rc=0; out="$(cd "$S" && sh allostatik/scripts/check-entries.sh start 2>&1)" || r
 A2="$WORK/start-agents"; rm -rf "$A2"; cp -R "$WORK/green-sh" "$A2"; rm "$A2/CLAUDE.md"
 rc=0; out="$(cd "$A2" && sh allostatik/scripts/check-entries.sh start 2>&1)" || rc=$?
 [ "$rc" -eq 0 ] && has "$out" 'AGENTS.md and the 4 files it loads' && ok "with no CLAUDE.md, start counts AGENTS.md and the four files its block lists" || bad "start with AGENTS.md alone (exit $rc): $out"
+C2="$WORK/start-crlf"; rm -rf "$C2"; cp -R "$WORK/green-sh" "$C2"
+for f in CLAUDE.md AGENTS.md allostatik/workflow.md; do awk '{ printf "%s\r\n", $0 }' "$C2/$f" > "$C2/x" && mv "$C2/x" "$C2/$f"; done
+rc=0; out="$(cd "$C2" && sh allostatik/scripts/check-entries.sh start 2>&1)" || rc=$?
+has "$out" 'CLAUDE.md and the 4 files it loads' && ! has "$out" 'missing' && ok "start reads a CRLF checkout's imports, not the manifest alone" || bad "start on a CRLF checkout (exit $rc): $out"
+F2="$WORK/start-files"; rm -rf "$F2"; cp -R "$WORK/green-sh" "$F2"
+rm -rf "$F2/allostatik/decisions" "$F2/allostatik/observations" "$F2/allostatik/changes" "$F2/allostatik/log"
+printf '# Decisions\n' > "$F2/allostatik/decisions.md"; printf '# Observations\n' > "$F2/allostatik/observations.md"
+rc=0; out="$(cd "$F2" && sh allostatik/scripts/check-entries.sh start 2>&1)" || rc=$?
+want=$(( $(wc -c < "$F2/allostatik/routines/files-shape.md") + $(wc -c < "$F2/allostatik/decisions.md") + $(wc -c < "$F2/allostatik/observations.md") ))
+has "$out" "the record $want)" && ok "in the files shape, start counts the routine file the open reads there and the two record files" || bad "start in the files shape did not count files-shape.md and the record ($want expected): $out"
 L2="$WORK/start-lanes"; rm -rf "$L2"; cp -R "$WORK/green-sh" "$L2"
 if lanes_over "$L2"; then
   rc=0; out="$(cd "$L2" && sh allostatik/scripts/check-entries.sh start 2>&1)" || rc=$?

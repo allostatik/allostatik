@@ -78,6 +78,7 @@ AGENTS.md
 allostatik/
   project-instructions.md   plan.md         vision.md
   workflow.md
+  routines/                                        routines read only at their moment
   decisions/   observations/   changes/   log/     one file per entry
   tasks/                                           one file per piece of work
   scripts/

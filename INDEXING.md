@@ -48,7 +48,7 @@ Delete the index. That is the whole reversal. Because nothing else was ever chan
 
 ## For the AI generating it
 
-The reference implementation is `scripts/make-index.py` in the tool's repo. **Read it for the format and produce the index yourself — never run it.** The upgrade contract's rule 3 forbids executing anything fetched from the tool's repo, and that covers this script like any other.
+The reference implementation is `scripts/make-index.py` in the tool's repo. **Read it for the format and produce the index yourself — never run it.** The upgrade contract's rule 3 (in `allostatik/routines/upgrade-contract.md` from 0.5.0) forbids executing anything fetched from the tool's repo, and that covers this script like any other.
 
 **The completeness check is already built into the generator** — it counts the record's
 entries independently of the index it just built and refuses to write a short one. That

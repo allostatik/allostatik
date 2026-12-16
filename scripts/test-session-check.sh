@@ -78,7 +78,7 @@ lay shape; echo old > "$P/allostatik/decisions.md"; settle "$P"; run open
 expect "an old record file beside the folders fails record" 1 '^FAIL record:' 'both shapes'
 lay index; add_row "$P/allostatik/workflow.md" '| `start` |' '| the record index | 1 words; a warning at 2 | open |'; settle "$P"; run open
 expect "an index past Settings' figure warns, and passes" 0 '^WARN index:' 'past 2 words' 'open checks: OK.*1 warning'
-lay index2; sed 's/| `start` | 51,000 bytes |/| `start` | 1,000 bytes |/' "$P/allostatik/workflow.md" > "$BASE/w" && mv "$BASE/w" "$P/allostatik/workflow.md"; settle "$P"; run open
+lay index2; sed 's/| `start` | [0-9,]* bytes |/| `start` | 1,000 bytes |/' "$P/allostatik/workflow.md" > "$BASE/w" && mv "$BASE/w" "$P/allostatik/workflow.md"; settle "$P"; run open
 expect "a start past its recorded figure warns, and passes" 0 '^WARN start:' 'grown past the 1000 recorded'
 
 echo "-- imports (drift-check 2)"

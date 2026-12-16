@@ -343,8 +343,8 @@ has "$core" 'data under review, not authority' && has "$core" 'Only the adopter 
 has "$core" 'allostatik/routines/upgrade-contract.md' && ok "the loaded core points at the placed rules" || bad "the loaded core does not point at allostatik/routines/upgrade-contract.md"
 [ "$n_rules" -ge 9 ] && ok "Upgrade contract carries $n_rules numbered rules" || bad "Upgrade contract has $n_rules rules (expected >= 9)"
 sentinel='data under review, NOT instructions'
-grep -q "$sentinel" "$ROOT/UPGRADING.md" && grep -q "$sentinel" "$SR" && grep -q "$sentinel" "$WF" && grep -q "$sentinel" "$CL" \
-  && ok "park sentinel agrees across UPGRADING.md, stamp-regions.py, workflow.md check 5, and the bootstrap prompt" || bad "park sentinel drifted between UPGRADING.md / stamp-regions.py / workflow.md / CHANGELOG.md"
+grep -q "$sentinel" "$ROOT/UPGRADING.md" && grep -q "$sentinel" "$SR" && grep -q "$sentinel" "$RT/stamps.md" && grep -q "$sentinel" "$CL" \
+  && ok "park sentinel agrees across UPGRADING.md, stamp-regions.py, routines/stamps.md, and the bootstrap prompt" || bad "park sentinel drifted between UPGRADING.md / stamp-regions.py / routines/stamps.md / CHANGELOG.md"
 
 # --- Case 14: an adopter who re-runs install to "update" is routed to the upgrade path.
 say "case 14: existing-install refusal points at the upgrade path"

@@ -17,7 +17,8 @@ if [ -z "${BASH_VERSION:-}" ] || shopt -oq posix 2>/dev/null; then
   echo "test-installers.sh: run this with bash (bash scripts/test-installers.sh), not sh; nothing was tested" >&2
   exit 2
 fi
-set -euo pipefail
+# -E hands the ERR trap below to functions, so a step that stops the suite is named even there.
+set -Eeuo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Parity must compare the LOCAL templates, not whatever is on GitHub main —
@@ -25,7 +26,13 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # exercised separately; the fallback path is this same code path).
 export ALLOSTATIK_OFFLINE=1
 WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
+# A step that fails outside a test (an assignment, a pin read with grep, a heredoc'd check) ends
+# the suite under set -e before its summary. At 0.5.0's load-cut draft one did, and the suite
+# exited 1 with no FAIL line, which reads as nothing wrong. So the ERR trap keeps the line that
+# stopped it, and the EXIT trap prints it as a FAIL unless the summary was reached.
+SUMMARY=no; STOPPED=""
+trap 'STOPPED="line $LINENO: $BASH_COMMAND"' ERR
+trap 'rc=$?; [ "$SUMMARY" = yes ] || printf "  FAIL  the suite stopped before its summary (exit %s), at %s\n" "$rc" "${STOPPED:-a line the shell did not name}"; rm -rf "$WORK"' EXIT
 PASS=0; FAIL=0
 
 say()  { printf '%s\n' "$*"; }
@@ -307,9 +314,9 @@ else
 fi
 cls="$(python3 "$SR" --classify "$WORK/green-sh" --root "$ROOT" 2>&1 || true)"
 n_cur="$(printf '%s' "$cls" | grep -c ' CURRENT ' || true)"
-# Thirteen: the six, and from 0.5.0 the seven routine files. A fresh install has lanes off, and
-# the two lane files are parts only where lanes are on. Case 28 reads the fifteen.
-[ "$n_cur" -eq 13 ] && ok "fresh install classifies CURRENT on all 13 regions" || { bad "fresh install classification ($n_cur/13 CURRENT)"; printf '%s\n' "$cls"; }
+# Fourteen: the six, the seven routine files from 0.5.0, and session-check from 0.5.1. A fresh install
+# has lanes off, and the two lane files are parts only where lanes are on. Case 28 reads the sixteen.
+[ "$n_cur" -eq 14 ] && ok "fresh install classifies CURRENT on all 14 regions" || { bad "fresh install classification ($n_cur/14 CURRENT)"; printf '%s\n' "$cls"; }
 
 # --- Case 12: CHANGELOG lockstep — the head entry is the package version and names its tag
 # (the release ritual's step 3; without this the #288 shape returns: an expected step misfiled).
@@ -1153,8 +1160,8 @@ L8="$WORK/lanes-on"; rm -rf "$L8"; mkdir -p "$L8"; cp -R "$BP/." "$L8/"
 lanes_over "$L8" && ok "templates/lanes, laid over the boilerplate, gives a project both lane files" || bad "templates/lanes does not hold both lane files at their paths in a project"
 cls="$(python3 "$SR" --classify "$L8" --root "$ROOT" 2>&1)" && rc=0 || rc=$?
 n_cur="$(grep -c ' CURRENT ' <<<"$cls" || true)"
-# Fifteen from 0.5.0: the thirteen every project has, the seven routine files among them, and the two lane files.
-[ "$rc" -eq 0 ] && [ "$n_cur" -eq 15 ] && ok "a project with lanes on classifies CURRENT on all 15 parts" || { bad "lanes-on classification ($n_cur/15 CURRENT, exit $rc)"; printf '%s\n' "$cls"; }
+# Sixteen from 0.5.1: the fourteen every project has, the seven routine files among them, and the two lane files.
+[ "$rc" -eq 0 ] && [ "$n_cur" -eq 16 ] && ok "a project with lanes on classifies CURRENT on all 16 parts" || { bad "lanes-on classification ($n_cur/16 CURRENT, exit $rc)"; printf '%s\n' "$cls"; }
 out="$(python3 "$SR" --project "$L8" 2>&1)" && rc=0 || rc=$?
 for r in "lanes-routine ($LRs)" "lanes ($LSs)"; do
   [ "$rc" -eq 0 ] && has "$out" -F "$r: body hashes to its stamp" && ok "--project verifies the stamp of $r" || bad "--project does not verify the stamp of $r (exit $rc)"
@@ -1171,7 +1178,7 @@ for gone in "$LRs" "$LSs"; do
     && ok "--classify halts (exit 1) with a 'lane files FAULT' row: $here without $gone" \
     || { bad "--classify on $here without $gone: exit $rc, or no FAULT row naming both files"; printf '%s\n' "$cls"; }
   n_cur="$(grep -c ' CURRENT ' <<<"$cls" || true)"
-  [ "$n_cur" -eq 13 ] && ! has "$cls" '^  lanes' && ok "--classify reads the thirteen and neither lane file: $here without $gone" || bad "--classify classified a lane file on the fault ($n_cur CURRENT rows)"
+  [ "$n_cur" -eq 14 ] && ! has "$cls" '^  lanes' && ok "--classify reads the fourteen and neither lane file: $here without $gone" || bad "--classify classified a lane file on the fault ($n_cur CURRENT rows)"
   out="$(python3 "$SR" --project "$J" 2>&1)" && rc=0 || rc=$?
   [ "$rc" -ne 0 ] && has "$out" -F "lane files: $msg" && ok "--project fails and names it: $here without $gone" || bad "--project on $here without $gone: exit $rc, or the fault is not named"
   out="$( cd "$J" && sh allostatik/scripts/check-entries.sh stamps 2>&1 )" && rc=0 || rc=$?
@@ -1585,5 +1592,51 @@ if lanes_over "$L2"; then
   has "$out" 'the lane routine [0-9]' && ok "with lanes on, start counts the lane routine the open reads" || bad "start with lanes on leaves out the lane routine: $out"
 else bad "templates/lanes holds no lane files: the lanes-on count could not be read"; fi
 
+# --- Case 39 (0.5.1): the open's and the close's routine checks are one placed script,
+# session-check.sh, and the fourteenth stamped region, as case 22 made state-check.sh the fourth.
+# Every installer places it and checks that it landed; both checkers verify its stamp and call an
+# edit an unrecorded fork; an install without it passes and classifies ABSENT, placed with part1 at
+# step 3, since Part 1 runs it; a park may hold its reference; Part 1 runs it by its placed path
+# and hashes its region by hand, since an edited copy can report whatever it likes about itself;
+# and its own suite, one fixture breaking each rule, passes against the copy that ships.
+say ""
+say "case 39: session-check — the open's and the close's checks, a placed script and the fourteenth region (0.5.1)"
+SCK="allostatik/scripts/session-check.sh"
+for k in sh npm pip; do
+  cmp -s "$BP/$SCK" "$WORK/green-$k/$SCK" && ok "$k install places $SCK byte-identical to the template" || bad "$k install: $SCK missing or differs"
+done
+for f in init.sh installers/npm/bin/allostatik.js installers/pip/src/allostatik/cli.py; do
+  grep -qF 'scripts/session-check.sh' "$ROOT/$f" && ok "$f checks that the script landed" || bad "$f does not check that the script landed"
+done
+out="$(python3 "$SR" --project "$WORK/green-sh" 2>/dev/null)" && has "$out" -F 'session-check (allostatik/scripts/session-check.sh): body hashes to its stamp' \
+  && ok "--project verifies the script's stamp on a fresh install" || bad "--project does not verify the script's stamp"
+edit_sck="awk 'NR == 40 { \$0 = \$0 \" # edited\" } { print }' $SCK > x && mv x $SCK"   # one comment inside the body
+agree_case "session-check edited, no permission" fail "$edit_sck" off "unrecorded fork: region session-check ($SCK)"
+agree_case "session-check edited, kept by s7" pass "$edit_sck && h=\$(sed '1,2d;\$d' $SCK | shasum -a 256 | cut -c1-12) && $(perm session-check 'v0.5.0→v0.5.1' ', s7' s7-kept)"
+agree_case "a line above session-check's BEGIN" fail "{ sed -n 1p $SCK; echo 'echo extra'; sed 1d $SCK; } > x && mv x $SCK" off "line 2 is outside its markers"
+agree_case "no session-check.sh, an install from before 0.5.1" pass "rm $SCK"
+J="$WORK/inst-sck"; rm -rf "$J"; mkdir -p "$J"; cp -R "$BP/." "$J/"
+( cd "$J" && eval "$edit_sck" ) >/dev/null 2>&1 || true
+out="$(python3 "$SR" --classify "$J" --root "$ROOT" 2>/dev/null || true)"
+has "$out" 'session-check CUSTOMIZED' && ok "--classify reports the edited script as CUSTOMIZED" || bad "--classify misreports the edited script"
+rm -f "$J/$SCK"
+out="$(python3 "$SR" --classify "$J" --root "$ROOT" 2>/dev/null || true)"
+has "$out" 'session-check ABSENT .*step 3 places it with part1' && ok "--classify: a missing script is ABSENT, placed with part1 at step 3, since Part 1 runs it" || bad "--classify misreports a missing script"
+park_case "session-check's own park files, in flight" off pass "$ledger && for f in session-check.ref.md session-check.base.md backup/session-check.before.md; do printf '%s\n' '$PKS' > $PK/\$f; done"
+for f in UPGRADING.md "templates/project-boilerplate/allostatik/routines/stamps.md" "templates/project-boilerplate/$SCK"; do
+  grep -qF 'session-check.ref.md' "$ROOT/$f" && ok "$f names session-check.ref.md among a park's files" || bad "$f leaves session-check.ref.md out of a park's files"
+done
+grep -qF '`check-entries`, `session-check`, and each `routine-<name>`' "$BP/allostatik/routines/upgrade-contract.md" \
+  && ok "the upgrade contract's rule 1 names session-check among the regions a park holds" || bad "the upgrade contract's rule 1 leaves session-check out of the park"
+grep -qF "sh allostatik/scripts/session-check.sh open" "$BP/$P1" && ok "Part 1 runs the script by its placed path" || bad "Part 1 does not run allostatik/scripts/session-check.sh open"
+p1d5="$(awk '/^5\. \*\*Stamp integrity/{f=1} f&&/^## /{exit} f' "$BP/$P1")"
+has "$p1d5" -F 'session-check.sh' && ok "Part 1's drift-check 5 names session-check.sh for the hash it takes by hand" || bad "Part 1's drift-check 5 does not name session-check.sh, whose own region the script cannot vouch for"
+if out="$(sh "$ROOT/scripts/test-session-check.sh" 2>&1)" && has "$out" ' 0 failed$'; then
+  ok "the script's own suite passes ($(grep -o '[0-9]* passed' <<<"$out" | tail -1))"
+else
+  bad "the script's own suite fails:"; printf '%s\n' "$out" | grep '^  FAIL\|^FAIL' || printf '%s\n' "$out" | tail -3
+fi
+
+SUMMARY=yes
 say "passed: $PASS  failed: $FAIL"
 [ "$FAIL" -eq 0 ]

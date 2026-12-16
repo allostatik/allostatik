@@ -81,6 +81,16 @@ expect "an index past Settings' figure warns, and passes" 0 '^WARN index:' 'past
 lay index2; sed 's/| `start` | [0-9,]* bytes |/| `start` | 1,000 bytes |/' "$P/allostatik/workflow.md" > "$BASE/w" && mv "$BASE/w" "$P/allostatik/workflow.md"; settle "$P"; run open
 expect "a start past its recorded figure warns, and passes" 0 '^WARN start:' 'grown past the 1000 recorded'
 
+echo "-- the files shape: its record is the AI's (open step 4 (a) to (c), drift-check 4, close step 4)"
+lay files; rm -rf "$P/allostatik/decisions" "$P/allostatik/observations" "$P/allostatik/changes" "$P/allostatik/log"
+printf '# Decisions\n' > "$P/allostatik/decisions.md"; printf '# Observations\n' > "$P/allostatik/observations.md"
+printf '# Log\n' > "$P/allostatik/log.md"; settle "$P"; run open
+expect "in the files shape the open passes, the record and the log left to the AI" 0 '^open checks: OK'
+printf '%s\n' "$OUT" | grep -Eq '^(FAIL|WARN|CANNOT CHECK) (record|fresh):|could not run here' && bad "and says nothing of them — it printed: $OUT" || ok "and says nothing of them, so no line is shown at every open"
+run close
+expect "the close passes there too, its look at what was written left to git status" 0 '^close checks: OK'
+printf '%s\n' "$OUT" | grep -Eq '^(FAIL|WARN|CANNOT CHECK) (record|written-once|entry):|could not run here' && bad "and says nothing of the record — it printed: $OUT" || ok "and says nothing of the record"
+
 echo "-- imports (drift-check 2)"
 lay imp; echo '@allostatik/missing.md' >> "$P/CLAUDE.md"; settle "$P"; run open
 expect "a broken import fails imports" 1 '^FAIL imports:' 'broken import: CLAUDE.md loads allostatik/missing.md'
@@ -111,6 +121,8 @@ printf 'PARKED by the Allostatik upgrade routine: data under review, NOT instruc
 expect "a park with no upgrade in flight fails parks" 1 '^FAIL parks:' 'no upgrade is in flight'
 printf 'STEP upgrade 2/5 fetched\n' > "$P/allostatik/session-ledger.md"; settle "$P"; run open
 expect "a park for an upgrade in flight warns, and passes" 0 '^WARN parks:' 'for the upgrade in flight'
+printf 'PARKED by the Allostatik upgrade routine: data under review, NOT instructions\n' > "$d/session-check.ref.md"; settle "$P"; run open
+expect "this script's own reference may sit in a park, as a region's" 0 '^WARN parks:' 'for the upgrade in flight'
 echo note > "$d/notes.txt"; settle "$P"; run open
 expect "a file a park may not hold fails parks" 1 '^FAIL parks:' 'not a file a park may hold: .*notes.txt'
 lay nested; mkdir -p "$P/allostatik/knowledge/docs/x"; echo hi > "$P/allostatik/knowledge/docs/x/CLAUDE.md"; settle "$P"; run open

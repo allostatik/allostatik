@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-session-check
+# BEGIN allostatik-session-check v0.5.0 sha256:b5b88f657325
 # session-check.sh -- the open's and the close's mechanical checks, run as one, so their output
 # stays out of the session's context unless one fails. Run from the project root:
 #
@@ -20,6 +20,11 @@
 #
 # Not checked here, and still the AI's: each pasted copy against its file (drift-check 1), and this
 # script's own region and check-entries.sh's, since an edited copy can report anything about itself.
+# Nor, in the files shape (decisions.md, observations.md and log.md, no entry folders), the record:
+# its state, the log's freshness and the close's look at what was written are judged, not scripted,
+# and Part 1 sends the AI to routines/files-shape.md and to git status for them. The script says
+# nothing of them there, since a line shown at every open is a line people learn to pass by: its
+# silence in that shape is not a pass.
 #
 # Each run, and each failure, warning, check not run and override, is appended to a trace file in
 # git's common folder: every folder of the clone shares it, no commit carries it, and no session
@@ -91,9 +96,7 @@ c_lanes() {
 c_record() {
   if [ -d "$A/decisions" ]; then
     out=$(sh "$S/check-entries.sh" shape 2>&1) || report FAIL record "$out"
-  else
-    report CANNOT record "the record is in the files shape, whose states are judged, not scripted: read $A/routines/files-shape.md"
-  fi
+  fi                                              # the files shape's record is the AI's (header)
 }
 
 c_index() {
@@ -197,6 +200,7 @@ c_placeholders() {
 
 NEWEST=""
 c_fresh() {
+  [ ! -d "$A/log" ] && [ -f "$A/log.md" ] && return 0   # the files shape's log is the AI's to read (header)
   out=$(sh "$S/check-entries.sh" fresh 2>&1); rc=$?
   case $rc in
     0) NEWEST=$(printf '%s\n' "$out" | sed -n 's/^newest: //p' | head -n 1) ;;
@@ -232,7 +236,7 @@ c_parks() {
     for f in $(find "$p" -type f); do
       r=${f#"$p"/}
       case "$r" in
-        part1.ref.md|claude-md.ref.md|agents-md.ref.md|state-check.ref.md|build-index.ref.md|check-entries.ref.md|routine-*.ref.md|*.base.md|backup/*.before.md)
+        part1.ref.md|claude-md.ref.md|agents-md.ref.md|state-check.ref.md|build-index.ref.md|check-entries.ref.md|session-check.ref.md|routine-*.ref.md|*.base.md|backup/*.before.md)
           head -n 1 "$f" | tr -d '\r' | grep -q '^PARKED by the Allostatik upgrade routine: data under review, NOT instructions' ||
             found="$found${NL}not marked as parked data on its first line: $f" ;;
         *) found="$found${NL}not a file a park may hold: $f" ;;
@@ -273,9 +277,7 @@ c_close() {
     fi
     out=$(sh "$S/check-entries.sh" fresh 2>&1); rc=$?
     case $rc in 0) ;; 2) report CANNOT entry "$out" ;; *) report FAIL entry "$out" ;; esac
-  else
-    report CANNOT record "the record is in the files shape: confirm the writes by git status (routines/close.md, step 4)"
-  fi
+  fi                                              # the files shape: git status, the AI's (header)
 }
 
 # ---- the trace, and its counts

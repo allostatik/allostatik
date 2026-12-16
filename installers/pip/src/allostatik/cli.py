@@ -46,6 +46,7 @@ CORE_FILES = [
     "changes/README.md",
     "scripts/build-index.sh",
     "scripts/check-entries.sh",
+    "scripts/session-check.sh",
     "vision.md",
     "workflow.md",
     "routines/about.md",

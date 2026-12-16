@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-check-entries v0.5.0 sha256:f9f6904446a3
+# BEGIN allostatik-check-entries v0.5.0 sha256:054b72863fd3
 # check-entries.sh -- checks on a record kept as one file per entry (D367, D372, D373).
 # Run from the project root:  sh allostatik/scripts/check-entries.sh MODE [ARGS]
 #
@@ -37,9 +37,9 @@
 #                            whole; and, as un-runnable rather than passed, when no sha256
 #                            tool gives a hash (s152). It checks its own region too, but an edited
 #                            copy can report anything about itself, so Part 1 states a command that
-#                            hashes this script's region without it. The regions are thirteen, and
+#                            hashes this script's region without it. The regions are fourteen, and
 #                            two more where lanes are on: workflow-lanes.md and scripts/lanes.sh.
-#                            Seven of the thirteen are the routine files under routines/ (0.5.0),
+#                            Seven of the fourteen are the routine files under routines/ (0.5.0),
 #                            each its whole file, as the lane routine is; one that Part 1 names and
 #                            the project lacks fails, and an install from before 0.5.0 has none.
 #                            Lanes are on where the project holds lanes.sh, and with lanes off the
@@ -193,7 +193,7 @@ stamps() {
   bad=0
   set -- "part1 $A/workflow.md html" "claude-md CLAUDE.md html" "agents-md AGENTS.md html" \
          "state-check $A/scripts/state-check.sh sh" "build-index $A/scripts/build-index.sh sh" \
-         "check-entries $A/scripts/check-entries.sh sh"
+         "check-entries $A/scripts/check-entries.sh sh" "session-check $A/scripts/session-check.sh sh"
   for r in about close files-shape first-run offer-lanes stamps upgrade-contract; do
     set -- "$@" "routine-$r $A/routines/$r.md html"   # the routine files, each its whole file (0.5.0)
   done

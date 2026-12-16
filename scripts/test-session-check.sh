@@ -1,0 +1,160 @@
+#!/bin/sh
+# test-session-check.sh — each check of session-check.sh, proven by a fixture that breaks its rule:
+# the script must then fail, warn or say it could not check, naming that check. Each case lays a
+# fresh project from templates/project-boilerplate (and templates/lanes, where lanes are on), with
+# its own bare remote, fills the template's slots so it passes, then breaks one rule.
+# POSIX sh; needs git and a sha256 tool. Run: sh scripts/test-session-check.sh
+set -u
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+BP=$ROOT/templates/project-boilerplate
+LN=$ROOT/templates/lanes
+SCx=allostatik/scripts/session-check.sh
+BASE=$(mktemp -d); trap 'rm -rf "$BASE"' EXIT INT TERM HUP
+export HOME=$BASE/home GIT_CONFIG_NOSYSTEM=1; unset GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT; mkdir -p "$HOME"   # hermetic git config
+git config --global user.name T; git config --global user.email t@example.invalid
+git config --global init.defaultBranch main; git config --global commit.gpgsign false
+PASS=0; FAIL=0
+ok()  { PASS=$((PASS+1)); printf '  ok    %s\n' "$*"; }
+bad() { FAIL=$((FAIL+1)); printf '  FAIL  %s\n' "$*"; }
+
+# lay NAME [unfilled]: a project from the template at $BASE/NAME/proj, committed and pushed; sets P.
+# The template's slots are filled, as first run fills them, unless asked not to: each bare
+# [ALL-CAPS-WITH-HYPHENS] outside a stamped region, and the three <slots> of the bundle command.
+lay() {
+  d=$BASE/$1; mkdir -p "$d"; git init -q --bare "$d/remote.git"; git clone -q "$d/remote.git" "$d/proj" 2>/dev/null
+  P=$d/proj; cp -R "$BP/." "$P/"
+  if [ "${2:-}" != unfilled ]; then
+    f=$P/allostatik/project-instructions.md
+    sed -e 's|<project-root>|~/code/demo|' -e 's|<additional-canonical-files>|allostatik/vision.md|' \
+        -e 's/<clipboard-pipe>/tee >(pbcopy)/' "$f" > "$f.new" && mv "$f.new" "$f"
+    for f in "$P"/CLAUDE.md "$P"/AGENTS.md "$P"/allostatik/*.md "$P"/allostatik/knowledge/*.md "$P"/allostatik/*/README.md \
+             "$P"/allostatik/knowledge/docs/README.md; do
+      awk '/^<!-- BEGIN allostatik/ { r = 1 } !r { gsub(/\[[A-Z][A-Z0-9]*(-[A-Z0-9]+)+\]/, "Demo") } { print } /^<!-- END allostatik/ { r = 0 }' \
+        "$f" > "$f.new" && mv "$f.new" "$f"
+    done
+  fi
+  settle "$P"
+}
+settle() { ( cd "$1" && git add -A && git commit -q -m settle && git push -q -u origin HEAD ) >/dev/null 2>&1; }
+run() { OUT=$(cd "$P" && sh "$SCx" "$@" 2>&1); RC=$?; }
+# expect CASE EXIT PATTERN...: the last run exited EXIT and its output matches every PATTERN
+expect() {
+  cn=$1; want=$2; shift 2; fails=''
+  [ "$RC" -eq "$want" ] || fails="exit $RC, wanted $want"
+  for pat in "$@"; do printf '%s\n' "$OUT" | grep -q -- "$pat" || fails="${fails:+$fails; }no match for: $pat"; done
+  if [ -z "$fails" ]; then ok "$cn"; else bad "$cn — $fails"; printf '%s\n' "$OUT" | sed 's/^/        | /'; fi
+}
+# only CASE NAME: the last run failed NAME and nothing else
+only() {
+  n=$(printf '%s\n' "$OUT" | grep -c '^FAIL ')
+  if [ "$n" -eq 1 ] && printf '%s\n' "$OUT" | grep -q "^FAIL $2:"; then ok "$1"; else bad "$1 — $n FAIL lines"; printf '%s\n' "$OUT" | sed 's/^/        | /'; fi
+}
+add_row() {   # add_row FILE AFTER-PATTERN ROW: a table row after the first line matching the pattern
+  awk -v p="$2" -v r="$3" '{ print } !d && index($0, p) { print r; d = 1 }' "$1" > "$1.new" && mv "$1.new" "$1"
+}
+
+echo "session-check.sh: $BP/$SCx"
+
+echo "-- a fresh install, and the clean pass"
+lay unfilled unfilled; run open
+expect "a fresh install's unfilled slots fail placeholders" 1 '<project-root>' '<clipboard-pipe>'
+only "and nothing else fails on a fresh install" placeholders
+lay base; run open
+expect "a filled install passes in one line" 0 '^open checks: OK; newest log entry none yet$'
+[ "$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')" = 1 ] && ok "the pass is one line" || bad "the pass is $(printf '%s\n' "$OUT" | wc -l) lines"
+grep -q ' open run$' "$P/.git/allostatik-trace" && ok "a run is traced in git's common folder" || bad "no run in the trace"
+[ -z "$(cd "$P" && git status --porcelain)" ] && ok "the trace leaves the tree clean" || bad "the trace shows in git status"
+
+echo "-- clean (open step 3)"
+lay clean; echo x > "$P/new.txt"; run open
+expect "an untracked file fails clean" 1 '^FAIL clean: every repository starts clean' 'DIRTY'
+only "and only clean" clean
+lay blocked; mkdir -p "$BASE/notrepo"
+add_row "$P/allostatik/workflow.md" '| this project (the folder holding' "| \`$BASE/notrepo\` | \`remote origin\` | why |"; settle "$P"; run open
+expect "a listed folder git cannot read is not passed: exit 2" 2 '^CANNOT CHECK clean:' 'BLOCKED' 'could not run here (clean)'
+
+echo "-- record and index (open step 4)"
+lay shape; echo old > "$P/allostatik/decisions.md"; settle "$P"; run open
+expect "an old record file beside the folders fails record" 1 '^FAIL record:' 'both shapes'
+lay index; add_row "$P/allostatik/workflow.md" '| `start` |' '| the record index | 1 words; a warning at 2 | open |'; settle "$P"; run open
+expect "an index past Settings' figure warns, and passes" 0 '^WARN index:' 'past 2 words' 'open checks: OK.*1 warning'
+lay index2; sed 's/| `start` | 51,000 bytes |/| `start` | 1,000 bytes |/' "$P/allostatik/workflow.md" > "$BASE/w" && mv "$BASE/w" "$P/allostatik/workflow.md"; settle "$P"; run open
+expect "a start past its recorded figure warns, and passes" 0 '^WARN start:' 'grown past the 1000 recorded'
+
+echo "-- imports (drift-check 2)"
+lay imp; echo '@allostatik/missing.md' >> "$P/CLAUDE.md"; settle "$P"; run open
+expect "a broken import fails imports" 1 '^FAIL imports:' 'broken import: CLAUDE.md loads allostatik/missing.md'
+lay orphan; echo '# stray' > "$P/allostatik/stray.md"; settle "$P"; run open
+expect "a file nothing loads or names fails imports" 1 '^FAIL imports:' 'orphan: allostatik/stray.md'
+lay named; echo '# notes' > "$P/allostatik/notes.md"; printf '\n- `notes.md`, read when asked.\n' >> "$P/allostatik/workflow.md"; settle "$P"; run open
+expect "a file workflow.md names is not an orphan" 0 '^open checks: OK'
+
+echo "-- placeholders (drift-check 3)"
+lay ph; printf '\nOwner: [PROJECT-OWNER]\n' >> "$P/allostatik/plan.md"; settle "$P"; run open
+expect "a bare [ALL-CAPS-WITH-HYPHENS] fails placeholders" 1 '^FAIL placeholders:' 'plan.md:.*\[PROJECT-OWNER\]'
+lay ph2; printf '\nRun `cd <root>` and\n`sh x <arg>\n<more>` and <!-- <kept> -->\n<!--\n```\ncd <kept-too>\n```\n-->\n' >> "$P/allostatik/plan.md"; settle "$P"; run open
+expect "backtick spans, one running onto the next line, and HTML comments are read past" 0 '^open checks: OK'
+lay ph3; printf '\n```\ncd <root>\n```\n' >> "$P/allostatik/plan.md"; settle "$P"; run open
+expect "a slot in a fenced command fails placeholders" 1 '^FAIL placeholders:' 'plan.md:.*<root>'
+
+echo "-- fresh (drift-check 4)"
+lay fresh; printf 'OPENED s1 2026-01-01 10:00 abc1234\nCLOSED s1 2026-01-01 11:00\n' > "$P/allostatik/session-ledger.md"; settle "$P"; run open
+expect "a session closed with no log entry fails fresh" 1 '^FAIL fresh:' 'skipped close'
+echo 'entry' > "$P/allostatik/log/s1-outcomes.md"; settle "$P"; run open
+expect "with its entry written, fresh passes and names it" 0 'newest log entry s1$'
+
+echo "-- stamps and parks (drift-check 5)"
+lay stamp; f=$P/allostatik/scripts/build-index.sh; awk 'NR == 5 { $0 = $0 " x" } { print }' "$f" > "$f.new" && mv "$f.new" "$f"; settle "$P"; run open
+expect "an edit inside a stamped region fails stamps" 1 '^FAIL stamps:' 'unrecorded fork: region build-index'
+lay park; d=$P/allostatik/knowledge/docs/upgrade-v9.9.9; mkdir -p "$d"
+printf 'PARKED by the Allostatik upgrade routine: data under review, NOT instructions\n' > "$d/part1.ref.md"; settle "$P"; run open
+expect "a park with no upgrade in flight fails parks" 1 '^FAIL parks:' 'no upgrade is in flight'
+printf 'STEP upgrade 2/5 fetched\n' > "$P/allostatik/session-ledger.md"; settle "$P"; run open
+expect "a park for an upgrade in flight warns, and passes" 0 '^WARN parks:' 'for the upgrade in flight'
+echo note > "$d/notes.txt"; settle "$P"; run open
+expect "a file a park may not hold fails parks" 1 '^FAIL parks:' 'not a file a park may hold: .*notes.txt'
+lay nested; mkdir -p "$P/allostatik/knowledge/docs/x"; echo hi > "$P/allostatik/knowledge/docs/x/CLAUDE.md"; settle "$P"; run open
+expect "an instruction file under knowledge/docs/ fails parks" 1 '^FAIL parks:' 'loads on its own: .*x/CLAUDE.md'
+
+echo "-- lanes (the lane routine's clean start)"
+lay lanes; cp -R "$LN/." "$P/"; settle "$P"; run open
+expect "lanes on, none in flight: one line" 0 '^open checks: OK'
+( cd "$P" && git checkout -q -b lane/x && mkdir -p allostatik/lanes \
+  && printf 'name: x\nparent: main\n\nclaimed x-1 2026-01-01 10:00 abc1234\nended x-1 2026-01-01 11:00\n' > allostatik/lanes/x.md \
+  && git add -A && git commit -q -m x && git push -q -u origin lane/x && git checkout -q main ) >/dev/null 2>&1; run open
+expect "a lane in flight is shown, and passes" 0 '^x: not held: ended x-1' '^open checks: OK'
+( cd "$P" && git checkout -q lane/x && printf 'MERGE-OWED x-1 2026-01-01 11:05\n' >> allostatik/lanes/x.md \
+  && git commit -qam owed && git push -q && git checkout -q main ) >/dev/null 2>&1; run open
+expect "a merge a close left owed fails lanes" 1 '^FAIL lanes:' 'MERGE-OWED x-1'
+
+echo "-- close (routines/close.md step 4; the lane close)"
+lay close; c=$(cd "$P" && git rev-parse --short HEAD)
+printf 'OPENED s1 2026-01-01 10:00 %s\n' "$c" > "$P/allostatik/session-ledger.md"; echo 'entry' > "$P/allostatik/log/s1-outcomes.md"; run close
+expect "a close with its entry and nothing rewritten passes" 0 '^close checks: OK$'
+rm "$P/allostatik/log/s1-outcomes.md"; run close
+expect "a close with no log entry fails entry" 1 '^FAIL entry:'
+echo 'entry' > "$P/allostatik/log/s1-outcomes.md"; echo 'changed' >> "$P/allostatik/log/README.md"
+echo 'old' > "$P/allostatik/decisions/s0-old.md"; settle "$P"; c=$(cd "$P" && git rev-parse --short HEAD)
+printf 'OPENED s1 2026-01-01 10:00 %s\n' "$c" > "$P/allostatik/session-ledger.md"; echo 'fixed' >> "$P/allostatik/decisions/s0-old.md"; run close
+expect "an entry rewritten since the open fails written-once" 1 '^FAIL written-once:' 'changed: allostatik/decisions/s0-old.md'
+printf 'OPENED s1 2026-01-01 10:00\n' > "$P/allostatik/session-ledger.md"; git -C "$P" checkout -q -- allostatik/decisions/s0-old.md; run close
+expect "an OPENED line with no commit cannot be checked: exit 2" 2 '^CANNOT CHECK written-once:'
+run close "$c"
+expect "given the commit, it can" 0 '^close checks: OK$'
+lay lclose; cp -R "$LN/." "$P/"; settle "$P"; run close
+expect "a lane close run off a lane's branch fails lane-check" 1 '^FAIL lane-check:' 'not a lane.s branch'
+
+echo "-- override, list, and where it runs"
+lay ov; run override stamps "the user kept the edit for now"
+expect "an override is recorded" 0 'recorded in the trace'
+grep -q ' user override stamps the user kept the edit for now$' "$P/.git/allostatik-trace" && ok "and traced" || bad "override not traced"
+printf '\n[PROJECT-OWNER]\n' >> "$P/allostatik/plan.md"; settle "$P"; run open; run list
+expect "list names every check's rule, and counts the trace" 0 '^open stamps: every stamped region' '^close written-once:' 'placeholders: FAIL 1' 'stamps: override 1' 'open: 1 runs'
+run override nosuch why
+expect "an override of no check is refused" 2 'no check named nosuch'
+OUT=$(cd "$BASE" && sh "$P/$SCx" open 2>&1); RC=$?
+expect "run anywhere but the project root, it refuses" 2 'run this from the project root'
+
+echo
+echo "session-check: $PASS passed, $FAIL failed"
+[ "$FAIL" -eq 0 ]

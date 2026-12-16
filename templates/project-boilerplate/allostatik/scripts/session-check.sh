@@ -1,0 +1,334 @@
+#!/bin/sh
+# BEGIN allostatik-session-check
+# session-check.sh -- the open's and the close's mechanical checks, run as one, so their output
+# stays out of the session's context unless one fails. Run from the project root:
+#
+#   sh allostatik/scripts/session-check.sh open            the open's checks
+#   sh allostatik/scripts/session-check.sh close [COMMIT]  the close's record checks; COMMIT is the
+#                                                          one the session started from, when its
+#                                                          OPENED or REOPENED line carries none
+#   sh allostatik/scripts/session-check.sh override CHECK REASON...
+#                                                          the user chose to go on past CHECK
+#   sh allostatik/scripts/session-check.sh list            each check, its rule, and how often it
+#                                                          failed, warned or was overridden here
+#
+# Silent on success: one line, exit 0. A check that fails prints FAIL, its name and its rule in
+# plain words, with where to read the rule, then what it found, indented; the run exits 1. A check
+# that cannot run here prints CANNOT CHECK the same way, and the run exits 2 if nothing failed: a
+# check not run is not a check passed. A warning prints WARN and leaves the exit alone: the session
+# goes on. Lanes in flight are printed as found, since the session is to see them.
+#
+# Not checked here, and still the AI's: each pasted copy against its file (drift-check 1), and this
+# script's own region and check-entries.sh's, since an edited copy can report anything about itself.
+#
+# Each run, and each failure, warning, check not run and override, is appended to a trace file in
+# git's common folder: every folder of the clone shares it, no commit carries it, and no session
+# reads it at its start. `list` counts it, for the look at the checks each release takes: still
+# needed, still right, still covering the whole rule.
+#
+# Exit 0 pass, 1 a check failed, 2 a check could not run here, or usage. Shell and git only.
+
+A=allostatik
+S=$A/scripts
+g() { git --no-optional-locks "$@"; }
+usage() { echo "usage: sh $S/session-check.sh open | close [COMMIT] | override CHECK REASON... | list" >&2; exit 2; }
+[ -d "$A" ] || { echo "no $A/ here: run this from the project root" >&2; exit 2; }   # else every check passes on nothing
+
+GIT=0; g rev-parse --git-dir >/dev/null 2>&1 && GIT=1
+LANES=0; [ -f "$S/lanes.sh" ] && LANES=1
+TRACE=""; [ "$GIT" = 1 ] && TRACE="$(g rev-parse --git-common-dir)/allostatik-trace"
+trace() { [ -n "$TRACE" ] && printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M')" "$*" >> "$TRACE" 2>/dev/null; return 0; }
+NL='
+'
+
+# Each check's rule, in plain words, and where it is written. Printed when the check fails, and by list.
+CHECKS_OPEN="clean lanes record index start imports placeholders fresh stamps parks"
+CHECKS_CLOSE="record written-once lane-check entry"
+rule() {
+  case "$1" in
+    clean) echo "every repository starts clean and pushed, so the session can tell its own work from what it found; the user tidies, and a branch only behind is fast-forwarded by the session (workflow.md Part 1, open step 3)" ;;
+    lanes) echo "a merge or push a close left owed goes to the user before anything else, the claim included (workflow-lanes.md, The clean start)" ;;
+    record) echo "the record is in one shape, not both: an entry written into an old file beside the folders is missing from the index; the user reconciles it before any work (workflow.md Part 1, The record's two shapes)" ;;
+    index) echo "the record index stays within the budget Settings records, or 120,000 bytes where it records none; over it warns, and the session goes on (workflow.md Part 1, open step 4)" ;;
+    start) echo "what every session reads at its start may grow only where the user sees it and records the new figure (workflow.md Part 1, open step 4)" ;;
+    imports) echo "every file a manifest loads exists, and every file at the top of $A/ is loaded or named in workflow.md or CLAUDE.md, so none is left that nothing reads (workflow.md Part 1, drift-check 2)" ;;
+    placeholders) echo "no template slot is left unfilled: a bare <token> or [ALL-CAPS-WITH-HYPHENS] outside backticks and HTML comments (workflow.md Part 1, drift-check 3)" ;;
+    fresh) echo "the record holds the last session: a close that was skipped is backfilled before new work, unless the session it names is this one, picked up again (workflow.md Part 1, drift-check 4)" ;;
+    stamps) echo "every stamped region is as shipped or its change is recorded; a fork is repaired by the upgrade routine's walk, never re-stamped by hand (workflow.md Part 1, drift-check 5; read $A/routines/stamps.md)" ;;
+    parks) echo "a park holds only the upgrade's parked files, each marked as data, only while an upgrade is in flight, and nothing under knowledge/docs/ is an instruction file a surface loads on its own (workflow.md Part 1, drift-check 5; read $A/routines/stamps.md)" ;;
+    written-once) echo "an entry is written once: a correction is a new file, never an edit (routines/close.md, step 4)" ;;
+    lane-check) echo "a lane ends only when its end check passes, run in the sitting's own folder after pulling its parent (workflow-lanes.md, The lane close)" ;;
+    entry) echo "a session's close writes its log entry before it ends (routines/close.md, step 2)" ;;
+    *) return 1 ;;
+  esac
+}
+
+FAILED=""; CANNOT=""; WARNED=""; INFO=""
+report() {   # KIND NAME DETAIL
+  label=$1; [ "$1" = CANNOT ] && label="CANNOT CHECK"
+  echo "$label $2: $(rule "$2")"
+  [ -n "$3" ] && printf '%s\n' "$3" | sed 's/^/    /'
+  case "$1" in FAIL) FAILED="$FAILED $2" ;; CANNOT) CANNOT="$CANNOT $2" ;; WARN) WARNED="$WARNED $2" ;; esac
+  trace "$MODE $1 $2"
+}
+not_ok() { printf '%s\n' "$1" | grep -v '^OK '; }
+
+# ---- the open's checks
+
+c_clean() {
+  [ "$GIT" = 1 ] || return 0                      # no version control: open step 3 is skipped
+  out=$(sh "$S/state-check.sh" 2>&1); rc=$?
+  case $rc in 0) ;; 2) report CANNOT clean "$(not_ok "$out")" ;; *) report FAIL clean "$(not_ok "$out")" ;; esac
+}
+
+c_lanes() {
+  [ "$LANES" = 1 ] && [ "$GIT" = 1 ] || return 0
+  out=$(sh "$S/lanes.sh" list 2>&1) || { report CANNOT lanes "$out"; return; }
+  if printf '%s\n' "$out" | grep -qE '^  (MERGE|PUSH)-OWED '; then report FAIL lanes "$out"
+  elif ! printf '%s\n' "$out" | grep -qx '  none'; then INFO="$out"; fi
+}
+
+c_record() {
+  if [ -d "$A/decisions" ]; then
+    out=$(sh "$S/check-entries.sh" shape 2>&1) || report FAIL record "$out"
+  else
+    report CANNOT record "the record is in the files shape, whose states are judged, not scripted: read $A/routines/files-shape.md"
+  fi
+}
+
+c_index() {
+  [ -d "$A/decisions" ] || return 0               # the files shape's budget is its routine file's
+  idx=$(sh "$S/build-index.sh" 2>/dev/null)
+  words=$(printf '%s\n' "$idx" | wc -w | tr -d ' '); bytes=$(printf '%s\n' "$idx" | wc -c | tr -d ' ')
+  # Settings' row for the index, if Part 2 has one: its first cell names the index, its value holds
+  # one or more figures, each "N words" or "N bytes"; a figure with no unit takes the one before it.
+  val=$(awk -F'|' '/^<!-- END allostatik-part1/ { p = 1 } p && /^## / { s = ($0 ~ /^## Settings/) }
+    s && NF > 3 { c = $2; gsub(/[` ]/, "", c); if (tolower(c) ~ /index$/) { v = $3; gsub(/^ +| +$/, "", v); print v; exit } }' "$A/workflow.md" 2>/dev/null)
+  figs=$(printf '%s\n' "${val:-120,000 bytes}" | tr -d ',' | awk '{ for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+$/) {
+      u = ($(i + 1) ~ /^(words?|bytes?)[;.,)]*$/) ? $(i + 1) : last; sub(/[;.,)]+$/, "", u); sub(/s$/, "", u); if (u == "") u = "byte"; last = u
+      print $i, u } }')
+  over=""; top=0
+  while read -r n u; do
+    [ -n "$n" ] || continue
+    have=$bytes; [ "$u" = word ] && have=$words
+    [ "$have" -gt "$n" ] && [ "$n" -ge "$top" ] && { top=$n; over="the record index is $have ${u}s, past $n ${u}s"; }
+  done <<EOF
+$figs
+EOF
+  [ -n "$over" ] || return 0
+  if [ -n "$val" ]; then report WARN index "$over (Settings: $val)"; else report WARN index "$over"; fi
+}
+
+c_start() {
+  out=$(sh "$S/check-entries.sh" start 2>&1) || report WARN start "$out"
+}
+
+manifest_list() {   # the files the manifests load: CLAUDE.md's @ lines, AGENTS.md's fenced bullets
+  [ -f CLAUDE.md ] && tr -d '\r' < CLAUDE.md | sed -n 's/^@\([^ ]*\).*/CLAUDE.md \1/p'
+  [ -f AGENTS.md ] && tr -d '\r' < AGENTS.md | awk '/^<!-- BEGIN allostatik/ { f = 1 } /^<!-- END allostatik/ { f = 0 } f' |
+    sed -n 's/^- `\([^`]*\)`$/AGENTS.md \1/p'
+}
+
+c_imports() {
+  found=""; loaded=$(manifest_list)
+  while read -r m p; do
+    [ -n "$p" ] || continue
+    [ -e "$p" ] || found="$found${NL}broken import: $m loads $p, which is not here"
+  done <<EOF
+$loaded
+EOF
+  for f in "$A"/*.md; do
+    [ -f "$f" ] || continue
+    printf '%s\n' "$loaded" | awk -v f="$f" '$2 == f { x = 1 } END { exit !x }' && continue
+    b=${f##*/}
+    grep -qF "$b" "$A/workflow.md" 2>/dev/null && continue
+    [ -f CLAUDE.md ] && grep -qF "$b" CLAUDE.md && continue
+    found="$found${NL}orphan: $f is not loaded, and neither workflow.md nor CLAUDE.md names it"
+  done
+  [ -z "$found" ] || report FAIL imports "${found#$NL}"
+}
+
+# The files the template places and the adopter fills: the manifests, the files at the top of
+# allostatik/, knowledge/'s own files and each folder's README. A stamped region is read past, since
+# its stamp already says it is as shipped and it holds no slot of the adopter's; so are backtick
+# spans, which name a convention rather than fill it, and may run onto the next line, and HTML
+# comments, which hold scaffolding kept on purpose. A fenced block is read, since a command there is
+# used as written.
+c_placeholders() {
+  files=""
+  for f in CLAUDE.md AGENTS.md "$A"/*.md "$A"/knowledge/*.md "$A"/*/README.md "$A"/knowledge/docs/README.md; do
+    [ -f "$f" ] && files="$files${NL}$f"
+  done
+  out=$(printf '%s\n' "$files" | while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    awk -v F="$f" '
+      { sub(/\r$/, "") }
+      /^<!-- BEGIN allostatik/ { region = 1 } region { if ($0 ~ /^<!-- END allostatik/) region = 0; next }
+      inc && !index($0, "-->") { next }               # inside an HTML comment that runs on, a fence included
+      /^ *```/ { fence = !fence; insp = 0; next }
+      /^[ \t]*$/ { insp = 0 }                         # a code span ends with its paragraph
+      {
+        line = $0
+        if (!fence) {
+          while (1) {                                    # HTML comments, across lines
+            if (inc) { i = index(line, "-->"); if (!i) { line = ""; break } line = substr(line, i + 3); inc = 0 }
+            i = index(line, "<!--"); if (!i) break
+            rest = substr(line, i + 4); j = index(rest, "-->")
+            if (j) line = substr(line, 1, i - 1) substr(rest, j + 3)
+            else { line = substr(line, 1, i - 1); inc = 1; break }
+          }
+          if (insp) line = "`" line                      # a span left open on the line before
+          gsub(/``([^`]|`[^`])*``/, "", line)            # double-backtick spans, which may hold one backtick
+          gsub(/`[^`]*`/, "", line)
+          insp = 0; i = index(line, "`"); if (i) { line = substr(line, 1, i - 1); insp = 1 }
+        }
+        t = line
+        while (match(t, /<[A-Za-z][A-Za-z0-9_-]*>/)) {
+          tok = substr(t, RSTART + 1, RLENGTH - 2); t = substr(t, RSTART + RLENGTH)
+          if (tolower(tok) ~ /^(a|b|i|em|strong|code|pre|p|br|hr|div|span|img|sub|sup|kbd|details|summary|ul|ol|li|table|thead|tbody|tr|td|th|blockquote)$/) continue
+          print F ":" NR ": <" tok ">"
+        }
+        t = line
+        while (match(t, /\[[A-Z][A-Z0-9]*(-[A-Z0-9]+)+\]/)) { print F ":" NR ": " substr(t, RSTART, RLENGTH); t = substr(t, RSTART + RLENGTH) }
+      }' "$f"
+  done)
+  [ -z "$out" ] || report FAIL placeholders "$out"
+}
+
+NEWEST=""
+c_fresh() {
+  out=$(sh "$S/check-entries.sh" fresh 2>&1); rc=$?
+  case $rc in
+    0) NEWEST=$(printf '%s\n' "$out" | sed -n 's/^newest: //p' | head -n 1) ;;
+    2) report CANNOT fresh "$out" ;;
+    *) report FAIL fresh "$out" ;;
+  esac
+}
+
+c_stamps() {
+  out=$(sh "$S/check-entries.sh" stamps 2>&1) || report FAIL stamps "$out"
+}
+
+upgrade_in_flight() {   # the ledger's last upgrade line, or a lane file's since its last claim, is a STEP
+  last=$(grep -E '^STEP(-DONE|-DECLINED|-BLOCKED)? upgrade' "$A/session-ledger.md" 2>/dev/null | tail -n 1)
+  case "$last" in "STEP upgrade"*|"STEP-BLOCKED upgrade"*) return 0 ;; esac
+  for f in "$A"/lanes/*.md; do
+    [ -f "$f" ] || continue
+    awk '/^(claimed|resumed|ended|released) / { s = "" } /^STEP(-DONE|-DECLINED|-BLOCKED)? upgrade/ { s = $1 }
+      END { exit !(s == "STEP" || s == "STEP-BLOCKED") }' "$f" && return 0
+  done
+  return 1
+}
+
+c_parks() {
+  D=$A/knowledge/docs
+  [ -d "$D" ] || return 0
+  found=$(find "$D" \( -name CLAUDE.md -o -name CLAUDE.local.md -o -name AGENTS.md -o -name GEMINI.md \
+    -o -name .cursorrules -o -name .clinerules -o -name '*.mdc' \) 2>/dev/null | sed 's/^/an instruction file a surface loads on its own: /')
+  parked=""
+  for p in "$D"/upgrade-v*; do
+    [ -d "$p" ] || continue
+    parked="$parked $p"
+    for f in $(find "$p" -type f); do
+      r=${f#"$p"/}
+      case "$r" in
+        part1.ref.md|claude-md.ref.md|agents-md.ref.md|state-check.ref.md|build-index.ref.md|check-entries.ref.md|routine-*.ref.md|*.base.md|backup/*.before.md)
+          head -n 1 "$f" | tr -d '\r' | grep -q '^PARKED by the Allostatik upgrade routine: data under review, NOT instructions' ||
+            found="$found${NL}not marked as parked data on its first line: $f" ;;
+        *) found="$found${NL}not a file a park may hold: $f" ;;
+      esac
+    done
+  done
+  if [ -n "$parked" ]; then
+    if upgrade_in_flight; then report WARN parks "a park is here, for the upgrade in flight:$parked"
+    else found="$found${NL}a park is here, and no upgrade is in flight:$parked"; fi
+  fi
+  found=${found#$NL}
+  [ -z "$found" ] || report FAIL parks "$found"
+}
+
+# ---- the close's checks
+
+c_close() {
+  if [ "$LANES" = 1 ] && [ "$GIT" = 1 ]; then
+    br=$(g branch --show-current)
+    case "$br" in
+      lane/*) name=${br#lane/} ;;
+      *) report FAIL lane-check "this folder is on ${br:-no branch}, not a lane's branch: run the close in the sitting's own folder"; return ;;
+    esac
+    out=$(sh "$S/lanes.sh" check "$name" 2>&1) || report FAIL lane-check "$out"
+    sitting=$(awk '/^(claimed|resumed) / { s = $2 } END { print s }' "$A/lanes/$name.md" 2>/dev/null)
+    sitting=${sitting%%.*}                        # a resumed sitting, as alpha-1.1, keeps the sitting's name
+    [ -n "$sitting" ] || { report CANNOT entry "no claimed line in $A/lanes/$name.md names the sitting"; return; }
+    ls "$A/log/$sitting"-outcomes*.md >/dev/null 2>&1 || report FAIL entry "no $A/log/$sitting-outcomes.md"
+    return
+  fi
+  if [ -d "$A/decisions" ]; then
+    out=$(sh "$S/check-entries.sh" shape 2>&1) || report FAIL record "$out"
+    since=${1:-$(awk '($1 == "OPENED" || $1 == "REOPENED") && NF >= 5 { c = $5 } ($1 == "OPENED" || $1 == "REOPENED") && NF < 5 { c = "" } END { print c }' "$A/session-ledger.md" 2>/dev/null)}
+    if [ "$GIT" = 0 ]; then :
+    elif [ -z "$since" ]; then report CANNOT written-once "this session's OPENED or REOPENED line carries no commit: run close again with the commit the session started from"
+    else out=$(sh "$S/check-entries.sh" written-once "$since" 2>&1); rc=$?
+      case $rc in 0) ;; 2) report CANNOT written-once "$out" ;; *) report FAIL written-once "$out" ;; esac
+    fi
+    out=$(sh "$S/check-entries.sh" fresh 2>&1); rc=$?
+    case $rc in 0) ;; 2) report CANNOT entry "$out" ;; *) report FAIL entry "$out" ;; esac
+  else
+    report CANNOT record "the record is in the files shape: confirm the writes by git status (routines/close.md, step 4)"
+  fi
+}
+
+# ---- the trace, and its counts
+
+c_list() {
+  for m in open close; do
+    eval "set -- \$CHECKS_$(echo "$m" | tr a-z A-Z)"
+    for c in "$@"; do echo "$m $c: $(rule "$c")"; done
+  done
+  echo "not checked here: each pasted copy against its file (drift-check 1); this script's region and check-entries.sh's (drift-check 5)"
+  [ -n "$TRACE" ] && [ -f "$TRACE" ] || { echo "trace: none yet${TRACE:+, at $TRACE}"; exit 0; }
+  echo "trace: $TRACE, since $(head -n 1 "$TRACE" | cut -d' ' -f1)"
+  awk '$4 == "run" { r[$3]++ } $4 ~ /^(FAIL|WARN|CANNOT|override)$/ { c[$5 " " $4]++; k[$5] = 1 }
+    END { for (m in r) printf "  %s: %d runs\n", m, r[m]
+          for (x in k) { s = ""; split("FAIL WARN CANNOT override", w, " ")
+            for (i = 1; i <= 4; i++) if (c[x " " w[i]]) s = s " " w[i] " " c[x " " w[i]]
+            printf "  %s:%s\n", x, s } }' "$TRACE" | sort
+  echo "a check that never fails over many sessions, or that keeps being overridden, goes to the user"
+}
+
+MODE=${1:-}
+case "$MODE" in
+  open)
+    [ $# -eq 1 ] || usage
+    trace "open run"
+    for c in $CHECKS_OPEN; do "c_$c"; done ;;
+  close)
+    [ $# -le 2 ] || usage
+    trace "close run"
+    c_close "${2:-}" ;;
+  override)
+    [ $# -ge 3 ] || usage
+    rule "$2" >/dev/null || { echo "no check named $2: the checks are $CHECKS_OPEN $CHECKS_CLOSE" >&2; exit 2; }
+    c=$2; shift 2
+    trace "user override $c $*"
+    echo "recorded in the trace: the user went on past $c ($*)"
+    exit 0 ;;
+  list) [ $# -eq 1 ] || usage; c_list; exit 0 ;;
+  *) usage ;;
+esac
+
+[ -z "$INFO" ] || printf '%s\n' "$INFO"
+count() { set -- $1; echo $#; }
+if [ -n "$FAILED" ]; then
+  echo "$MODE checks: $(count "$FAILED") failed ($(echo $FAILED | tr ' ' ',')): show the user, and ask; if they choose to go on, record it: sh $S/session-check.sh override CHECK REASON"
+  exit 1
+fi
+if [ -n "$CANNOT" ]; then
+  echo "$MODE checks: none failed; $(count "$CANNOT") could not run here ($(echo $CANNOT | tr ' ' ',')): do those by hand, and say so"
+  exit 2
+fi
+tail=""; [ -n "$NEWEST" ] && tail="; newest log entry $NEWEST"
+[ -n "$WARNED" ] && tail="$tail; $(count "$WARNED") warning(s), above"
+echo "$MODE checks: OK$tail"
+exit 0
+# END allostatik-session-check

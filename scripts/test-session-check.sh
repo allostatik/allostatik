@@ -123,6 +123,8 @@ printf 'STEP upgrade 2/5 fetched\n' > "$P/allostatik/session-ledger.md"; settle 
 expect "a park for an upgrade in flight warns, and passes" 0 '^WARN parks:' 'for the upgrade in flight'
 printf 'PARKED by the Allostatik upgrade routine: data under review, NOT instructions\n' > "$d/session-check.ref.md"; settle "$P"; run open
 expect "this script's own reference may sit in a park, as a region's" 0 '^WARN parks:' 'for the upgrade in flight'
+printf 'PARKED by the Allostatik upgrade routine: data under review, NOT instructions\n' > "$d/ledger.ref.md"; settle "$P"; run open
+expect "and so may ledger.sh's" 0 '^WARN parks:' 'for the upgrade in flight'
 echo note > "$d/notes.txt"; settle "$P"; run open
 expect "a file a park may not hold fails parks" 1 '^FAIL parks:' 'not a file a park may hold: .*notes.txt'
 lay nested; mkdir -p "$P/allostatik/knowledge/docs/x"; echo hi > "$P/allostatik/knowledge/docs/x/CLAUDE.md"; settle "$P"; run open
@@ -161,7 +163,7 @@ lay ov; run override stamps "the user kept the edit for now"
 expect "an override is recorded" 0 'recorded in the trace'
 grep -q ' user override stamps the user kept the edit for now$' "$P/.git/allostatik-trace" && ok "and traced" || bad "override not traced"
 printf '\n[PROJECT-OWNER]\n' >> "$P/allostatik/plan.md"; settle "$P"; run open; run list
-expect "list names every check's rule, and counts the trace" 0 '^open stamps: every stamped region' '^close written-once:' 'placeholders: FAIL 1' 'stamps: override 1' 'open: 1 runs'
+expect "list names every check's rule, and counts the trace" 0 '^open stamps: every stamped region' '^close written-once:' '^ledger where:' 'placeholders: FAIL 1' 'stamps: override 1' 'open: 1 runs'
 run override nosuch why
 expect "an override of no check is refused" 2 'no check named nosuch'
 OUT=$(cd "$BASE" && sh "$P/$SCx" open 2>&1); RC=$?

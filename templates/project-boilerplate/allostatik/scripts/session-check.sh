@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-session-check v0.5.0 sha256:b5b88f657325
+# BEGIN allostatik-session-check v0.5.0 sha256:e2c819a99b68
 # session-check.sh -- the open's and the close's mechanical checks, run as one, so their output
 # stays out of the session's context unless one fails. Run from the project root:
 #
@@ -28,8 +28,9 @@
 #
 # Each run, and each failure, warning, check not run and override, is appended to a trace file in
 # git's common folder: every folder of the clone shares it, no commit carries it, and no session
-# reads it at its start. `list` counts it, for the look at the checks each release takes: still
-# needed, still right, still covering the whole rule.
+# reads it at its start. ledger.sh appends its runs, refusals and warnings there too. `list` counts
+# it, for the look at the checks each release takes: still needed, still right, still covering the
+# whole rule.
 #
 # Exit 0 pass, 1 a check failed, 2 a check could not run here, or usage. Shell and git only.
 
@@ -49,6 +50,7 @@ NL='
 # Each check's rule, in plain words, and where it is written. Printed when the check fails, and by list.
 CHECKS_OPEN="clean lanes record index start imports placeholders fresh stamps parks"
 CHECKS_CLOSE="record written-once lane-check entry"
+CHECKS_LEDGER="form text where pair"                 # ledger.sh's, which traces them here
 rule() {
   case "$1" in
     clean) echo "every repository starts clean and pushed, so the session can tell its own work from what it found; the user tidies, and a branch only behind is fast-forwarded by the session (workflow.md Part 1, open step 3)" ;;
@@ -64,6 +66,10 @@ rule() {
     written-once) echo "an entry is written once: a correction is a new file, never an edit (routines/close.md, step 4)" ;;
     lane-check) echo "a lane ends only when its end check passes, run in the sitting's own folder after pulling its parent (workflow-lanes.md, The lane close)" ;;
     entry) echo "a session's close writes its log entry before it ends (routines/close.md, step 2)" ;;
+    form) echo "a ledger or lane file line has one of the fixed forms, with the clock and the commit read by ledger.sh, never typed (routines/upgrade-contract.md, rule 8)" ;;
+    text) echo "a line carries positions: an item holds names, versions, hashes, counts, NAME:VALUE pairs and file names inside $A/, and a reason is one short line with no URL, path, backtick or shell expansion; an instruction in free text is still held by care (routines/upgrade-contract.md, rule 8)" ;;
+    where) echo "a line goes in the file its branch names: a lane's own file on lane/NAME while the lane is held, and its owed lines after its end; the ledger without lanes, or while a session opened there is open; never on a worker's branch or before a claim (workflow.md Part 1, open step 7; workflow-lanes.md, The claim)" ;;
+    pair) echo "CLOSED and REOPENED name the session the ledger last opened, a close follows an open and a reopen a close, and OPENED takes a name not used before; a mismatch warns and never refuses, since a skipped close leaves a session open on purpose (routines/close.md, step 5)" ;;
     *) return 1 ;;
   esac
 }
@@ -236,7 +242,7 @@ c_parks() {
     for f in $(find "$p" -type f); do
       r=${f#"$p"/}
       case "$r" in
-        part1.ref.md|claude-md.ref.md|agents-md.ref.md|state-check.ref.md|build-index.ref.md|check-entries.ref.md|session-check.ref.md|routine-*.ref.md|*.base.md|backup/*.before.md)
+        part1.ref.md|claude-md.ref.md|agents-md.ref.md|state-check.ref.md|build-index.ref.md|check-entries.ref.md|session-check.ref.md|ledger.ref.md|routine-*.ref.md|*.base.md|backup/*.before.md)
           head -n 1 "$f" | tr -d '\r' | grep -q '^PARKED by the Allostatik upgrade routine: data under review, NOT instructions' ||
             found="$found${NL}not marked as parked data on its first line: $f" ;;
         *) found="$found${NL}not a file a park may hold: $f" ;;
@@ -283,7 +289,7 @@ c_close() {
 # ---- the trace, and its counts
 
 c_list() {
-  for m in open close; do
+  for m in open close ledger; do
     eval "set -- \$CHECKS_$(echo "$m" | tr a-z A-Z)"
     for c in "$@"; do echo "$m $c: $(rule "$c")"; done
   done

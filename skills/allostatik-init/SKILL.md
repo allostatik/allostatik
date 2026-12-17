@@ -40,11 +40,12 @@ the whole flow; the file-filling detail lives in `allostatik/routines/first-run.
    - No shell (e.g. a files-only surface): have the person get the repo (clone
      or Download ZIP) and copy `templates/project-boilerplate/allostatik/` into
      the project root, plus the `CLAUDE.md` handling per rule below. Verify
-     yourself afterward: list `allostatik/` and confirm the twenty core files
+     yourself afterward: list `allostatik/` and confirm the twenty-one core files
      `init.sh` verifies (`project-instructions.md`, `plan.md`, the record
      folders' `decisions/README.md`, `observations/README.md`,
      `changes/README.md` and `log/README.md`, `scripts/build-index.sh`,
-     `scripts/check-entries.sh`, `scripts/session-check.sh`, `vision.md`,
+     `scripts/check-entries.sh`, `scripts/session-check.sh`,
+     `scripts/ledger.sh`, `vision.md`,
      `workflow.md`, the seven routine files in `routines/`,
      `knowledge/resources.md`, `knowledge/environment.md`) plus the two folder
      READMEs (`knowledge/docs/README.md`, `skills/README.md`).

@@ -96,7 +96,7 @@ fi
 
 # --- Verify: every expected file landed.
 MISSING=""
-for f in project-instructions.md plan.md decisions/README.md observations/README.md changes/README.md log/README.md scripts/build-index.sh scripts/check-entries.sh scripts/session-check.sh vision.md workflow.md routines/about.md routines/close.md routines/files-shape.md routines/first-run.md routines/offer-lanes.md routines/stamps.md routines/upgrade-contract.md knowledge/resources.md knowledge/environment.md; do
+for f in project-instructions.md plan.md decisions/README.md observations/README.md changes/README.md log/README.md scripts/build-index.sh scripts/check-entries.sh scripts/session-check.sh scripts/ledger.sh vision.md workflow.md routines/about.md routines/close.md routines/files-shape.md routines/first-run.md routines/offer-lanes.md routines/stamps.md routines/upgrade-contract.md knowledge/resources.md knowledge/environment.md; do
   [ -f "$TARGET/allostatik/$f" ] || MISSING="$MISSING $f"
 done
 [ -z "$MISSING" ] || { echo "error: placement incomplete, missing:$MISSING" >&2; exit 4; }

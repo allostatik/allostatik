@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """stamp-regions.py — the reference implementation for Allostatik's stamped regions.
 
-Fourteen regions are upstream-owned, and two more where lanes are on. Everything else in an
+Fifteen regions are upstream-owned, and two more where lanes are on. Everything else in an
 install belongs to the adopter.
 
   name          file (relative to a project root / the template root)   markers
@@ -12,6 +12,7 @@ install belongs to the adopter.
   build-index   allostatik/scripts/build-index.sh                       BEGIN/END allostatik-build-index
   check-entries allostatik/scripts/check-entries.sh                     BEGIN/END allostatik-check-entries
   session-check allostatik/scripts/session-check.sh                     BEGIN/END allostatik-session-check
+  ledger        allostatik/scripts/ledger.sh                            BEGIN/END allostatik-ledger
   lanes-routine allostatik/workflow-lanes.md                            BEGIN/END allostatik-lanes-routine
   lanes         allostatik/scripts/lanes.sh                             BEGIN/END allostatik-lanes
   routine-NAME  allostatik/routines/NAME.md, seven of them (0.5.0)      BEGIN/END allostatik-routine-NAME
@@ -24,8 +25,8 @@ has none, and Part 1 there names none.
 
 The last two are the lane files. Lanes are on where a project holds
 allostatik/scripts/lanes.sh, and that is the one test. With lanes off the two are not read
-at all. With lanes on they are read as the other fourteen are. A project that holds one of those two
-files without the other fails the check, named as a fault. In this repository the seven, and
+at all. With lanes on they are read as the other fifteen are. A project that holds one of those two
+files without the other fails the check, named as a fault. In this repository the eight, and
 the seven routine files, sit under templates/project-boilerplate/, which every installer
 copies, and the two under templates/lanes/, which none does.
 
@@ -50,11 +51,11 @@ for the template repo only; the install-facing modes never write.
 
 Modes
   (none) / --verify   verify the TEMPLATE regions under --root (default: this repo), all
-                      sixteen: markers well-formed, stamp version == package version, body
+                      seventeen: markers well-formed, stamp version == package version, body
                       hash == stamp hash, no invisible characters in any template file or
                       fetched doc. Exit 1 on any failure. This is the suite's and the
                       close's check.
-  --write             restamp the template regions, all sixteen, with the package version +
+  --write             restamp the template regions, all seventeen, with the package version +
                       computed hash (template mode only), then verify.
   --project PATH      verify an INSTALL: same structural checks (a script, or the lane
                       routine, with a line outside its markers fails, naming the file and
@@ -71,7 +72,7 @@ Modes
                       print CURRENT / AHEAD / PRISTINE-STALE / CUSTOMIZED / UNMARKED /
                       NOT-PLACED / ABSENT / MALFORMED per region (the upgrade routine's
                       table), and run the invisible-character tripwire over the install's
-                      region files. Fourteen regions with lanes off, sixteen with lanes on; one
+                      region files. Fifteen regions with lanes off, seventeen with lanes on; one
                       of the two lane files without the other prints a FAULT line and
                       halts. Never writes.
   --json              machine-readable output for --project / --classify.
@@ -99,6 +100,7 @@ REGIONS = {
     "build-index": ("allostatik/scripts/build-index.sh", "allostatik-build-index"),
     "check-entries": ("allostatik/scripts/check-entries.sh", "allostatik-check-entries"),
     "session-check": ("allostatik/scripts/session-check.sh", "allostatik-session-check"),
+    "ledger": ("allostatik/scripts/ledger.sh", "allostatik-ledger"),
     "lanes-routine": ("allostatik/workflow-lanes.md", "allostatik-lanes-routine"),
     "lanes": ("allostatik/scripts/lanes.sh", "allostatik-lanes"),
 }
@@ -107,17 +109,18 @@ for _r in ROUTINES:  # Part 1's rarely-run routines, each its own whole-file reg
     REGIONS[f"routine-{_r}"] = (f"allostatik/routines/{_r}.md", f"allostatik-routine-{_r}")
 ROUTINE_REGIONS = tuple(f"routine-{r}" for r in ROUTINES)
 LANE_REGIONS = ("lanes-routine", "lanes")  # the two lane files: read only where lanes are on, and they apply with part1 or not at all
-CORE_REGIONS = tuple(n for n in REGIONS if n not in LANE_REGIONS)  # the fourteen every project has: the seven, and the seven routine files
+CORE_REGIONS = tuple(n for n in REGIONS if n not in LANE_REGIONS)  # the fifteen every project has: the eight, and the seven routine files
 LANES_ON = Path(REGIONS["lanes"][0])  # lanes are on where a project holds this file: the one test
-SCRIPTS = {"state-check": "0.3.13", "build-index": "0.3.15", "check-entries": "0.3.15", "session-check": "0.5.1"}  # the scripts an upgrade brings, and the release that adds each
-COUPLED = {"build-index", "check-entries", "session-check", *ROUTINE_REGIONS}  # Part 1 runs their modes, or points at them: they apply with part1, as one unit (UPGRADING step 3)
+SCRIPTS = {"state-check": "0.3.13", "build-index": "0.3.15", "check-entries": "0.3.15", "session-check": "0.5.1", "ledger": "0.5.1"}  # the scripts an upgrade brings, and the release that adds each
+COUPLED = {"build-index", "check-entries", "session-check", "ledger", *ROUTINE_REGIONS}  # Part 1 runs their modes, or points at them: they apply with part1, as one unit (UPGRADING step 3)
 ROUTINES_SINCE = "0.5.0"  # the release that moves the routines out of Part 1
 FENCES = {"claude-md", "agents-md"}  # the two fenced blocks: an unmarked file there is the adopter's own
 MARKER_STYLE = {"allostatik-part1": "html", "allostatik": "html", "allostatik-state-check": "sh",
                 "allostatik-build-index": "sh", "allostatik-check-entries": "sh", "allostatik-session-check": "sh",
+                "allostatik-ledger": "sh",
                 "allostatik-lanes-routine": "html", "allostatik-lanes": "sh",
                 **{f"allostatik-routine-{r}": "html" for r in ROUTINES}}
-TEMPLATE_SUBDIR = Path("templates/project-boilerplate")  # what every installer copies: the fourteen
+TEMPLATE_SUBDIR = Path("templates/project-boilerplate")  # what every installer copies: the fifteen
 LANES_SUBDIR = Path("templates/lanes")  # what a project gets only when it turns lanes on: the two. No installer copies it.
 VERSION_SOURCE = Path("installers/npm/package.json")  # lockstep source (suite case 8 guards it)
 FETCHED_DOCS = ["UPGRADING.md", "CHANGELOG.md", "INDEXING.md", "RETIRING.md", "CONVERTING.md", "LANES.md"]  # every root doc Part 1 tells an AI to fetch; scanned for invisible characters too
@@ -151,7 +154,7 @@ DECISIONS_DIR = Path("allostatik/decisions")  # the entries shape: one decision 
 # marker line the hash doesn't cover — the routine diffs marker lines, but the parser
 # refuses the trick outright). One pair of patterns per marker style: HTML comments in
 # the markdown regions, `#` comment lines in the script.
-_KIND = r"(?P<kind>allostatik(?:-part1|-state-check|-build-index|-check-entries|-session-check|-lanes-routine|-lanes|-routine-(?:about|close|files-shape|first-run|offer-lanes|stamps|upgrade-contract))?)"
+_KIND = r"(?P<kind>allostatik(?:-part1|-state-check|-build-index|-check-entries|-session-check|-ledger|-lanes-routine|-lanes|-routine-(?:about|close|files-shape|first-run|offer-lanes|stamps|upgrade-contract))?)"
 _STAMP = r"(?: v(?P<ver>\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?) sha256:(?P<hash>[0-9a-f]{12}))?"
 _REST = r"(?P<rest> \((?:(?!--).)*\))?"
 MARKERS = {
@@ -327,14 +330,14 @@ def load_regions(base: Path, names=CORE_REGIONS) -> dict[str, Region]:
 
 
 def template_regions(root: Path) -> dict[str, Region]:
-    """Upstream's copies, all sixteen: the fourteen under templates/project-boilerplate/ and the two
+    """Upstream's copies, all seventeen: the fifteen under templates/project-boilerplate/ and the two
     lane files under templates/lanes/, each laid out as it sits in a project."""
     return {**load_regions(root / TEMPLATE_SUBDIR), **load_regions(root / LANES_SUBDIR, LANE_REGIONS)}
 
 
 def lanes_state(project: Path) -> tuple[str, str | None]:
     """('off', None): no lane file, so the two lane regions are not read. ('on', None): both
-    files, read as the fourteen are. ('fault', what): one without the other, which is never a
+    files, read as the fifteen are. ('fault', what): one without the other, which is never a
     state a project is left in: turning lanes on places both, and turning them off removes both."""
     have = {n: (project / REGIONS[n][0]).is_file() for n in LANE_REGIONS}
     if all(have.values()):
@@ -346,7 +349,7 @@ def lanes_state(project: Path) -> tuple[str, str | None]:
 
 
 def project_regions(project: Path) -> tuple[dict[str, Region], str, str | None]:
-    """The regions to read in a project (fourteen, or sixteen with lanes on), and its lanes state."""
+    """The regions to read in a project (fifteen, or seventeen with lanes on), and its lanes state."""
     state, fault = lanes_state(project)
     return load_regions(project, CORE_REGIONS + (LANE_REGIONS if state == "on" else ())), state, fault
 
@@ -641,7 +644,7 @@ def classify(project: Path, root: Path, as_json: bool) -> int:
     if not (base / "allostatik").is_dir():
         print(f"error: {base} not found — pass --root <allostatik repo>", file=sys.stderr)
         return 2
-    inst, lanes, lanes_fault = project_regions(project)  # fourteen regions, or sixteen where lanes are on
+    inst, lanes, lanes_fault = project_regions(project)  # fifteen regions, or seventeen where lanes are on
     up = template_regions(root)
     bad = [n for n in inst if not up[n].present or up[n].error or not up[n].stamped]
     if bad:

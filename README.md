@@ -84,13 +84,14 @@ allostatik/
   scripts/
     state-check.sh          build-index.sh  check-entries.sh
     session-check.sh                               the open's and the close's checks, as one
+    ledger.sh                                      writes each ledger line, the clock read
   knowledge/
     environment.md          resources.md
     docs/README.md
   skills/README.md
 ```
 
-Fourteen regions belong upstream, and two more where lanes are on. The fourteen are Part 1 of `workflow.md` and the seven routine files in `allostatik/routines/` that it points at, the fenced blocks in `CLAUDE.md` and `AGENTS.md`, and the four scripts. The two are the lane routine and `lanes.sh`. You have them only if you turned lanes on, so that two or more sessions can work one project at once (`LANES.md`). An upgrade touches only those. The boundary is a literal line in a file; you can see where it sits, and it is the same line in every project. Everything else is yours: rename it, restructure it, add your own, delete what you do not use.
+Fifteen regions belong upstream, and two more where lanes are on. The fifteen are Part 1 of `workflow.md` and the seven routine files in `allostatik/routines/` that it points at, the fenced blocks in `CLAUDE.md` and `AGENTS.md`, and the five scripts. The two are the lane routine and `lanes.sh`. You have them only if you turned lanes on, so that two or more sessions can work one project at once (`LANES.md`). An upgrade touches only those. The boundary is a literal line in a file; you can see where it sits, and it is the same line in every project. Everything else is yours: rename it, restructure it, add your own, delete what you do not use.
 
 You could write your own files. What you cannot write for yourself is a standard — the same convention in the next project, and the one after. Standard and give pull against each other, and taken as a tradeoff one has to lose: a standard with no give is a straitjacket you drop at the first project that does not fit; give with no standard is a beast per repo, and nothing carries. Held together, the standard is what makes your changes mean something in the next project, and the give is what keeps the standard from being something you fight.
 

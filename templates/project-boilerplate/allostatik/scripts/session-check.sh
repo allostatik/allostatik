@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-session-check v0.5.0 sha256:e2c819a99b68
+# BEGIN allostatik-session-check v0.5.0 sha256:6eb99025683a
 # session-check.sh -- the open's and the close's mechanical checks, run as one, so their output
 # stays out of the session's context unless one fails. Run from the project root:
 #
@@ -281,8 +281,13 @@ c_close() {
     else out=$(sh "$S/check-entries.sh" written-once "$since" 2>&1); rc=$?
       case $rc in 0) ;; 2) report CANNOT written-once "$out" ;; *) report FAIL written-once "$out" ;; esac
     fi
-    out=$(sh "$S/check-entries.sh" fresh 2>&1); rc=$?
-    case $rc in 0) ;; 2) report CANNOT entry "$out" ;; *) report FAIL entry "$out" ;; esac
+    # The entry of the session closing now, the one the ledger's last OPENED or REOPENED names, as the
+    # lane close reads its sitting. Not the open's `fresh`, which rightly reads a reopen with no CLOSED
+    # after it as a skipped close: at a reopened close that is the session running now (s186).
+    sess=$(awk '{ sub(/\r$/, "") } $1 == "OPENED" || $1 == "REOPENED" { s = $2 } END { print s }' "$A/session-ledger.md" 2>/dev/null)
+    if [ -z "$sess" ]; then report CANNOT entry "no OPENED line in $A/session-ledger.md names the session closing"
+    else ls "$A/log/$sess"-outcomes*.md >/dev/null 2>&1 || report FAIL entry "no $A/log/$sess-outcomes.md"
+    fi
   fi                                              # the files shape: git status, the AI's (header)
 }
 

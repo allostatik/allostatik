@@ -145,6 +145,11 @@ echo "-- close (routines/close.md step 4; the lane close)"
 lay close; c=$(cd "$P" && git rev-parse --short HEAD)
 printf 'OPENED s1 2026-01-01 10:00 %s\n' "$c" > "$P/allostatik/session-ledger.md"; echo 'entry' > "$P/allostatik/log/s1-outcomes.md"; run close
 expect "a close with its entry and nothing rewritten passes" 0 '^close checks: OK$'
+printf 'OPENED s1 2026-01-01 10:00 %s\nCLOSED s1 2026-01-01 11:00\nREOPENED s1 2026-01-01 11:05 %s\n' "$c" "$c" > "$P/allostatik/session-ledger.md"; run close
+expect "a reopened close, its entry written, passes: the reopen is the session running now (s186)" 0 '^close checks: OK$'
+printf 'OPENED s1 2026-01-01 10:00 %s\nCLOSED s1 2026-01-01 11:00\nOPENED s2 2026-01-02 10:00 %s\n' "$c" "$c" > "$P/allostatik/session-ledger.md"; run close
+expect "a close whose session has no entry fails entry, though an older one has" 1 '^FAIL entry:' 's2-outcomes'
+printf 'OPENED s1 2026-01-01 10:00 %s\n' "$c" > "$P/allostatik/session-ledger.md"
 rm "$P/allostatik/log/s1-outcomes.md"; run close
 expect "a close with no log entry fails entry" 1 '^FAIL entry:'
 echo 'entry' > "$P/allostatik/log/s1-outcomes.md"; echo 'changed' >> "$P/allostatik/log/README.md"

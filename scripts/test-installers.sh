@@ -314,9 +314,9 @@ else
 fi
 cls="$(python3 "$SR" --classify "$WORK/green-sh" --root "$ROOT" 2>&1 || true)"
 n_cur="$(printf '%s' "$cls" | grep -c ' CURRENT ' || true)"
-# Fourteen: the six, the seven routine files from 0.5.0, and session-check from 0.5.1. A fresh install
-# has lanes off, and the two lane files are parts only where lanes are on. Case 28 reads the sixteen.
-[ "$n_cur" -eq 14 ] && ok "fresh install classifies CURRENT on all 14 regions" || { bad "fresh install classification ($n_cur/14 CURRENT)"; printf '%s\n' "$cls"; }
+# Fifteen: the six, the seven routine files from 0.5.0, and session-check and ledger from 0.5.1. A fresh
+# install has lanes off, and the two lane files are parts only where lanes are on. Case 28 reads the seventeen.
+[ "$n_cur" -eq 15 ] && ok "fresh install classifies CURRENT on all 15 regions" || { bad "fresh install classification ($n_cur/15 CURRENT)"; printf '%s\n' "$cls"; }
 
 # --- Case 12: CHANGELOG lockstep — the head entry is the package version and names its tag
 # (the release ritual's step 3; without this the #288 shape returns: an expected step misfiled).
@@ -1160,8 +1160,8 @@ L8="$WORK/lanes-on"; rm -rf "$L8"; mkdir -p "$L8"; cp -R "$BP/." "$L8/"
 lanes_over "$L8" && ok "templates/lanes, laid over the boilerplate, gives a project both lane files" || bad "templates/lanes does not hold both lane files at their paths in a project"
 cls="$(python3 "$SR" --classify "$L8" --root "$ROOT" 2>&1)" && rc=0 || rc=$?
 n_cur="$(grep -c ' CURRENT ' <<<"$cls" || true)"
-# Sixteen from 0.5.1: the fourteen every project has, the seven routine files among them, and the two lane files.
-[ "$rc" -eq 0 ] && [ "$n_cur" -eq 16 ] && ok "a project with lanes on classifies CURRENT on all 16 parts" || { bad "lanes-on classification ($n_cur/16 CURRENT, exit $rc)"; printf '%s\n' "$cls"; }
+# Seventeen from 0.5.1: the fifteen every project has, the seven routine files among them, and the two lane files.
+[ "$rc" -eq 0 ] && [ "$n_cur" -eq 17 ] && ok "a project with lanes on classifies CURRENT on all 17 parts" || { bad "lanes-on classification ($n_cur/17 CURRENT, exit $rc)"; printf '%s\n' "$cls"; }
 out="$(python3 "$SR" --project "$L8" 2>&1)" && rc=0 || rc=$?
 for r in "lanes-routine ($LRs)" "lanes ($LSs)"; do
   [ "$rc" -eq 0 ] && has "$out" -F "$r: body hashes to its stamp" && ok "--project verifies the stamp of $r" || bad "--project does not verify the stamp of $r (exit $rc)"
@@ -1178,7 +1178,7 @@ for gone in "$LRs" "$LSs"; do
     && ok "--classify halts (exit 1) with a 'lane files FAULT' row: $here without $gone" \
     || { bad "--classify on $here without $gone: exit $rc, or no FAULT row naming both files"; printf '%s\n' "$cls"; }
   n_cur="$(grep -c ' CURRENT ' <<<"$cls" || true)"
-  [ "$n_cur" -eq 14 ] && ! has "$cls" '^  lanes' && ok "--classify reads the fourteen and neither lane file: $here without $gone" || bad "--classify classified a lane file on the fault ($n_cur CURRENT rows)"
+  [ "$n_cur" -eq 15 ] && ! has "$cls" '^  lanes' && ok "--classify reads the fifteen and neither lane file: $here without $gone" || bad "--classify classified a lane file on the fault ($n_cur CURRENT rows)"
   out="$(python3 "$SR" --project "$J" 2>&1)" && rc=0 || rc=$?
   [ "$rc" -ne 0 ] && has "$out" -F "lane files: $msg" && ok "--project fails and names it: $here without $gone" || bad "--project on $here without $gone: exit $rc, or the fault is not named"
   out="$( cd "$J" && sh allostatik/scripts/check-entries.sh stamps 2>&1 )" && rc=0 || rc=$?
@@ -1626,12 +1626,68 @@ park_case "session-check's own park files, in flight" off pass "$ledger && for f
 for f in UPGRADING.md "templates/project-boilerplate/allostatik/routines/stamps.md" "templates/project-boilerplate/$SCK"; do
   grep -qF 'session-check.ref.md' "$ROOT/$f" && ok "$f names session-check.ref.md among a park's files" || bad "$f leaves session-check.ref.md out of a park's files"
 done
-grep -qF '`check-entries`, `session-check`, and each `routine-<name>`' "$BP/allostatik/routines/upgrade-contract.md" \
+grep -qF '`check-entries`, `session-check`, `ledger`, and each `routine-<name>`' "$BP/allostatik/routines/upgrade-contract.md" \
   && ok "the upgrade contract's rule 1 names session-check among the regions a park holds" || bad "the upgrade contract's rule 1 leaves session-check out of the park"
 grep -qF "sh allostatik/scripts/session-check.sh open" "$BP/$P1" && ok "Part 1 runs the script by its placed path" || bad "Part 1 does not run allostatik/scripts/session-check.sh open"
 p1d5="$(awk '/^5\. \*\*Stamp integrity/{f=1} f&&/^## /{exit} f' "$BP/$P1")"
 has "$p1d5" -F 'session-check.sh' && ok "Part 1's drift-check 5 names session-check.sh for the hash it takes by hand" || bad "Part 1's drift-check 5 does not name session-check.sh, whose own region the script cannot vouch for"
 if out="$(sh "$ROOT/scripts/test-session-check.sh" 2>&1)" && has "$out" ' 0 failed$'; then
+  ok "the script's own suite passes ($(grep -o '[0-9]* passed' <<<"$out" | tail -1))"
+else
+  bad "the script's own suite fails:"; printf '%s\n' "$out" | grep '^  FAIL\|^FAIL' || printf '%s\n' "$out" | tail -3
+fi
+
+# --- Case 40 (0.5.1): every ledger and lane file line a routine writes goes through one placed
+# script, ledger.sh, which reads the clock and the commit itself, and is the fifteenth stamped
+# region, as case 39 made session-check.sh the fourteenth. Every installer places it and checks
+# that it landed; both checkers verify its stamp and call an edit an unrecorded fork; an install
+# without it passes and classifies ABSENT, placed with part1 at step 3, since Part 1 runs it; a park
+# may hold its reference; the routines that write a line name it; the upgrade, which runs only the
+# scripts already placed, says once that it writes by hand where the project held none before; and
+# the script's own suite passes against the copy that ships.
+say ""
+say "case 40: ledger — every ledger line through one placed script, the fifteenth region (0.5.1)"
+LGS="allostatik/scripts/ledger.sh"
+for k in sh npm pip; do
+  cmp -s "$BP/$LGS" "$WORK/green-$k/$LGS" && ok "$k install places $LGS byte-identical to the template" || bad "$k install: $LGS missing or differs"
+done
+for f in init.sh installers/npm/bin/allostatik.js installers/pip/src/allostatik/cli.py; do
+  grep -qF 'scripts/ledger.sh' "$ROOT/$f" && ok "$f checks that the script landed" || bad "$f does not check that the script landed"
+done
+out="$(python3 "$SR" --project "$WORK/green-sh" 2>/dev/null)" && has "$out" -F 'ledger (allostatik/scripts/ledger.sh): body hashes to its stamp' \
+  && ok "--project verifies the script's stamp on a fresh install" || bad "--project does not verify the script's stamp"
+edit_lgs="awk 'NR == 3 { \$0 = \$0 \" edited\" } { print }' $LGS > x && mv x $LGS"   # one word in the header, inside the body
+agree_case "ledger edited, no permission" fail "$edit_lgs" off "unrecorded fork: region ledger ($LGS)"
+agree_case "ledger edited, kept by s7" pass "$edit_lgs && h=\$(sed '1,2d;\$d' $LGS | shasum -a 256 | cut -c1-12) && $(perm ledger 'v0.5.0→v0.5.1' ', s7' s7-kept)"
+agree_case "a line above ledger's BEGIN" fail "{ sed -n 1p $LGS; echo 'echo extra'; sed 1d $LGS; } > x && mv x $LGS" off "line 2 is outside its markers"
+agree_case "no ledger.sh, an install from before 0.5.1" pass "rm $LGS"
+J="$WORK/inst-lgs"; rm -rf "$J"; mkdir -p "$J"; cp -R "$BP/." "$J/"
+( cd "$J" && eval "$edit_lgs" ) >/dev/null 2>&1 || true
+out="$(python3 "$SR" --classify "$J" --root "$ROOT" 2>/dev/null || true)"
+has "$out" 'ledger CUSTOMIZED' && ok "--classify reports the edited script as CUSTOMIZED" || bad "--classify misreports the edited script"
+rm -f "$J/$LGS"
+out="$(python3 "$SR" --classify "$J" --root "$ROOT" 2>/dev/null || true)"
+has "$out" 'ledger ABSENT .*step 3 places it with part1' && ok "--classify: a missing script is ABSENT, placed with part1 at step 3, since Part 1 runs it" || bad "--classify misreports a missing script"
+park_case "ledger's own park files, in flight" off pass "$ledger && for f in ledger.ref.md ledger.base.md backup/ledger.before.md; do printf '%s\n' '$PKS' > $PK/\$f; done"
+for f in UPGRADING.md "templates/project-boilerplate/allostatik/routines/stamps.md" "templates/project-boilerplate/$SCK"; do
+  grep -qF 'ledger.ref.md' "$ROOT/$f" && ok "$f names ledger.ref.md among a park's files" || bad "$f leaves ledger.ref.md out of a park's files"
+done
+grep -qF '`session-check`, `ledger`, and each `routine-<name>`' "$BP/allostatik/routines/upgrade-contract.md" \
+  && ok "the upgrade contract's rule 1 names ledger among the regions a park holds" || bad "the upgrade contract's rule 1 leaves ledger out of the park"
+# The routines name the script where a line is written, so the forms leave the loaded text. Each
+# section is read where it sits: open step 7 in Part 1, the rest in their routine files.
+open7="$(awk '/^7\. \*\*Mark the session open in the ledger/{f=1} f&&/^## /{exit} f' "$BP/$P1")"
+has "$open7" -F 'sh allostatik/scripts/ledger.sh' && ok "open step 7 runs the script by its placed path" || bad "open step 7 does not run allostatik/scripts/ledger.sh"
+has "$open7" -F 'no shell runs' && ok "open step 7 keeps the fallback where no shell runs" || bad "open step 7 has no fallback for a surface with no shell"
+has "$open7" -F 'rule 8' && ok "open step 7 points at where the forms are" || bad "open step 7 does not point at rule 8 for the forms"
+for f in close.md first-run.md; do
+  grep -qF 'ledger.sh' "$RT/$f" && ok "routines/$f writes its lines through the script" || bad "routines/$f does not name ledger.sh"
+done
+grep -qF 'ledger.sh MERGE-OWED' "$LN/allostatik/workflow-lanes.md" && grep -qF 'ledger.sh PUSH-OWED' "$LN/allostatik/workflow-lanes.md" \
+  && ok "the lane routine writes its owed lines through the script, the clock read" || bad "the lane routine still has its owed lines typed"
+grep -qF 'held `allostatik/scripts/ledger.sh` before' "$ROOT/UPGRADING.md" \
+  && ok "UPGRADING.md calls the script only where the project held it before the upgrade" || bad "UPGRADING.md does not say it writes by hand where the project held no ledger.sh before"
+if out="$(sh "$ROOT/scripts/test-ledger.sh" 2>&1)" && has "$out" ' 0 failed$'; then
   ok "the script's own suite passes ($(grep -o '[0-9]* passed' <<<"$out" | tail -1))"
 else
   bad "the script's own suite fails:"; printf '%s\n' "$out" | grep '^  FAIL\|^FAIL' || printf '%s\n' "$out" | tail -3

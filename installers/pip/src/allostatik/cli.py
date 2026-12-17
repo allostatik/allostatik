@@ -47,6 +47,7 @@ CORE_FILES = [
     "scripts/build-index.sh",
     "scripts/check-entries.sh",
     "scripts/session-check.sh",
+    "scripts/ledger.sh",
     "vision.md",
     "workflow.md",
     "routines/about.md",

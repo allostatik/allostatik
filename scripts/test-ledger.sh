@@ -98,13 +98,15 @@ run OPENED s1 extra; refused "a line longer than its form is refused" form "more
 run OPENED S-1; refused "a session's name of another shape is refused" form "not a session's name"
 for s in s12 s32b s050.1 s10-tail-2; do run OPENED "$s"; [ "$RC" -eq 0 ] || bad "the session name $s is refused"; done; ok "the session names projects use are taken: s12, s32b, s050.1, s10-tail-2"
 run STEP First_Run 1/5; refused "a routine's name of another shape is refused" form "not a routine's name"
-run STEP x 0/5; refused "a step numbered 0 is refused" form "not a step"
+run STEP migrate 0/6; wrote "a step numbered 0 is taken: routines number their steps from 0" "$LG" "STEP migrate 0/6"
+run STEP x 0/0; refused "a routine of no steps is refused" form "not a step"
 run STEP x 6/5; refused "a step past its total is refused" form "not a step"
 
 echo "-- what a line may hold (rule text)"
 lay text
 run STEP migrate 3/6 knowledge/environment.md; wrote "a file name inside allostatik/ is an item" "$LG" "STEP migrate 3/6 knowledge/environment.md"
-for t in /etc/passwd '~/notes.md' ../x knowledge/../../x ./x https://example.invalid/x 'confirmed:' 'two words' 'a;b' '$(id)' '-rf'; do
+run STEP migrate 3/6 knowledge/; wrote "and a folder's" "$LG" "STEP migrate 3/6 knowledge/"
+for t in /etc/passwd '~/notes.md' ../x knowledge/../../x v1..2 ./x https://example.invalid/x 'confirmed:' 'two words' 'a;b' '$(id)' '-rf'; do
   run STEP migrate 3/6 "$t"; refused "an item '$t' is refused" text "is not a position"
 done
 long=$(printf '%201s' '' | tr ' ' 'x')
@@ -133,6 +135,7 @@ run STEP-BLOCKED open 3/7 the shell is down; refused "lanes on, on main, before 
 run OPENED s5; refused "lanes on, OPENED names the claim that stands in for it" where "the claim stands in for OPENED"
 lay laneson lanes; printf 'OPENED s4 2031-01-01 10:00 abc1234\nSTEP lanes-on 4/7\n' > "$P/$LG"; commit ledger
 run STEP lanes-on 5/7; wrote "the session that turns lanes on writes the ledger while it is open" "$LG" "STEP lanes-on 5/7"
+run PUSH-OWED allostatik-dev main; refused "but takes no owed line there: it goes in a lane file" where "goes in a lane file: run it"
 run STEP-DONE lanes-on; wrote "and its STEP-DONE" "$LG" "STEP-DONE lanes-on"
 run CLOSED s4; wrote "and its CLOSED" "$LG" "CLOSED s4 $CLOCK"
 run STEP-BLOCKED open 3/7 the shell is down; refused "once it has closed, main takes no line" where "no lane is claimed yet"

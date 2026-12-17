@@ -515,7 +515,9 @@ else bad "part1's END marker violates contract rule 9 in the shipped template"; 
 # --- Case 18: vocabulary closure — every word the routine writes into a ledger line,
 #     and every token the drift-check reads, must be named by contract rule 8. Since 0.4.0
 #     the same holds of a lane file: every line lanes.sh writes to one, and every line its
-#     list step reads from one, is a form rule 8's "With lanes on:" sentence shows.
+#     list step reads from one, is a form rule 8's "With lanes on:" sentence shows. Since
+#     0.5.1 ledger.sh writes every ledger line, so the forms it writes are read from the script,
+#     and must equal rule 8's both ways; the routines' own text is read with rule 8 left out.
 say "case 18: ledger and lane file vocabulary closure"
 if python3 - "$ROOT" "$P1ALL" <<'PY'
 import sys, pathlib, re
@@ -525,12 +527,42 @@ up = (root / "UPGRADING.md").read_text(encoding="utf-8")
 m = re.search(r"^8\. \*\*Records carry positions.*?(?=\n9\. )", wf, re.S | re.M)
 if not m: print("could not locate contract rule 8"); sys.exit(1)
 rule8 = m.group(0)
+body = wf[:m.start()] + wf[m.end():]   # the routines' own text: Part 1 and its routine files, rule 8 left out
 bad = []
+# 0.5.1: ledger.sh writes every ledger and lane file line, building each from its form, so
+# `ledger.sh forms` prints what it writes. Those forms and rule 8's must be one set, both ways.
+# Until 0.5.1 the routines spelled each form out and this check read them there; once the
+# forms left Part 1, the text it read held only rule 8's own forms, and it compared rule 8
+# with itself (s186, reviews D and E). The forms are DERIVED from the script, never typed here.
+import subprocess
+LGS = root / "templates/project-boilerplate/allostatik/scripts/ledger.sh"
+try:
+    r = subprocess.run(["sh", str(LGS), "forms"], capture_output=True, text=True, timeout=60)
+    script_forms = {l.strip() for l in r.stdout.splitlines() if l.strip()} if r.returncode == 0 else set()
+except Exception as e:
+    script_forms = set(); bad.append("ledger.sh forms could not run: %s" % e)
+if not script_forms:
+    bad.append("ledger.sh forms printed no form; the check against rule 8 would pass over nothing")
+rule8_forms = set(re.findall(r"`([A-Z][A-Z-]*\s+<[^`]*)`", rule8))
+for f in sorted(script_forms - rule8_forms):
+    bad.append("ledger.sh writes `%s`; rule 8 gives no such form" % f)
+for f in sorted(rule8_forms - script_forms):
+    bad.append("rule 8 gives `%s`; ledger.sh writes no such form" % f)
+MODES = {"next", "forms"}
+script_verbs = {f.split()[0] for f in script_forms}
+def runs(text):   # every verb or mode a backticked `ledger.sh VERB` names in TEXT
+    return {v if v in MODES else v.upper() for sp in re.findall(r"`([^`]*)`", text) for v in re.findall(r"ledger\.sh ([A-Za-z][A-Za-z-]*)", sp)}
+ran = runs(body)
+if not ran - MODES:
+    bad.append("no routine runs `ledger.sh VERB`; the check on what they run would pass over nothing")
+for v in sorted(ran - script_verbs - MODES):
+    bad.append("the routine runs `ledger.sh %s`; the script writes no such line" % v)
 # The STEP-DONE forms are DERIVED from the routine, never typed here (#260): a
 # typed 'STEP-DONE upgrade' is a claim about one routine standing in for the
 # class, and it broke the moment rule 8 was generalised past upgrades (s121).
 # Rule 8 may license a concrete form literally, or generically via <routine>.
-concrete = sorted(set(re.findall(r"`STEP-DONE ([a-z][a-z-]+)`", wf)))
+# From 0.5.1 the routines run them through the script: `ledger.sh STEP-DONE first-run`.
+concrete = sorted(set(re.findall(r"`(?:sh allostatik/scripts/)?(?:ledger\.sh )?STEP-DONE ([a-z][a-z-]+)`", body)))
 if not concrete:
     bad.append("no concrete `STEP-DONE <name>` form found in the routine; this check would pass over nothing")
 # A verb is licensed only by a backticked FORM in rule 8 — verb, space,
@@ -539,9 +571,7 @@ if not concrete:
 # in a rationale sentence; mutation found it, reading never would (#344).
 FORM = r"`([A-Z][A-Z-]*)\s+<[^`]*`"
 licensed = set(re.findall(FORM, rule8))
-written = set(re.findall(FORM, wf))
-if not written:
-    bad.append("no backticked ledger forms found in the routine; this check would pass over nothing")
+written = set(re.findall(FORM, body)) | (ran - MODES) | script_verbs
 generic_done = "STEP-DONE" in licensed
 for form in concrete:
     if ("STEP-DONE " + form) not in rule8 and not generic_done:
@@ -606,6 +636,8 @@ named = {w for sp in spans for w in re.findall(r"[A-Za-z][A-Za-z-]*", re.sub(r"<
 # the uppercase forms the lane routine shows are record lines too, and rule 8 licenses each
 for verb in sorted(set(re.findall(FORM, lr)) - licensed):
     bad.append("the lane routine shows a record line beginning %r; rule 8 does not license that form" % verb)
+for v in sorted(runs(lr) - script_verbs - MODES):   # 0.5.1: its owed lines go through ledger.sh
+    bad.append("the lane routine runs `ledger.sh %s`; the script writes no such line" % v)
 # 1. every line lanes.sh writes to a lane file: trail LANE "LINE" "commit message"
 lines = re.findall(r'^\s*trail "\$\d" "([^"]*)"', sh, re.M)
 if not lines:
@@ -1664,10 +1696,10 @@ agree_case "no ledger.sh, an install from before 0.5.1" pass "rm $LGS"
 J="$WORK/inst-lgs"; rm -rf "$J"; mkdir -p "$J"; cp -R "$BP/." "$J/"
 ( cd "$J" && eval "$edit_lgs" ) >/dev/null 2>&1 || true
 out="$(python3 "$SR" --classify "$J" --root "$ROOT" 2>/dev/null || true)"
-has "$out" 'ledger CUSTOMIZED' && ok "--classify reports the edited script as CUSTOMIZED" || bad "--classify misreports the edited script"
+has "$out" '^  ledger  *CUSTOMIZED' && ok "--classify reports the edited script as CUSTOMIZED" || bad "--classify misreports the edited script"
 rm -f "$J/$LGS"
 out="$(python3 "$SR" --classify "$J" --root "$ROOT" 2>/dev/null || true)"
-has "$out" 'ledger ABSENT .*step 3 places it with part1' && ok "--classify: a missing script is ABSENT, placed with part1 at step 3, since Part 1 runs it" || bad "--classify misreports a missing script"
+has "$out" '^  ledger  *ABSENT .*step 3 places it with part1' && ok "--classify: a missing script is ABSENT, placed with part1 at step 3, since Part 1 runs it" || bad "--classify misreports a missing script"
 park_case "ledger's own park files, in flight" off pass "$ledger && for f in ledger.ref.md ledger.base.md backup/ledger.before.md; do printf '%s\n' '$PKS' > $PK/\$f; done"
 for f in UPGRADING.md "templates/project-boilerplate/allostatik/routines/stamps.md" "templates/project-boilerplate/$SCK"; do
   grep -qF 'ledger.ref.md' "$ROOT/$f" && ok "$f names ledger.ref.md among a park's files" || bad "$f leaves ledger.ref.md out of a park's files"

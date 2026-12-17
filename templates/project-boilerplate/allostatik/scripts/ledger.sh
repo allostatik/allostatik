@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-ledger v0.5.0 sha256:74f8ee03d4fa
+# BEGIN allostatik-ledger v0.5.0 sha256:03fc462d78ab
 # ledger.sh -- writes one line to the session ledger, allostatik/session-ledger.md, or with lanes on
 # to the lane file of the branch it runs on. It reads the clock and the commit itself: a session
 # has no clock of its own, and never types one. It appends only, never rewrites a line, and prints
@@ -25,14 +25,14 @@
 # and is left off where there is no repository or no commit yet. A session's name is a letter and
 # a number, with more after it where a project uses more: s12, s32b, s050.1, s10-tail-2; a lane's
 # sitting is the lane's name and a number, as alpha-1. A routine's name is lower-case words joined
-# by hyphens, as first-run. N/TOTAL counts from 1, as 3/7.
+# by hyphens, as first-run. N/TOTAL is a step of a routine whose steps run from 0 to TOTAL, as 3/7.
 #
 # What a field may hold is matched by its shape, never against a list of region, routine or class
 # names, so an older copy of this script accepts a newer release's lines (rules form and text):
 #   an ITEM is tokens, each one of: a name of letters, digits, ".", "_" and "-" (a region, a
 #   class, a version, a hash, a count, or a word such as applied); a NAME:VALUE pair of two such
 #   names, as sha256:3ab6cb5d63a7; or a file name inside allostatik/, names joined by "/", as
-#   knowledge/environment.md, which first run and migrate resume by. None starts with ".", "-",
+#   knowledge/environment.md or knowledge/, which first run and migrate resume by. None starts with ".", "-",
 #   "/" or "~", and none holds "..".
 #   a REASON is free text: one line of at most 200 characters, naming what is missing here. It is
 #   refused only on marks a script can see: "://", a backtick, "$(" or "${", or a word starting
@@ -135,8 +135,8 @@ x() { printf '%s\n' "$2" | grep -Eqx -- "$1"; }   # x PATTERN WORD: WORD is all 
 N='[A-Za-z0-9_][A-Za-z0-9._-]*'                    # a name: letters, digits, ".", "_" and "-"
 is_session() { x '[a-z][a-z0-9]*([.-][a-z0-9]+)*' "$1" && x '.*[0-9].*' "$1"; }
 is_routine() { x '[a-z][a-z0-9]*(-[a-z0-9]+)*' "$1"; }
-is_step() { x '[0-9]+/[0-9]+' "$1" && [ "${1%/*}" -ge 1 ] && [ "${1%/*}" -le "${1#*/}" ]; }
-is_token() { case "$1" in *..*) return 1 ;; esac; x "$N|[a-z][a-z0-9-]*:$N|$N(/$N)+" "$1"; }
+is_step() { x '[0-9]+/[0-9]+' "$1" && [ "${1#*/}" -ge 1 ] && [ "${1%/*}" -le "${1#*/}" ]; }
+is_token() { case "$1" in *..*) return 1 ;; esac; x "[a-z][a-z0-9-]*:$N|$N(/$N)*/?" "$1"; }
 reason_ok() {   # sets WHY where the reason is refused
   WHY=""
   [ -n "$1" ] || { WHY="no reason given: name what is missing here"; return 1; }
@@ -170,12 +170,12 @@ for slot in ${F#* }; do
       LINE="$LINE $1"; shift ;;
     '<n>/<total>')
       need $# "$slot"
-      is_step "$1" || refuse form "'$1' is not a step, N/TOTAL with N from 1 to TOTAL, as 3/7"
+      is_step "$1" || refuse form "'$1' is not a step, N/TOTAL with N from 0 to TOTAL and TOTAL at least 1, as 3/7"
       LINE="$LINE $1"; shift ;;
     '<YYYY-MM-DD>') LINE="$LINE ${NOW% *}" ;;
     '<HH:MM>') LINE="$LINE ${NOW#* }" ;;
     '<commit>')
-      c=""; [ "$GIT" = 1 ] && c=$(g rev-parse -q --verify --short HEAD 2>/dev/null)
+      c=$(g rev-parse -q --verify --short HEAD 2>/dev/null)   # nothing with no repository or no commit
       [ -z "$c" ] || LINE="$LINE $c" ;;
     '<repo>')
       need $# "$slot"

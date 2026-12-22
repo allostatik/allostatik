@@ -27,7 +27,7 @@ Your AI offers lanes when you ask to work on two things at once, or when its ope
 
 ## What it costs
 
-- **More to read.** A session with lanes on reads the lane routine as well as Part 1: about 1,900 words, and about 1,300 more in its two sections on workers, which a session reads only when it starts or merges one.
+- **More to read.** A session with lanes on reads the lane routine as well as Part 1: about 2,000 words, and about 1,300 more in its two sections on workers, which a session reads only when it starts or merges one.
 - **A merge for each lane.** Where `review` is `pull-request`, each lane's close waits for you to merge its pull request, with a merge commit.
 - **A folder for each session:** a full checkout of the project under `.claude/worktrees/`, from its claim to its close.
 - **One script to read.** `lanes.sh` is about 850 lines of shell, shown to you whole before it is placed.

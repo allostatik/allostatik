@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-session-check v0.5.0 sha256:daded22acc5b
+# BEGIN allostatik-session-check v0.5.0 sha256:0c22dec909d6
 # session-check.sh -- the open's and the close's mechanical checks, run as one, so their output
 # stays out of the session's context unless one fails. Run from the project root:
 #
@@ -74,7 +74,7 @@ rule() {
     start) echo "what every session reads at its start may grow only where the user sees it and records the new figure (workflow.md Part 1, open step 4)" ;;
     imports) echo "CLAUDE.md or AGENTS.md is here and names this project's files, every file under $A/ it loads exists, and every file at the top of $A/ is loaded, or named in one of them, workflow.md, project-instructions.md or plan.md, so none is left that nothing reads (workflow.md Part 1, drift-check 2)" ;;
     placeholders) echo "no slot the template ships is left unfilled in the files every session loads, as [YOUR-MODE]; one you mean as text goes in backticks (workflow.md Part 1, drift-check 3)" ;;
-    fresh) echo "the record holds the last session: a close that was skipped is backfilled before new work, unless the session it names is this one, picked up again (workflow.md Part 1, drift-check 4)" ;;
+    fresh) echo "the record holds the last session: a close that was skipped is backfilled, and committed, before new work, unless the session it names is this one, picked up again (workflow.md Part 1, drift-check 4)" ;;
     stamps) echo "every stamped region is as shipped or its change is recorded; a fork is repaired by the upgrade routine's walk, never re-stamped by hand (workflow.md Part 1, drift-check 5; read $A/routines/stamps.md)" ;;
     parks) echo "a park holds only the upgrade's parked files, each marked as data, only while its upgrade is in flight and no later session has opened, and nothing under knowledge/docs/ is an instruction file a surface loads on its own (workflow.md Part 1, drift-check 5; read $A/routines/stamps.md)" ;;
     written-once) echo "an entry is written once: a correction is a new file, never an edit (routines/close.md, step 4)" ;;

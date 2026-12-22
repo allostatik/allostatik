@@ -294,6 +294,8 @@ expect "with no entry either, it names the entry to write" 1 '^FAIL fresh:' 'all
 expect "once a lane is claimed the ledger is frozen, and what no one can write there is no failure (S5)" 0 '^open checks: OK'
 printf 'OPENED s1 2026-01-01 10:00 %s\nCLOSED s1 2026-01-01 11:00\nREOPENED s1 2026-01-01 11:05 %s\n' "$c" "$c" > "$LGx"; echo e > "$P/allostatik/log/s1-outcomes.md"; settle "$P"; run open
 expect "nor is a reopen frozen there" 0 '^open checks: OK; newest log entry s1'
+printf 'OPENED s1 2026-01-01 10:00 %s\nSTEP-DONE lanes-on\n' "$c" > "$LGx"; settle "$P"; run open
+expect "nor an open frozen there with its entry written, where CLOSED would be refused" 0 '^open checks: OK; newest log entry s1'
 
 echo "-- close (routines/close.md step 4; the lane close)"
 lay close; c=$(cd "$P" && git rev-parse --short HEAD)

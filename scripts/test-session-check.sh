@@ -229,14 +229,31 @@ printf 'OPENED s1 2026-01-01 10:00\n' > "$P/allostatik/session-ledger.md"; git -
 expect "an OPENED line with no commit cannot be checked: exit 2" 2 '^CANNOT CHECK written-once:'
 run close "$c"
 expect "given the commit, it can" 0 '^close checks: OK$'
-lay lclose; cp -R "$LN/." "$P/"; settle "$P"; run close
+lay firstclose; printf 'OPENED s1 2026-01-01 10:00\n' > "$P/allostatik/session-ledger.md"; echo entry > "$P/allostatik/log/s1-outcomes.md"; run close
+expect "in a repository's first session, whose OPENED carries no commit, written-once is skipped and says why (N2)" 0 '^written-once skipped: ' '^close checks: OK$'
+lay crlfclose; c=$(cd "$P" && git rev-parse --short HEAD); echo entry > "$P/allostatik/log/s1-outcomes.md"
+printf 'OPENED s1 2026-01-01 10:00 %s\r\n' "$c" > "$P/allostatik/session-ledger.md"; run close
+expect "a ledger with CRLF line ends gives its commit whole (N2)" 0 '^close checks: OK$'
+lay lclose; cp -R "$LN/." "$P/"; echo .claude/worktrees/ >> "$P/.gitignore"; settle "$P"; c=$(cd "$P" && git rev-parse --short HEAD)
+printf 'OPENED s1 2026-01-01 10:00 %s\nSTEP-DONE lanes-on\n' "$c" > "$P/allostatik/session-ledger.md"; echo entry > "$P/allostatik/log/s1-outcomes.md"; run close
+expect "with no lane claimed yet, the session that turned lanes on closes by the ledger (N2)" 0 '^close checks: OK$'
+rm "$P/allostatik/log/s1-outcomes.md"; run close
+expect "and its missing entry fails there as in any project" 1 '^FAIL entry:' 's1-outcomes'
+echo entry > "$P/allostatik/log/s1-outcomes.md"; ( cd "$P" && sh allostatik/scripts/ledger.sh CLOSED s1 ) >/dev/null 2>&1; settle "$P"
+( cd "$P" && sh allostatik/scripts/lanes.sh claim session s2 ) >/dev/null 2>&1; run close
 expect "a lane close run off a lane's branch fails lane-check" 1 '^FAIL lane-check:' 'not a lane.s branch'
+( cd "$P" && git checkout -q -b lane/dotted && mkdir -p allostatik/lanes && printf 'name: dotted\nparent: main\n\nclaimed s050.1 2026-01-01 10:00 %s\n' "$c" > allostatik/lanes/dotted.md ) >/dev/null 2>&1
+echo entry > "$P/allostatik/log/s050.1-outcomes.md"; run close
+printf '%s\n' "$OUT" | grep -q 'entry:' && bad "a sitting named with a dot lost its end (N2): $OUT" || ok "a sitting named with a dot, s050.1, keeps its whole name (N2)"
+printf 'resumed s050.1.2 2026-01-01 11:00\n' >> "$P/allostatik/lanes/dotted.md"; run close
+printf '%s\n' "$OUT" | grep -q 'entry:' && bad "a resumed sitting's count was read as its name: $OUT" || ok "and resumed, it gives up only the count"
 
 echo "-- override, list, and where it runs"
 lay ov; run override stamps "the user kept the edit for now"
 expect "an override is recorded" 0 'recorded in the trace'
 grep -q ' user override stamps the user kept the edit for now$' "$P/.git/allostatik-trace" && ok "and traced" || bad "override not traced"
 printf '\n[PROJECT-OWNER]\n' >> "$P/allostatik/plan.md"; settle "$P"; run open; run list
+expect "list says no routine runs the close mode yet (N2)" 0 '^close: no routine runs this mode yet'
 expect "list names every check's rule, and counts the trace" 0 '^open stamps: every stamped region' '^close written-once:' '^ledger where:' 'placeholders: FAIL 1' 'stamps: override 1' 'open: 1 runs'
 run override form why
 expect "an override of a ledger rule is refused: this script does not run it (N12)" 2 'no check named form'

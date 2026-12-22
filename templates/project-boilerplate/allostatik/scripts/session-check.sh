@@ -1,12 +1,14 @@
 #!/bin/sh
-# BEGIN allostatik-session-check v0.5.0 sha256:9459722cb12a
+# BEGIN allostatik-session-check v0.5.0 sha256:b05d99b928d6
 # session-check.sh -- the open's and the close's mechanical checks, run as one, so their output
 # stays out of the session's context unless one fails. Run from the project root:
 #
 #   sh allostatik/scripts/session-check.sh open            the open's checks
 #   sh allostatik/scripts/session-check.sh close [COMMIT]  the close's record checks; COMMIT is the
 #                                                          one the session started from, when its
-#                                                          OPENED or REOPENED line carries none
+#                                                          OPENED or REOPENED line carries none. No
+#                                                          routine runs this mode yet: close step 4
+#                                                          (routines/close.md) runs its checks by name
 #   sh allostatik/scripts/session-check.sh override CHECK REASON...
 #                                                          the user chose to go on past CHECK
 #   sh allostatik/scripts/session-check.sh list            each check, its rule, and how often it
@@ -306,28 +308,31 @@ c_close() {
   if [ "$LANES" = 1 ] && [ "$GIT" = 1 ]; then
     br=$(g branch --show-current)
     case "$br" in
-      lane/*) name=${br#lane/} ;;
-      *) report FAIL lane-check "this folder is on ${br:-no branch}, not a lane's branch: run the close in the sitting's own folder"; return ;;
-    esac
-    out=$(sh "$S/lanes.sh" check "$name" 2>&1) || report FAIL lane-check "$out"
-    sitting=$(awk '/^(claimed|resumed) / { s = $2 } END { print s }' "$A/lanes/$name.md" 2>/dev/null)
-    sitting=${sitting%%.*}                        # a resumed sitting, as alpha-1.1, keeps the sitting's name
-    [ -n "$sitting" ] || { report CANNOT entry "no claimed line in $A/lanes/$name.md names the sitting"; return; }
-    ls "$A/log/$sitting"-outcomes*.md >/dev/null 2>&1 || report FAIL entry "no $A/log/$sitting-outcomes.md"
-    return
+      lane/*)
+        name=${br#lane/}
+        out=$(sh "$S/lanes.sh" check "$name" 2>&1) || report FAIL lane-check "$out"
+        sitting=$(awk '{ sub(/\r$/, "") } /^(claimed|resumed) / { s = $2; if ($1 == "resumed") sub(/\.[0-9]+$/, "", s) } END { print s }' "$A/lanes/$name.md" 2>/dev/null)   # resumed as alpha-1.1, it is still alpha-1
+        [ -n "$sitting" ] || { report CANNOT entry "no claimed line in $A/lanes/$name.md names the sitting"; return; }
+        ls "$A/log/$sitting"-outcomes*.md >/dev/null 2>&1 || report FAIL entry "no $A/log/$sitting-outcomes.md"
+        return ;;
+      *) lane_claimed && { report FAIL lane-check "this folder is on ${br:-no branch}, not a lane's branch: run the close in the sitting's own folder"; return; } ;;
+    esac                                          # no lane claimed yet: the session that turned lanes on closes by the ledger, as below
   fi
   if [ -d "$A/decisions" ]; then
     out=$(sh "$S/check-entries.sh" shape 2>&1) || report FAIL record "$out"
-    since=${1:-$(awk '($1 == "OPENED" || $1 == "REOPENED") && NF >= 5 { c = $5 } ($1 == "OPENED" || $1 == "REOPENED") && NF < 5 { c = "" } END { print c }' "$A/session-ledger.md" 2>/dev/null)}
+    # The session closing now, the one the ledger's last OPENED or REOPENED names, as the lane close reads
+    # its sitting, and the commit on that line. Not the open's `fresh`, which rightly reads a reopen with no
+    # CLOSED after it as a skipped close: at a reopened close that is the session running now (s186).
+    line=$(awk '{ sub(/\r$/, "") } $1 == "OPENED" || $1 == "REOPENED" { l = $2 " " $5 } END { print l }' "$A/session-ledger.md" 2>/dev/null)
+    sess=${line%% *}; since=${1:-${line#* }}
     if [ "$GIT" = 0 ]; then :
+    elif [ -z "$since" ] && [ -n "$sess" ] && [ -z "$(for d in decisions observations changes log record-conversion; do
+        [ -d "$A/$d" ] && find "$A/$d" -type f -name '*.md' ! -name README.md ! -name "$sess-*"; done)" ]; then
+      info "written-once skipped: $sess's OPENED line carries no commit, as in a repository's first session, and every entry here is its own"
     elif [ -z "$since" ]; then report CANNOT written-once "this session's OPENED or REOPENED line carries no commit: run close again with the commit the session started from"
     else out=$(sh "$S/check-entries.sh" written-once "$since" 2>&1); rc=$?
       case $rc in 0) ;; 2) report CANNOT written-once "$out" ;; *) report FAIL written-once "$out" ;; esac
     fi
-    # The entry of the session closing now, the one the ledger's last OPENED or REOPENED names, as the
-    # lane close reads its sitting. Not the open's `fresh`, which rightly reads a reopen with no CLOSED
-    # after it as a skipped close: at a reopened close that is the session running now (s186).
-    sess=$(awk '{ sub(/\r$/, "") } $1 == "OPENED" || $1 == "REOPENED" { s = $2 } END { print s }' "$A/session-ledger.md" 2>/dev/null)
     if [ -z "$sess" ]; then report CANNOT entry "no OPENED line in $A/session-ledger.md names the session closing"
     else ls "$A/log/$sess"-outcomes*.md >/dev/null 2>&1 || report FAIL entry "no $A/log/$sess-outcomes.md"
     fi
@@ -339,6 +344,7 @@ c_close() {
 c_list() {
   for m in open close ledger; do
     eval "set -- \$CHECKS_$(echo "$m" | tr a-z A-Z)"
+    [ $m != close ] || echo "close: no routine runs this mode yet; routines/close.md, step 4, has the AI run its checks by name"
     for c in "$@"; do echo "$m $c: $(rule "$c")"; done
   done
   echo "not checked here: each pasted copy against its file (drift-check 1); this script's region and check-entries.sh's (drift-check 5)"

@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-session-check v0.5.0 sha256:d10980e07475
+# BEGIN allostatik-session-check v0.5.0 sha256:1365d728410e
 # session-check.sh -- the open's and the close's mechanical checks, run as one, so their output
 # stays out of the session's context unless one fails. Run from the project root:
 #
@@ -17,8 +17,8 @@
 # that cannot run here prints CANNOT CHECK the same way, and the run exits 2 if nothing failed: a
 # check not run is not a check passed. A warning prints WARN and leaves the exit alone: the session
 # goes on. What the session is to see and no check judges is printed as found, and counts as neither:
-# lanes in flight, an OK line of state-check.sh that says more than its repository's name, and a
-# clean start skipped for want of version control.
+# lanes in flight, an OK line of state-check.sh that says more than its repository's name, a clean
+# start skipped for want of version control, and a start with no figure recorded to hold it to.
 #
 # Not checked here, and still the AI's: each pasted copy against its file (drift-check 1), and this
 # script's own region and check-entries.sh's, since an edited copy can report anything about itself.
@@ -60,7 +60,7 @@ rule() {
     record) echo "the record is in one shape, not both: an entry written into an old file beside the folders is missing from the index; the user reconciles it before any work (workflow.md Part 1, The record's two shapes)" ;;
     index) echo "the record index stays within the budget Settings records, or 120,000 bytes where it records none; over it warns, and the session goes on (workflow.md Part 1, open step 4)" ;;
     start) echo "what every session reads at its start may grow only where the user sees it and records the new figure (workflow.md Part 1, open step 4)" ;;
-    imports) echo "every file a manifest loads exists, and every file at the top of $A/ is loaded or named in workflow.md or CLAUDE.md, so none is left that nothing reads (workflow.md Part 1, drift-check 2)" ;;
+    imports) echo "CLAUDE.md or AGENTS.md is here, every file it loads exists, and every file at the top of $A/ is loaded or named in workflow.md or CLAUDE.md, so none is left that nothing reads (workflow.md Part 1, drift-check 2)" ;;
     placeholders) echo "no template slot is left unfilled: a bare <token> or [ALL-CAPS-WITH-HYPHENS] outside backticks and HTML comments (workflow.md Part 1, drift-check 3)" ;;
     fresh) echo "the record holds the last session: a close that was skipped is backfilled before new work, unless the session it names is this one, picked up again (workflow.md Part 1, drift-check 4)" ;;
     stamps) echo "every stamped region is as shipped or its change is recorded; a fork is repaired by the upgrade routine's walk, never re-stamped by hand (workflow.md Part 1, drift-check 5; read $A/routines/stamps.md)" ;;
@@ -113,7 +113,7 @@ c_record() {
 
 c_index() {
   [ -d "$A/decisions" ] || return 0               # the files shape's budget is its routine file's
-  idx=$(sh "$S/build-index.sh" 2>/dev/null)
+  idx=$(sh "$S/build-index.sh" 2>/dev/null) || { report CANNOT index "$(sh "$S/build-index.sh" 2>&1 >/dev/null)"; return; }
   words=$(printf '%s\n' "$idx" | wc -w | tr -d ' '); bytes=$(printf '%s\n' "$idx" | wc -c | tr -d ' ')
   # Settings' row for the index, if Part 2 has one: its first cell names the index, its value holds
   # one or more figures, each "N words" or "N bytes"; a figure with no unit takes the one before it.
@@ -135,7 +135,13 @@ EOF
 }
 
 c_start() {
-  out=$(sh "$S/check-entries.sh" start 2>&1) || report WARN start "$out"
+  out=$(sh "$S/check-entries.sh" start 2>&1); rc=$?
+  case "$rc $out" in
+    0\ *) ;;
+    1\ *) report WARN start "$out" ;;
+    2\ *"; no figure recorded"*) info "$out" ;;     # said at each start until the user records one, and never a warning
+    *) report CANNOT start "$out" ;;
+  esac
 }
 
 manifest_list() {   # the files the manifests load: CLAUDE.md's @ lines, AGENTS.md's fenced bullets
@@ -145,6 +151,8 @@ manifest_list() {   # the files the manifests load: CLAUDE.md's @ lines, AGENTS.
 }
 
 c_imports() {
+  [ -f CLAUDE.md ] || [ -f AGENTS.md ] || {
+    report FAIL imports "neither CLAUDE.md nor AGENTS.md is here, so no session loads these files: put back the one the tool in use reads, with the block the template ships"; return; }
   found=""; loaded=$(manifest_list)
   while read -r m p; do
     [ -n "$p" ] || continue

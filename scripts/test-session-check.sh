@@ -93,6 +93,16 @@ expect "an index past Settings' figure warns, and passes" 0 '^WARN index:' 'past
 lay index2; sed 's/| `start` | [0-9,]* bytes |/| `start` | 1,000 bytes |/' "$P/allostatik/workflow.md" > "$BASE/w" && mv "$BASE/w" "$P/allostatik/workflow.md"; settle "$P"; run open
 expect "a start past its recorded figure warns, and passes" 0 '^WARN start:' 'grown past the 1000 recorded'
 
+lay nofig; awk '!/^\| `start` \|/' "$P/allostatik/workflow.md" > "$BASE/w" && mv "$BASE/w" "$P/allostatik/workflow.md"; settle "$P"; run open
+expect "with no start figure recorded, one line says so, and it is no warning (N1)" 0 '^start: [0-9]* bytes.*no figure recorded' '^open checks: OK; newest log entry none yet$'
+[ "$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')" = 2 ] && ! grep -q 'WARN start' "$P/.git/allostatik-trace" && ok "and the trace counts none" || bad "the open with no figure printed $(printf '%s\n' "$OUT" | wc -l) lines, or traced a warning"
+# build-index.sh fails where one of its awk runs does: an awk that cannot read one entry stands in for it
+lay noindex; printf '# Decision\n\n| **A choice** | why | x |\n' > "$P/allostatik/decisions/s0-unreadable.md"; settle "$P"
+mkdir -p "$BASE/shim"; printf '#!/bin/sh\ncase "$*" in *s0-unreadable.md*) echo "awk: cannot open s0-unreadable.md" >&2; exit 2 ;; esac\nexec %s "$@"\n' "$(command -v awk)" > "$BASE/shim/awk"; chmod +x "$BASE/shim/awk"
+OUT=$(cd "$P" && PATH="$BASE/shim:$PATH" sh "$SCx" open 2>&1); RC=$?
+expect "an index that could not be built whole is not passed, and says why: exit 2 (S11)" 2 '^CANNOT CHECK index:' 'this index is not whole' 'could not run here (index,start)'
+expect "nor is the start that counts it (S11)" 2 '^CANNOT CHECK start:' 'the record index could not be counted'
+
 echo "-- the files shape: its record is the AI's (open step 4 (a) to (c), drift-check 4, close step 4)"
 lay files; rm -rf "$P/allostatik/decisions" "$P/allostatik/observations" "$P/allostatik/changes" "$P/allostatik/log"
 printf '# Decisions\n' > "$P/allostatik/decisions.md"; printf '# Observations\n' > "$P/allostatik/observations.md"
@@ -106,6 +116,12 @@ printf '%s\n' "$OUT" | grep -Eq '^(FAIL|WARN|CANNOT CHECK) (record|written-once|
 echo "-- imports (drift-check 2)"
 lay imp; echo '@allostatik/missing.md' >> "$P/CLAUDE.md"; settle "$P"; run open
 expect "a broken import fails imports" 1 '^FAIL imports:' 'broken import: CLAUDE.md loads allostatik/missing.md'
+lay nomanifest; rm "$P/CLAUDE.md" "$P/AGENTS.md"; settle "$P"; run open
+expect "with neither manifest, imports fails, since nothing loads these files (S8)" 1 '^FAIL imports:' 'neither CLAUDE.md nor AGENTS.md is here'
+only "and only imports" imports
+expect "and the start it could not count is not passed (S8)" 1 '^CANNOT CHECK start:' 'no manifest to count from'
+lay onemanifest; rm "$P/CLAUDE.md"; settle "$P"; run open
+expect "one of the two manifests is enough" 0 '^open checks: OK'
 lay orphan; echo '# stray' > "$P/allostatik/stray.md"; settle "$P"; run open
 expect "a file nothing loads or names fails imports" 1 '^FAIL imports:' 'orphan: allostatik/stray.md'
 lay named; echo '# notes' > "$P/allostatik/notes.md"; printf '\n- `notes.md`, read when asked.\n' >> "$P/allostatik/workflow.md"; settle "$P"; run open

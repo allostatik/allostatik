@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-check-entries v0.5.0 sha256:ce9c358a4649
+# BEGIN allostatik-check-entries v0.5.0 sha256:b16e7fdd9609
 # check-entries.sh -- checks on a record kept as one file per entry (D367, D372, D373).
 # Run from the project root:  sh allostatik/scripts/check-entries.sh MODE [ARGS]
 #
@@ -55,7 +55,8 @@
 #                            beside the figure Part 2 of workflow.md records in its Settings, a row
 #                            `start`. Exit 1 when the start has grown past that figure, a ratchet and
 #                            not a target: the user trims what grew or records the new figure. Exit
-#                            2 when no figure is recorded (load-budget, s179-s180).
+#                            2 when no figure is recorded, or when the start could not be counted: no
+#                            manifest here, or an index build-index.sh could not build whole.
 #   converted COMMIT         The conversion from the old files lost no byte (D373, D380). COMMIT holds
 #                            the old decisions.md, observations.md and log.md. For each one there,
 #                            allostatik/record-conversion/NAME.list names its pieces in order, one
@@ -277,7 +278,10 @@ start() {
   fi
   n=0
   if [ -d "$A/decisions" ]; then
-    [ -f "$A/scripts/build-index.sh" ] && n=$(sh "$A/scripts/build-index.sh" 2>/dev/null | wc -c | tr -d ' ')
+    # its exit read before its bytes: a partial index is no count (the "x" keeps its last newline)
+    idx=$(sh "$A/scripts/build-index.sh" 2>/dev/null && echo x) ||
+      { echo "the record index could not be counted: $(sh "$A/scripts/build-index.sh" 2>&1 >/dev/null)"; exit 2; }
+    n=$(($(printf '%s' "$idx" | wc -c) - 1))
   else                                           # the files shape: open step 4 reads its routine file at every open, then the record
     [ -f "$A/routines/files-shape.md" ] && n=$(bytes "$A/routines/files-shape.md")
     if [ -f "$A/decisions-and-observations-index.md" ]; then n=$((n + $(bytes "$A/decisions-and-observations-index.md")))

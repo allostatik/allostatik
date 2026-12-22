@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-check-entries v0.5.0 sha256:d1d4629fc8e3
+# BEGIN allostatik-check-entries v0.5.0 sha256:61b78adb8451
 # check-entries.sh -- checks on a record kept as one file per entry (D367, D372, D373).
 # Run from the project root:  sh allostatik/scripts/check-entries.sh MODE [ARGS]
 #
@@ -92,7 +92,7 @@ shape() {
 written_once() {
   [ -n "${1:-}" ] || usage
   g rev-parse -q --verify "$1^{commit}" >/dev/null || { echo "not a commit: $1" >&2; exit 2; }
-  out=$(g diff --name-status --no-renames "$1" -- $FOLDERS | awk -F'\t' '$1 != "A" && $2 !~ /\/README\.md$/ { print $1 "\t" $2 }')
+  out=$(g -c core.quotePath=false diff --name-status --no-renames "$1" -- $FOLDERS | awk -F'\t' '$1 != "A" && $2 !~ /\/README\.md$/ { print $1 "\t" $2 }')
   [ -z "$out" ] && exit 0
   printf '%s\n' "$out" | awk -F'\t' '{ print ($1 == "D" ? "deleted: " : "changed: ") $2 }'
   echo "written once: these existed at $1 and have since changed; a correction is a new file"
@@ -147,7 +147,22 @@ fresh() {
     echo "skipped close: the ledger reopened s$reopened and has no CLOSED after it (unless s$reopened is the session running now, between its reopen and its second close)"
     exit 1
   fi
-  exit 0
+  if [ "$open" != 0 ]; then
+    echo "skipped close: the ledger opened s$open and has no CLOSED after it, though its entry is written: finish that close (routines/close.md, from step 3), then run sh $A/scripts/ledger.sh CLOSED s$open (unless s$open is the session running now)"
+    exit 1
+  fi
+  # A name that is not s and a number, as s32b or s050.1, has no place in that count: its entry is looked for by name.
+  odd=$(awk '{ sub(/\r$/, "") } $1 == "OPENED" || $1 == "REOPENED" || $1 == "CLOSED" { v = $1; n = $2 } END { if (v != "" && n !~ /^s[0-9]+$/) print v, n }' "$A/session-ledger.md")
+  [ -n "$odd" ] || exit 0
+  n=${odd#* }
+  if ls "$A/log/$n"-outcomes*.md >/dev/null 2>&1; then
+    case "$odd" in CLOSED\ *) exit 0 ;; esac
+    echo "skipped close: the ledger's last session line is $odd, with no CLOSED after it, though its entry is written (unless $n is the session running now)"; exit 1
+  fi
+  printf '%s\n' "$n" | LC_ALL=C grep -Eqx '[a-z0-9][a-z0-9.-]*' ||
+    { echo "the ledger's last session line is $odd, a name no log entry carries: compare it with the newest entry yourself (Part 1, drift-check 4)"; exit 2; }
+  echo "skipped close: the ledger's last session line is $odd, and there is no $A/log/$n-outcomes.md (unless $n is the session running now and has not written its entry yet)"
+  exit 1
 }
 
 # The stamp contract, read the way the Python reference (stamp-regions.py) reads it, so the open's

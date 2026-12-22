@@ -45,11 +45,12 @@ that protect the routine from shortcuts.
    that file's order and numbering — the file is the list, this is not. At 0.5.1
    it runs: verify capability → read context (including the ledger's tail) →
    start clean and run the open's checks (`git fetch`, then
-   `allostatik/scripts/session-check.sh open`; a `FAIL` waits for the user — a
+   `sh allostatik/scripts/session-check.sh open`; a `FAIL` waits for the user — a
    branch that is only behind its remote copy is the one thing the session pulls
    itself, by fast-forward) → read the record → drift-check, the parts the
    script leaves to you → state the goal in plain words and wait for approval →
-   mark the session open in the ledger, through `allostatik/scripts/ledger.sh`.
+   mark the session open in the ledger, through
+   `sh allostatik/scripts/ledger.sh`.
    Read the count off the file.
    In a project with lanes on, the same file says what changes at each step, in
    sentences that start "With lanes on:": which sessions run the open at all,

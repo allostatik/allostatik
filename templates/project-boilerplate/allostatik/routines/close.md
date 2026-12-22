@@ -1,4 +1,4 @@
-<!-- BEGIN allostatik-routine-close v0.5.0 sha256:034317c2cf42 -->
+<!-- BEGIN allostatik-routine-close v0.5.0 sha256:0442db76d891 -->
 # Session close, and writing the handoff
 
 *Moved word for word from Part 1 of `allostatik/workflow.md`, so "this file" here means `workflow.md`, and a section named here that is not in this file is there. Read when the session is ending, when the user asks to close it, and whenever anyone asks for a handoff.*
@@ -35,7 +35,7 @@ With lanes on: read the lane routine's part for the close before step 0: it says
     - **The entries shape:** run `sh allostatik/scripts/check-entries.sh shape`, then `sh allostatik/scripts/check-entries.sh written-once <commit>` with the commit on this session's latest `OPENED` or `REOPENED` line. That line carries no commit when the repository had none at the open, in its first session: every entry is then this session's, so skip `written-once` and say why. A line written by an older release carries none either: pass the commit the session started from — `HEAD`, unless the session has already committed — and say which. `shape` names an old record file written beside the folders. An entry `written-once` names existed at that commit and has changed since: put it back, and write the change as a new file.
 
     *Check (state):* what's actually saved matches what you changed. *If it fails:* a write didn't land — redo it and re-check before continuing.
-5. **Mark the session closed in the ledger.** Run `sh allostatik/scripts/ledger.sh CLOSED <session>` — the last file write of the close, so it rides the commit in the next step.
+5. **Mark the session closed in the ledger.** Run `sh allostatik/scripts/ledger.sh CLOSED <session>`, or with no shell append `CLOSED <session> <YYYY-MM-DD> <HH:MM>` by hand — the last file write of the close, so it rides the commit in the next step.
 
     **Work will sometimes continue after `CLOSED` is written, and that is ordinary, not a failure.** The commonest case is the handoff itself: it is written, and then something needs changing. When it happens, do not rewrite the `CLOSED` line — the ledger is append-only. Instead: **say plainly that the session is no longer closed**, run `sh allostatik/scripts/ledger.sh REOPENED <session>`, which writes the commit the reopen starts from, and do the work. With lanes on: the lane routine's *reopen* stands in for the `REOPENED` line. Then **run the whole close again** and write a second `CLOSED <session>`. A reopen is cheap to declare and costs a full close; that is the point, because it is what keeps the boundary meaning something. Record who called the end, since that is the signal the routine cannot generate for itself.
 

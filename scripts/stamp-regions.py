@@ -134,7 +134,7 @@ INSTRUCTION_SUFFIXES = (".mdc",)
 def _park_allowed(names) -> re.Pattern:
     """The only files that belong in a park, for the regions named."""
     parked = r"(?:" + "|".join(sorted(names, key=len, reverse=True)) + r")"
-    return re.compile(r"^(?:" + parked + r"\.(?:ref|base)\.md|backup/" + parked + r"\.before\.md)$")
+    return re.compile(r"^(?:" + parked + r"\.(?:ref|base)\.md|tmp/" + parked + r"\.next\.md|backup/" + parked + r"\.before\.md)$")
 
 
 # Keyed by whether lanes are on: with lanes off the two lane files are never parked.

@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-ledger v0.5.0 sha256:e26494aad849
+# BEGIN allostatik-ledger v0.5.0 sha256:191bdb58a596
 # ledger.sh -- writes one line to the session ledger, allostatik/session-ledger.md, or with lanes on
 # to the lane file of the branch it runs on. It reads the clock and the commit itself: a session
 # has no clock of its own, and never types one. It appends only, never rewrites a line, and prints
@@ -103,6 +103,15 @@ esac
 [ -d "$A" ] || { echo "ledger.sh: no $A/ here: run it from the project root, or with lanes on in the sitting's own folder" >&2; exit 2; }
 
 GIT=0; g rev-parse --git-dir >/dev/null 2>&1 && GIT=1
+GITBAD=""                                  # git's own words, where a repository is here and git cannot read it: never "no version control"
+if [ "$GIT" = 0 ]; then
+  up=$(pwd -P)
+  while :; do
+    [ ! -e "$up/.git" ] || { GITBAD=$(g rev-parse --git-dir 2>&1 | head -n 1); GITBAD="a repository is here, and git cannot read it: ${GITBAD:-it gave no reason}"; break; }
+    [ "$up" != / ] || break
+    up=$(dirname "$up")
+  done
+fi
 LANES=0; [ -f "$S/lanes.sh" ] && LANES=1
 LEDGER=$A/session-ledger.md
 
@@ -112,13 +121,15 @@ if [ "$1" = next ]; then
   [ "$LANES" = 0 ] || { echo "ledger.sh: lanes are on here, and the session lane's next sitting is lanes.sh's to name: sh $S/lanes.sh next session" >&2; exit 1; }
   { [ -f "$LEDGER" ] && awk '{ sub(/\r$/, "") } ($1 == "OPENED" || $1 == "REOPENED" || $1 == "CLOSED") && $2 ~ /^s[0-9]/ { print substr($2, 2) }' "$LEDGER"
     ls "$A/log" 2>/dev/null | sed -n 's/^s\([0-9][0-9]*\)-.*/\1/p'; } |
-    awk '{ n = $0; sub(/[^0-9].*$/, "", n); if (n + 0 > m) m = n + 0 } END { print "s" (m + 1) }'
-  exit 0
+    awk -v f="$A/log.md" '{ n = $0; sub(/[^0-9].*$/, "", n); if (n + 0 > m) m = n + 0 }
+      END { if (!m && (getline l < f) >= 0) { print "ledger.sh: the ledger names no session, and this project keeps its log in " f ": take one past the newest session there" > "/dev/stderr"; exit 1 }
+        print "s" (m + 1) }'
+  exit $?
 fi
 
 NOW=$(date '+%Y-%m-%d %H:%M')
 TRACE=""; [ "$GIT" = 1 ] && TRACE="$(g rev-parse --git-common-dir)/allostatik-trace"
-trace() { [ -n "$TRACE" ] && printf '%s ledger %s\n' "$NOW" "$*" >> "$TRACE" 2>/dev/null; return 0; }
+trace() { [ -n "$TRACE" ] && { printf '%s ledger %s\n' "$NOW" "$*" >> "$TRACE"; } 2>/dev/null; return 0; }
 src() {
   case "$1" in
     form|text) echo "the upgrade contract's rule 8, and this script's header" ;;
@@ -134,7 +145,11 @@ trace run
 F=$(form "$V") || refuse form "no line starts '$V': the forms are $VERBS"
 
 # ---- the shapes
-x() { printf '%s\n' "$2" | grep -Eqx -- "$1"; }   # x PATTERN WORD: WORD is all of PATTERN, on one line
+x() {   # x PATTERN WORD: WORD is all of PATTERN, and one line: grep reads each line by itself, and one call writes one line
+  case "$2" in *"
+"*) return 1 ;; esac
+  printf '%s\n' "$2" | grep -Eqx -- "$1"
+}
 N='[A-Za-z0-9_][A-Za-z0-9._-]*'                    # a name: letters, digits, ".", "_" and "-"
 is_session() { x '[a-z][a-z0-9]*([.-][a-z0-9]+)*' "$1" && x '.*[0-9].*' "$1"; }
 is_routine() { x '[a-z][a-z0-9]*(-[a-z0-9]+)*' "$1"; }
@@ -204,6 +219,10 @@ done
 
 # ---- where it goes
 case "$V" in OPENED|REOPENED|CLOSED) KIND=session ;; MERGE-OWED|PUSH-OWED) KIND=owed ;; *) KIND=step ;; esac
+if [ -n "$GITBAD" ]; then
+  [ "$LANES" = 0 ] || refuse where "with lanes on, the branch says which file takes the line, and $GITBAD"
+  [ "$KIND" != session ] || [ "$V" = CLOSED ] || warn form "$GITBAD, so this line carries no commit"
+fi
 BR=""; [ "$GIT" = 1 ] && BR=$(g symbolic-ref -q --short HEAD 2>/dev/null)
 lastopen() {   # the ledger's last session line, as "VERB SESSION", and the session it last opened
   [ -f "$LEDGER" ] || return 0
@@ -244,7 +263,8 @@ case "$BR" in
   *)
     DEST=$LEDGER
     if [ "$LANES" = 1 ]; then
-      case "$BR" in task/*|worktree-*) refuse where "this folder is on $BR, a worker's branch: a worker writes no ledger or lane file line; what it would record goes in its report (the lane routine, A worker's steps)" ;; esac
+      worker=$BR; case "$BR" in worktree-*) [ -f "$A/tasks/${BR#worktree-}.md" ] || worker="" ;; esac   # a tool names its own worktrees so too
+      case "$worker" in task/*|worktree-*) refuse where "this folder is on $BR, a worker's branch: a worker writes no ledger or lane file line; what it would record goes in its report (the lane routine, A worker's steps)" ;; esac
       [ "$KIND" != owed ] || refuse where "an owed line goes in a lane file: run it in the sitting's own folder, on its lane/NAME branch"
       [ "$V" != OPENED ] || refuse where "lanes are on, so the claim stands in for OPENED: sh $S/lanes.sh next session, then sh $S/lanes.sh claim session <that sitting> (the lane routine, The claim)"
       if lane_claimed; then

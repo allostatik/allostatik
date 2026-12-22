@@ -57,7 +57,7 @@ echo "session-check.sh: $BP/$SCx"
 
 echo "-- a fresh install, and the clean pass"
 lay unfilled unfilled; run open
-expect "a fresh install's unfilled slots fail placeholders" 1 '<project-root>' '<clipboard-pipe>'
+expect "a fresh install's unfilled slots fail placeholders" 1 'CLAUDE.md:1: \[PROJECT-NAME\]' 'project-instructions.md:22: \[YOUR-MODE\]'
 only "and nothing else fails on a fresh install" placeholders
 lay base; run open
 expect "a filled install passes in one line" 0 '^open checks: OK; newest log entry none yet$'
@@ -82,12 +82,23 @@ expect "and is still shown when another repository is dirty" 1 '^FAIL clean:' 'D
 lay local; git -C "$P" remote remove origin; sed 's/| `remote origin` |/| `local-only` |/' "$P/allostatik/workflow.md" > "$BASE/w" && mv "$BASE/w" "$P/allostatik/workflow.md"
 git -C "$P" commit -qam local; run open
 expect "a repository declared local-only is shown, and passes (S6)" 0 '^OK .*local-only' '^open checks: OK'
+lay badgit; echo x > "$P/new.txt"; mv "$P/.git" "$BASE/badgit.git"; echo "gitdir: $BASE/nowhere" > "$P/.git"; run open
+expect "a repository git cannot read is not passed as no version control: exit 2 (3B1)" 2 '^CANNOT CHECK clean:' 'a repository is here, and git cannot read it: .*not a git repository' 'none failed; 1 could not run here (clean)'
+printf '%s\n' "$OUT" | grep -q 'no version control' && bad "and it still says there is none" || ok "and does not say there is no version control"
+mkdir -p "$P/sub"; mv "$P/allostatik" "$P/CLAUDE.md" "$P/AGENTS.md" "$P/sub/"; P=$P/sub; run open
+expect "nor in a folder below it" 2 '^CANNOT CHECK clean:'
+lay badlane; cp -R "$LN/." "$P/"; settle "$P"; rm -rf "$P/.git"; echo "gitdir: $BASE/nowhere" > "$P/.git"; run open
+expect "and with lanes on, an owed merge it could not look for is not passed either" 2 '^CANNOT CHECK lanes:'
 lay nogit; rm -rf "$P/.git"; run open
 expect "with no version control the skipped clean start is said (N4)" 0 '^clean start skipped: no version control' '^open checks: OK'
 
 echo "-- record and index (open step 4)"
 lay shape; echo old > "$P/allostatik/decisions.md"; settle "$P"; run open
 expect "an old record file beside the folders fails record" 1 '^FAIL record:' 'both shapes'
+lay halfshape; rm -rf "$P/allostatik/decisions"; for f in observations log; do echo old > "$P/allostatik/$f.md"; done; settle "$P"; run open
+expect "and so do they where decisions/ alone is gone" 1 '^FAIL record:'
+lay noread; add_row "$P/allostatik/workflow.md" '| `start` |' '| the record index | a thousand words | open |'; settle "$P"; run open
+expect "an index figure it cannot read is not passed" 2 '^CANNOT CHECK index:' 'a thousand words'
 lay index; add_row "$P/allostatik/workflow.md" '| `start` |' '| the record index | 1 words; a warning at 2 | open |'; settle "$P"; run open
 expect "an index past Settings' figure warns, and passes" 0 '^WARN index:' 'past 2 words' 'open checks: OK.*1 warning'
 lay index2; sed 's/| `start` | [0-9,]* bytes |/| `start` | 1,000 bytes |/' "$P/allostatik/workflow.md" > "$BASE/w" && mv "$BASE/w" "$P/allostatik/workflow.md"; settle "$P"; run open
@@ -107,7 +118,7 @@ echo "-- the files shape: its record is the AI's (open step 4 (a) to (c), drift-
 lay files; rm -rf "$P/allostatik/decisions" "$P/allostatik/observations" "$P/allostatik/changes" "$P/allostatik/log"
 printf '# Decisions\n' > "$P/allostatik/decisions.md"; printf '# Observations\n' > "$P/allostatik/observations.md"
 printf '# Log\n' > "$P/allostatik/log.md"; settle "$P"; run open
-expect "in the files shape the open passes, the record and the log left to the AI" 0 '^open checks: OK'
+expect "in the files shape the open passes, the record and the log left to the AI, and its last line says so (3S-files)" 0 '^open checks: OK.*; not read here: .*yours (open steps 4 and 5)$'
 printf '%s\n' "$OUT" | grep -Eq '^(FAIL|WARN|CANNOT CHECK) (record|fresh):|could not run here' && bad "and says nothing of them — it printed: $OUT" || ok "and says nothing of them, so no line is shown at every open"
 run close
 expect "the close passes there too, its look at what was written left to git status" 0 '^close checks: OK'
@@ -120,6 +131,17 @@ lay nomanifest; rm "$P/CLAUDE.md" "$P/AGENTS.md"; settle "$P"; run open
 expect "with neither manifest, imports fails, since nothing loads these files (S8)" 1 '^FAIL imports:' 'neither CLAUDE.md nor AGENTS.md is here'
 only "and only imports" imports
 expect "and the start it could not count is not passed (S8)" 1 '^CANNOT CHECK start:' 'no manifest to count from'
+lay dotclaude; mkdir "$P/.claude"; sed 's|^@allostatik/|@../allostatik/|' "$P/CLAUDE.md" > "$P/.claude/CLAUDE.md"; rm "$P/CLAUDE.md" "$P/AGENTS.md"; settle "$P"; run open
+printf '%s\n' "$OUT" | grep -q '^FAIL imports' && bad "a manifest at .claude/CLAUDE.md is not seen: $OUT" || ok "a manifest at .claude/CLAUDE.md is one"
+echo '@../allostatik/gone.md' >> "$P/.claude/CLAUDE.md"; settle "$P"; run open
+expect "and a broken import in it fails imports" 1 'broken import: .claude/CLAUDE.md loads allostatik/gone.md'
+lay own; mkdir -p "$HOME/.claude"
+printf '\n@~/.claude/mine.md\n@my\\ notes.md\n@docs/other.md\n\n```python\n@app.route("/")\n@allostatik/in-a-fence.md\n```\nWrite `@allostatik/named-only.md` to load one.\n' >> "$P/CLAUDE.md"; settle "$P"; run open
+expect "the user's own imports, a decorator and a named import are theirs, never a failure (3S-imports)" 0 '^open checks: OK'
+printf '\n- git workflow: see @allostatik/gone.md.\n' >> "$P/CLAUDE.md"; settle "$P"; run open
+expect "a broken import in mid-line fails" 1 'broken import: CLAUDE.md loads allostatik/gone.md, which'
+lay loadsnone; echo '# mine' > "$P/CLAUDE.md"; rm "$P/AGENTS.md"; settle "$P"; run open
+expect "a manifest that names nothing of these files fails" 1 '^FAIL imports:' 'names no file under allostatik/'
 lay onemanifest; rm "$P/CLAUDE.md"; settle "$P"; run open
 expect "one of the two manifests is enough" 0 '^open checks: OK'
 lay orphan; echo '# stray' > "$P/allostatik/stray.md"; settle "$P"; run open
@@ -134,6 +156,10 @@ for f in decisions observations log decisions-and-observations-index; do echo "#
 awk '{ print } /^<!-- END allostatik-part1/ { exit }' "$P/allostatik/workflow.md" > "$P/w" && mv "$P/w" "$P/allostatik/workflow.md"   # an older Part 2 names no index
 settle "$P"; run open
 printf '%s\n' "$OUT" | grep -q 'orphan' && bad "the files shape's saved index is called an orphan: $OUT" || ok "the files shape's saved index is no orphan"
+for w in AGENTS.md allostatik/project-instructions.md allostatik/plan.md; do
+  lay "nm$(printf '%s' "$w" | tr -c 'a-zA-Z\n' x)"; echo '# words' > "$P/allostatik/glossary.md"; printf '\n- `allostatik/glossary.md`\n' >> "$P/$w"; settle "$P"; run open
+  expect "a file named in $w, outside any fence, is no orphan" 0 '^open checks: OK'
+done
 lay bare; echo '# an old copy' > "$P/allostatik/close.md"; echo '# n' > "$P/allostatik/n.md"; settle "$P"; run open
 expect "a file whose name only ends another's path or name is an orphan (N5)" 1 '^FAIL imports:' 'orphan: allostatik/close.md' 'orphan: allostatik/n.md'
 lay named2; echo '# notes' > "$P/allostatik/notes.md"; printf '\nRead allostatik/notes.md.\n' >> "$P/CLAUDE.md"; settle "$P"; run open
@@ -142,18 +168,34 @@ lay named; echo '# notes' > "$P/allostatik/notes.md"; printf '\n- `notes.md`, re
 expect "a file workflow.md names is not an orphan" 0 '^open checks: OK'
 
 echo "-- placeholders (drift-check 3)"
-lay ph; printf '\nOwner: [PROJECT-OWNER]\n' >> "$P/allostatik/plan.md"; settle "$P"; run open
-expect "a bare [ALL-CAPS-WITH-HYPHENS] fails placeholders" 1 '^FAIL placeholders:' 'plan.md:.*\[PROJECT-OWNER\]'
-lay ph2; printf '\nRun `cd <root>` and\n`sh x <arg>\n<more>` and <!-- <kept> -->\n<!--\n```\ncd <kept-too>\n```\n-->\n' >> "$P/allostatik/plan.md"; settle "$P"; run open
+# Only the slots the template ships, by name, in the files every session loads: the user's own words are theirs.
+want=$(cd "$BP" && for f in CLAUDE.md AGENTS.md allostatik/project-instructions.md allostatik/plan.md; do
+  awk '/^<!-- BEGIN allostatik/ { r = 1 } !r { print } /^<!-- END allostatik/ { r = 0 }' "$f" | grep -oE '\[[A-Z][A-Z0-9]*(-[A-Z0-9]+)+\]'; done | tr -d '[]' | sort -u | tr '\n' ' ')
+have=$(sed -n 's/^SLOTS="\(.*\)".*/\1/p' "$BP/$SCx" | tr ' ' '\n' | sort -u | tr '\n' ' ')
+[ -n "$want" ] && [ "$want" = "$have" ] && ok "the slots it looks for are the ones the template ships in those files: $have" || bad "the template ships $want, and the script looks for $have"
+for s in $want; do lay "slot$s"; printf '\nIt is [%s].\n' "$s" >> "$P/allostatik/plan.md"; settle "$P"; run open
+  expect "an unfilled [$s] fails placeholders" 1 '^FAIL placeholders:' "plan.md:[0-9]*: \\[$s\\]"; done
+lay words; for f in CLAUDE.md allostatik/plan.md allostatik/project-instructions.md allostatik/vision.md; do
+  printf '\nSee [ACME-142](https://x.invalid), [RFC-2119], <event> and Promise<User>; set [YOUR-API-KEY].\n\n```\npytest tests/<file>.py\ncd <project-root>\n```\n' >> "$P/$f"; done
+printf 'STEP-BLOCKED open 3/7 no <node> tool and no [PROJECT-NAME] here\n' > "$P/allostatik/session-ledger.md"; settle "$P"; run open
+expect "a ticket, a type, a command's own <word> and the ledger's lines are not slots (3B-slots)" 0 '^open checks: OK'
+lay ph2; printf '\nFill `[PROJECT-NAME]` and\n`sh x\n[YOUR-MODE]` and <!-- [YOUR-MODE] -->\n<!--\n```\n[PROJECT-NAME]\n```\n-->\n' >> "$P/allostatik/plan.md"; settle "$P"; run open
 expect "backtick spans, one running onto the next line, and HTML comments are read past" 0 '^open checks: OK'
-lay ph3; printf '\n```\ncd <root>\n```\n' >> "$P/allostatik/plan.md"; settle "$P"; run open
-expect "a slot in a fenced command fails placeholders" 1 '^FAIL placeholders:' 'plan.md:.*<root>'
 
 echo "-- fresh (drift-check 4)"
 lay fresh; printf 'OPENED s1 2026-01-01 10:00 abc1234\nCLOSED s1 2026-01-01 11:00\n' > "$P/allostatik/session-ledger.md"; settle "$P"; run open
 expect "a session closed with no log entry fails fresh" 1 '^FAIL fresh:' 'skipped close'
 echo 'entry' > "$P/allostatik/log/s1-outcomes.md"; settle "$P"; run open
 expect "with its entry written, fresh passes and names it" 0 'newest log entry s1$'
+
+lay freshodd; echo x > "$P/allostatik/log/s5-outcomes.md"; e() { printf "$1" > "$P/allostatik/session-ledger.md"; settle "$P"; run open; }
+e 'OPENED s5 2026-01-01 10:00 abc1234\nCLOSED s5 2026-01-01 11:00\nOPENED s6b 2026-01-02 10:00 abc1234\n'
+expect "a skipped close shows under a name such as s6b too (3S-fresh)" 1 '^FAIL fresh:' 'skipped close: .*OPENED s6b'
+e 'CLOSED s050.1 2026-01-02 10:00\n'; expect "and one closed with no entry" 1 '^FAIL fresh:' 'no allostatik/log/s050.1-outcomes.md'
+echo x > "$P/allostatik/log/s050.1-outcomes.md"; settle "$P"; run open; expect "with its entry it passes" 0 '^open checks: OK'
+e 'OPENED s5 2026-01-01 10:00 abc1234\n'
+expect "a session that wrote its entry and never closed fails, and the message says how to finish" 1 '^FAIL fresh:' 'its entry is written' 'ledger.sh CLOSED s5'
+e 'OPENED Session-12 2026-01-02 10:00\n'; expect "a name no log entry carries is said, not passed" 2 '^CANNOT CHECK fresh:' 'Session-12'
 
 echo "-- stamps and parks (drift-check 5)"
 lay stamp; f=$P/allostatik/scripts/build-index.sh; awk 'NR == 5 { $0 = $0 " x" } { print }' "$f" > "$f.new" && mv "$f.new" "$f"; settle "$P"; run open
@@ -198,6 +240,14 @@ printf '| Upgrade-kept park (v9.9.9, s1) | why | why |\n' > "$P/allostatik/decis
 expect "a park a decision keeps on purpose passes" 0 '^open checks: OK; newest log entry s1$'
 echo note > "$d/notes.txt"; settle "$P"; run open
 expect "and is still held to what a park may hold" 1 '^FAIL parks:' 'not a file a park may hold: .*notes.txt'
+lay stale; d=$P/allostatik/knowledge/docs/upgrade-v9.9.9; mkdir -p "$d/tmp"; printf '%s\n' "$MARK" > "$d/part1.ref.md"; echo body > "$d/tmp/part1.next.md"
+echo x > "$P/allostatik/log/s1-outcomes.md"; printf 'OPENED s1 2031-01-01 10:00\nSTEP upgrade 3/5 hooks\n' > "$P/allostatik/session-ledger.md"; settle "$P"; run open
+expect "a write staged for rename belongs in a park, and a park in flight asks whose it is" 1 '^WARN parks:.*' 'for the upgrade in flight; if this conversation is not the one running it, ask the user'
+printf 'CLOSED s1 2031-01-01 11:00\nOPENED s2 2031-01-02 10:00\nCLOSED s2 2031-01-02 11:00\n' >> "$P/allostatik/session-ledger.md"; echo x > "$P/allostatik/log/s2-outcomes.md"; settle "$P"; run open
+expect "a park an earlier session left fails, and asks (3S-park)" 1 '^FAIL parks:' 'left by an earlier session: ask the user whether to resume the upgrade or remove'
+only "and only parks" parks
+printf 'STEP-DECLINED upgrade 3/5 not now\n' >> "$P/allostatik/session-ledger.md"; settle "$P"; run open
+expect "and one whose upgrade was declined is an orphan" 1 '^FAIL parks:' 'no upgrade is in flight'
 lay nested; mkdir -p "$P/allostatik/knowledge/docs/x"; echo hi > "$P/allostatik/knowledge/docs/x/CLAUDE.md"; settle "$P"; run open
 expect "an instruction file under knowledge/docs/ fails parks" 1 '^FAIL parks:' 'loads on its own: .*x/CLAUDE.md'
 
@@ -211,6 +261,9 @@ expect "a lane in flight is shown, and passes" 0 '^x: not held: ended x-1' '^ope
 ( cd "$P" && git checkout -q lane/x && printf 'MERGE-OWED x-1 2026-01-01 11:05\n' >> allostatik/lanes/x.md \
   && git commit -qam owed && git push -q && git checkout -q main ) >/dev/null 2>&1; run open
 expect "a merge a close left owed fails lanes" 1 '^FAIL lanes:' 'MERGE-OWED x-1'
+( cd "$P" && git checkout -q lane/x && printf 'claimed x-2 2026-01-02 10:00 abc1234\nended x-2 2026-01-02 11:00\nPUSH-OWED demo lane/x\n' >> allostatik/lanes/x.md \
+  && git commit -qam pushed && git push -q && git checkout -q main ) >/dev/null 2>&1; run open
+expect "a push owed on a branch that has since been pushed is shown, and passes (3S-push)" 0 'PUSH-OWED demo lane/x' '^open checks: OK'
 lay lanes2; cp -R "$LN/." "$P/"; echo .claude/worktrees/ >> "$P/.gitignore"; settle "$P"
 ( cd "$P" && sh allostatik/scripts/lanes.sh claim session s2 ) >/dev/null 2>&1; echo x > "$P/.claude/worktrees/s2/new.txt"; run open
 expect "a lane claimed and not pushed is shown with its uncommitted work, and passes (S6)" 0 '^OK .*work in flight of lane session, held by s2' '^open checks: OK'
@@ -281,10 +334,13 @@ printf 'resumed s050.1.2 2026-01-01 11:00\n' >> "$P/allostatik/lanes/dotted.md";
 printf '%s\n' "$OUT" | grep -q 'entry:' && bad "a resumed sitting's count was read as its name: $OUT" || ok "and resumed, it gives up only the count"
 
 echo "-- override, list, and where it runs"
+lay both; echo x > "$P/new.txt"; rm "$P/allostatik/scripts/ledger.sh"; awk '!/^\| `start` \|/' "$P/allostatik/workflow.md" > "$BASE/w" && mv "$BASE/w" "$P/allostatik/workflow.md"
+add_row "$P/allostatik/workflow.md" '| Setting |' '| the record index | many words | open |'; run open
+expect "beside a failure, the last line still names what could not run" 1 'failed (clean,stamps), and 1 could not run here (index)'
 lay ov; run override stamps "the user kept the edit for now"
 expect "an override is recorded" 0 'recorded in the trace'
 grep -q ' user override stamps the user kept the edit for now$' "$P/.git/allostatik-trace" && ok "and traced" || bad "override not traced"
-printf '\n[PROJECT-OWNER]\n' >> "$P/allostatik/plan.md"; settle "$P"; run open; run list
+printf '\n[YOUR-MODE]\n' >> "$P/allostatik/plan.md"; settle "$P"; run open; run list
 expect "list says no routine runs the close mode yet (N2)" 0 '^close: no routine runs this mode yet'
 expect "list names every check's rule, and counts the trace" 0 '^open stamps: every stamped region' '^close written-once:' '^ledger where:' 'placeholders: FAIL 1' 'stamps: override 1' 'open: 1 runs'
 run override form why

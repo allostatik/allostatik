@@ -127,6 +127,16 @@ wrote "and its STEP upgrade 2/5 line, classes it does not know included" "$LG" "
 run STEP upgrade 3/5 hooks placed v9.1.0 sha256:0123456789ab; wrote "and its STEP upgrade 3/5 line" "$LG" "STEP upgrade 3/5 hooks placed v9.1.0 sha256:0123456789ab"
 
 echo "-- where a line goes (rule where)"
+nl='
+'
+for a in "STEP upgrade 3/5 part1${nl}CLOSED s1 2020-01-01 00:00" ; do run STEP upgrade 3/5 "part1${nl}CLOSED s1 2020-01-01 00:00"; refused "an item on two lines is refused: one call writes one line (3S-line)" text "is not a position" "$LG"; done
+run STEP "x${nl}CLOSED" 1/2; refused "and a routine's name" form "not a routine's name" "$LG"
+run OPENED "s1${nl}CLOSED s1"; refused "and a session's" form "not a session's name" "$LG"
+run STEP x "1/2${nl}3/3"; refused "and a step" form "not a step" "$LG"
+lay badgit; rm -rf "$P/.git"; echo "gitdir: $BASE/nowhere" > "$P/.git"
+run OPENED s1; [ "$RC" -eq 0 ] && printf '%s\n' "$ERR" | grep -q 'git cannot read it' && ok "where git cannot read the repository, a line with no commit says why" || bad "exit $RC, $ERR"
+lay badlane lanes; rm -rf "$P/.git"; echo "gitdir: $BASE/nowhere" > "$P/.git"
+run STEP x 1/2; refused "and with lanes on, no line is written, since the branch that says where is unread" where "git cannot read it"
 lay nolanes
 run PUSH-OWED allostatik-dev lane/session; refused "without lanes, an owed line is refused" where "lanes are off here"
 run MERGE-OWED s1; refused "and so is MERGE-OWED" where "lanes are off here"
@@ -188,10 +198,14 @@ lay nofile lanes; git -C "$P" checkout -q -b lane/eps
 run STEP x 1/2; refused "a lane branch with no lane file is refused" where "holds no lane file"
 lay worker lanes; git -C "$P" checkout -q -b task/a
 run STEP x 1/2; refused "a worker's branch, task/ID, takes no line" where "a worker's branch"
-git -C "$P" checkout -q -b worktree-a; run STEP x 1/2; refused "nor worktree-ID" where "a worker's branch"
+git -C "$P" checkout -q -b worktree-a; mkdir -p "$P/allostatik/tasks"; echo t > "$P/allostatik/tasks/a.md"; run STEP x 1/2; refused "nor worktree-ID" where "a worker's branch"
 run next; [ "$RC" -eq 1 ] && printf '%s\n' "$ERR" | grep -q 'lanes.sh next session' && ok "with lanes on, next names lanes.sh's next" || bad "next with lanes on: exit $RC, $ERR"
 
 echo "-- pairing (rule pair): warned, never refused"
+lay nxf; rm -rf "$P/allostatik/log"; printf '# Log\n\nSession 40 outcomes: x\n' > "$P/allostatik/log.md"
+run next; [ "$RC" -eq 1 ] && [ -z "$OUT" ] && printf '%s\n' "$ERR" | grep -q 'log.md' && ok "with no ledger and the log in one file, next says where to look and never guesses s1" || bad "next printed '$OUT', exit $RC, $ERR"
+lay wt lanes; git -C "$P" checkout -q -b worktree-mine; printf 'OPENED s1 2031-01-01 10:00\n' > "$P/$LG"
+run STEP lanes-on 5/7; wrote "a tool's own worktree-NAME branch with no task of that name is no worker's" "$LG" "STEP lanes-on 5/7"
 lay pair; printf 'OPENED s3 2031-01-01 10:00 abc1234\n' > "$P/$LG"
 run CLOSED s4; warned "CLOSED naming another session than the ledger last opened warns, and writes" "last opened s3" "$LG" "CLOSED s4 $CLOCK"
 run CLOSED s4; warned "a CLOSED with nothing open warns, and writes" "nothing open" "$LG" "CLOSED s4 $CLOCK"

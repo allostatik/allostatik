@@ -1783,6 +1783,17 @@ grep -qF 'write the scripts and the routine files before `part1`' "$ROOT/UPGRADI
 
 grep -qF 'the offer waits for the next session' "$ROOT/UPGRADING.md" && ok "and the conversion it offers keeps to that rule" || bad "UPGRADING.md offers a conversion that runs scripts it bars"
 
+# 0.5.1's three last readers: what the script stopped doing by guess, the text says too.
+has "$(step 3)" -F 'Where a skip row turns that check off, say that and go on' && ok "open step 3 honours a check the user turned off" || bad "open step 3 stops on a check a skip row turned off"
+has "$(step 7)" -F 'OPENED <session> <YYYY-MM-DD> <HH:MM> <commit>' && ok "open step 7 shows the line a surface with no shell appends" || bad "open step 7 sends a reader with no shell elsewhere for the form"
+dc() { awk -v n="$1" '/^## Drift-check/ { f = 1 } /^## Session close/ { exit } f && $0 ~ "^" n "[.] "' "$BP/$P1"; }
+has "$(dc 5)" -F 'no stale park, one an earlier session left' && ok "drift-check 5 names a stale park, as stamps.md does" || bad "drift-check 5 lets a stale park by"
+has "$(dc 3)" -F 'are not slots' && ok "drift-check 3 says the user's own words are not slots" || bad "drift-check 3 reads the user's own words as slots"
+for s in 'write the offer as owed in this close' 'STEP-DECLINED upgrade <n>/5 <reason>' 'the scripts and routine files placed at step 3' 'where the upgrade crosses other releases'; do
+  grep -qF "$s" "$ROOT/UPGRADING.md" && ok "UPGRADING.md: $s" || bad "UPGRADING.md no longer says: $s"
+done
+! grep -n '^ *`allostatik/scripts/[a-z-]*\.sh \|run *`allostatik/scripts/' "$ROOT"/skills/*/SKILL.md && ok "each command the skills give runs as given: the scripts carry no execute bit" || bad "a skill gives a script without sh"
+
 SUMMARY=yes
 say "passed: $PASS  failed: $FAIL"
 [ "$FAIL" -eq 0 ]

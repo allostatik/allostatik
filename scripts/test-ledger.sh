@@ -96,7 +96,8 @@ run claimed s1; refused "a line lanes.sh writes is not this script's" form "no l
 run OPENED; refused "a line short of its form is refused" form "wants <session>"
 run OPENED s1 extra; refused "a line longer than its form is refused" form "more than its form holds"
 run OPENED S-1; refused "a session's name of another shape is refused" form "not a session's name"
-for s in s12 s32b s050.1 s10-tail-2; do run OPENED "$s"; [ "$RC" -eq 0 ] || bad "the session name $s is refused"; done; ok "the session names projects use are taken: s12, s32b, s050.1, s10-tail-2"
+no=""; for s in s12 s32b s050.1 s10-tail-2; do run OPENED "$s"; [ "$RC" -eq 0 ] || no="$no $s"; done
+[ -z "$no" ] && ok "the session names projects use are taken: s12, s32b, s050.1, s10-tail-2" || bad "a session name projects use is refused:$no"
 run STEP First_Run 1/5; refused "a routine's name of another shape is refused" form "not a routine's name"
 run STEP migrate 0/6; wrote "a step numbered 0 is taken: routines number their steps from 0" "$LG" "STEP migrate 0/6"
 run STEP x 0/0; refused "a routine of no steps is refused" form "not a step"
@@ -110,7 +111,7 @@ for t in /etc/passwd '~/notes.md' ../x knowledge/../../x v1..2 ./x https://examp
   run STEP migrate 3/6 "$t"; refused "an item '$t' is refused" text "is not a position"
 done
 long=$(printf '%201s' '' | tr ' ' 'x')
-for r in 'see https://example.invalid' 'run `id`' 'it $(id)' 'it ${HOME}' 'see /etc/x' 'see ~/x' 'see ./x' 'see ../x' 'see (/etc/x)' "$long" "two
+for r in 'see https://example.invalid' 'run `id`' 'it $(id)' 'it ${HOME}' 'see /etc/x' 'see ~/x' 'see ./x' 'see ../x' 'see (/etc/x)' 'see C:\Users\x' 'see c:/x' "$long" "two
 lines"; do
   run STEP-BLOCKED open 3/7 "$r"; refused "a reason holding '$(printf '%s' "$r" | cut -c1-24 | tr '\n' ' ')' is refused" text "the reason" "$LG"
 done

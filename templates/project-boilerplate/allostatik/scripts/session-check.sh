@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-session-check v0.5.0 sha256:6fbc8394364a
+# BEGIN allostatik-session-check v0.5.0 sha256:e9eefd587b8b
 # session-check.sh -- the open's and the close's mechanical checks, run as one, so their output
 # stays out of the session's context unless one fails. Run from the project root:
 #
@@ -45,7 +45,7 @@ usage() { echo "usage: sh $S/session-check.sh open | close [COMMIT] | override C
 GIT=0; g rev-parse --git-dir >/dev/null 2>&1 && GIT=1
 LANES=0; [ -f "$S/lanes.sh" ] && LANES=1
 TRACE=""; [ "$GIT" = 1 ] && TRACE="$(g rev-parse --git-common-dir)/allostatik-trace"
-trace() { [ -n "$TRACE" ] && printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M')" "$*" >> "$TRACE" 2>/dev/null; return 0; }
+trace() { [ -n "$TRACE" ] && { printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M')" "$*" >> "$TRACE"; } 2>/dev/null; }   # fails where there is none to write
 NL='
 '
 
@@ -150,6 +150,14 @@ manifest_list() {   # the files the manifests load: CLAUDE.md's @ lines, AGENTS.
     sed -n 's/^- `\([^`]*\)`$/AGENTS.md \1/p'
 }
 
+named() {   # NAME: workflow.md or CLAUDE.md names it, as allostatik/NAME or standing alone, never as the end of another name or path
+  cat "$A/workflow.md" CLAUDE.md 2>/dev/null | awk -v b="$1" -v a="$A/" '
+    { for (s = 1; (i = index(substr($0, s), b)); s = i + 1) {
+        i += s - 1; pre = substr($0, 1, i - 1); post = substr($0, i + length(b))
+        if ((pre !~ /[A-Za-z0-9._\/-]$/ || substr(pre, length(pre) - length(a) + 1) == a) && post !~ /^([A-Za-z0-9_-]|\.[A-Za-z0-9])/) { f = 1; exit }
+      } } END { exit !f }'
+}
+
 c_imports() {
   [ -f CLAUDE.md ] || [ -f AGENTS.md ] || {
     report FAIL imports "neither CLAUDE.md nor AGENTS.md is here, so no session loads these files: put back the one the tool in use reads, with the block the template ships"; return; }
@@ -163,9 +171,7 @@ EOF
   for f in "$A"/*.md; do
     [ -f "$f" ] || continue
     printf '%s\n' "$loaded" | awk -v f="$f" '$2 == f { x = 1 } END { exit !x }' && continue
-    b=${f##*/}
-    grep -qF "$b" "$A/workflow.md" 2>/dev/null && continue
-    [ -f CLAUDE.md ] && grep -qF "$b" CLAUDE.md && continue
+    named "${f##*/}" && continue
     found="$found${NL}orphan: $f is not loaded, and neither workflow.md nor CLAUDE.md names it"
   done
   [ -z "$found" ] || report FAIL imports "${found#$NL}"
@@ -254,7 +260,8 @@ c_parks() {
   for p in "$D"/upgrade-v*; do
     [ -d "$p" ] || continue
     parked="$parked $p"
-    for f in $(find "$p" -type f); do
+    while IFS= read -r f; do                        # a line each, so a name may hold a space or a "*"
+      [ -n "$f" ] || continue
       r=${f#"$p"/}
       case "$r" in
         part1.ref.md|claude-md.ref.md|agents-md.ref.md|state-check.ref.md|build-index.ref.md|check-entries.ref.md|session-check.ref.md|ledger.ref.md|routine-*.ref.md|*.base.md|backup/*.before.md)
@@ -262,7 +269,9 @@ c_parks() {
             found="$found${NL}not marked as parked data on its first line: $f" ;;
         *) found="$found${NL}not a file a park may hold: $f" ;;
       esac
-    done
+    done <<EOF
+$(find "$p" -type f)
+EOF
   done
   if [ -n "$parked" ]; then
     if upgrade_in_flight; then report WARN parks "a park is here, for the upgrade in flight:$parked"
@@ -336,9 +345,9 @@ case "$MODE" in
     c_close "${2:-}" ;;
   override)
     [ $# -ge 3 ] || usage
-    rule "$2" >/dev/null || { echo "no check named $2: the checks are $CHECKS_OPEN $CHECKS_CLOSE" >&2; exit 2; }
+    case " $CHECKS_OPEN $CHECKS_CLOSE " in *" $2 "*) ;; *) echo "no check named $2: the checks are $CHECKS_OPEN $CHECKS_CLOSE" >&2; exit 2 ;; esac
     c=$2; shift 2
-    trace "user override $c $*"
+    trace "user override $c $*" || { echo "no trace here to record it in: say it in your output, that the user went on past $c ($*)" >&2; exit 2; }
     echo "recorded in the trace: the user went on past $c ($*)"
     exit 0 ;;
   list) [ $# -eq 1 ] || usage; c_list; exit 0 ;;

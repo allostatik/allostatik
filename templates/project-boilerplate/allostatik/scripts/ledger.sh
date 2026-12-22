@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-ledger v0.5.0 sha256:03fc462d78ab
+# BEGIN allostatik-ledger v0.5.0 sha256:a93c8b957413
 # ledger.sh -- writes one line to the session ledger, allostatik/session-ledger.md, or with lanes on
 # to the lane file of the branch it runs on. It reads the clock and the commit itself: a session
 # has no clock of its own, and never types one. It appends only, never rewrites a line, and prints
@@ -36,7 +36,7 @@
 #   "/" or "~", and none holds "..".
 #   a REASON is free text: one line of at most 200 characters, naming what is missing here. It is
 #   refused only on marks a script can see: "://", a backtick, "$(" or "${", or a word starting
-#   "/", "~/", "./" or "../".
+#   "/", "~/", "./", "../" or a drive, as "C:\".
 # An instruction written in free text is still held by care: no script can tell one from an
 # ordinary reason. And a line appended by hand gets past every check here.
 #
@@ -150,7 +150,7 @@ reason_ok() {   # sets WHY where the reason is refused
   esac
   for w in $1; do
     case "$w" in [\(\"\'\[]*) w=${w#?} ;; esac
-    case "$w" in /*|'~/'*|./*|../*) WHY="the reason holds a path, $w"; return 1 ;; esac
+    case "$w" in /*|'~/'*|./*|../*|[A-Za-z]:[\\/]*) WHY="the reason holds a path, $w"; return 1 ;; esac
   done
   return 0
 }

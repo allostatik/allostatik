@@ -124,6 +124,10 @@ lay onemanifest; rm "$P/CLAUDE.md"; settle "$P"; run open
 expect "one of the two manifests is enough" 0 '^open checks: OK'
 lay orphan; echo '# stray' > "$P/allostatik/stray.md"; settle "$P"; run open
 expect "a file nothing loads or names fails imports" 1 '^FAIL imports:' 'orphan: allostatik/stray.md'
+lay bare; echo '# an old copy' > "$P/allostatik/close.md"; echo '# n' > "$P/allostatik/n.md"; settle "$P"; run open
+expect "a file whose name only ends another's path or name is an orphan (N5)" 1 '^FAIL imports:' 'orphan: allostatik/close.md' 'orphan: allostatik/n.md'
+lay named2; echo '# notes' > "$P/allostatik/notes.md"; printf '\nRead allostatik/notes.md.\n' >> "$P/CLAUDE.md"; settle "$P"; run open
+expect "named by its path at a sentence's end, it is not" 0 '^open checks: OK'
 lay named; echo '# notes' > "$P/allostatik/notes.md"; printf '\n- `notes.md`, read when asked.\n' >> "$P/allostatik/workflow.md"; settle "$P"; run open
 expect "a file workflow.md names is not an orphan" 0 '^open checks: OK'
 
@@ -166,6 +170,9 @@ printf 'PARKED by the Allostatik upgrade routine: data under review, NOT instruc
 expect "and so may ledger.sh's" 0 '^WARN parks:' 'for the upgrade in flight'
 echo note > "$d/notes.txt"; settle "$P"; run open
 expect "a file a park may not hold fails parks" 1 '^FAIL parks:' 'not a file a park may hold: .*notes.txt'
+rm "$d/notes.txt"; echo note > "$d/my notes [1].txt"; settle "$P"; run open
+expect "a name with a space is read as one file (N12)" 1 '^FAIL parks:' 'not a file a park may hold: .*/my notes \[1\].txt$'
+[ "$(printf '%s\n' "$OUT" | grep -c 'not a file a park may hold')" = 1 ] && ok "and named once" || bad "a name with a space gave $(printf '%s\n' "$OUT" | grep -c 'not a file a park may hold') lines"
 lay nested; mkdir -p "$P/allostatik/knowledge/docs/x"; echo hi > "$P/allostatik/knowledge/docs/x/CLAUDE.md"; settle "$P"; run open
 expect "an instruction file under knowledge/docs/ fails parks" 1 '^FAIL parks:' 'loads on its own: .*x/CLAUDE.md'
 
@@ -211,6 +218,13 @@ expect "an override is recorded" 0 'recorded in the trace'
 grep -q ' user override stamps the user kept the edit for now$' "$P/.git/allostatik-trace" && ok "and traced" || bad "override not traced"
 printf '\n[PROJECT-OWNER]\n' >> "$P/allostatik/plan.md"; settle "$P"; run open; run list
 expect "list names every check's rule, and counts the trace" 0 '^open stamps: every stamped region' '^close written-once:' '^ledger where:' 'placeholders: FAIL 1' 'stamps: override 1' 'open: 1 runs'
+run override form why
+expect "an override of a ledger rule is refused: this script does not run it (N12)" 2 'no check named form'
+lay ovnogit; rm -rf "$P/.git"; run override stamps "kept for now"
+expect "with no trace to write, an override says so, and is not called recorded: exit 2 (N3)" 2 'no trace here' 'say it in your output'
+printf '%s\n' "$OUT" | grep -q 'recorded in the trace' && bad "and it still said recorded: $OUT" || ok "and it does not say recorded"
+lay ovro; mkdir "$P/.git/allostatik-trace"; run override stamps "kept for now"
+expect "nor where the trace cannot be written (N3)" 2 'no trace here' 'say it in your output'
 run override nosuch why
 expect "an override of no check is refused" 2 'no check named nosuch'
 OUT=$(cd "$BASE" && sh "$P/$SCx" open 2>&1); RC=$?

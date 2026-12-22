@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-ledger v0.5.0 sha256:a93c8b957413
+# BEGIN allostatik-ledger v0.5.0 sha256:72391363d434
 # ledger.sh -- writes one line to the session ledger, allostatik/session-ledger.md, or with lanes on
 # to the lane file of the branch it runs on. It reads the clock and the commit itself: a session
 # has no clock of its own, and never types one. It appends only, never rewrites a line, and prints
@@ -46,9 +46,11 @@
 #      owed lines while it is held and after its end. Never a session line: lanes.sh claim, end
 #      and reopen write those.
 #   2. With lanes on (the project holds allostatik/scripts/lanes.sh), on any other branch: nothing
-#      on a worker's branch, task/ID or worktree-ID. Elsewhere the ledger, only while its last
-#      OPENED or REOPENED has no CLOSED after it: the session that turns lanes on, which closes
-#      without them (LANES.md). Otherwise no lane is claimed yet, and it refuses.
+#      on a worker's branch, task/ID or worktree-ID. Elsewhere the ledger, only until the first lane
+#      is claimed, and only the lines of the session the ledger last opened, which turned lanes on
+#      and closes without them (LANES.md): its progress, its CLOSED, then its close's own progress
+#      or a REOPENED under its name. Never an OPENED: the claim stands in for it. From the first
+#      claim on the ledger is frozen, and it refuses.
 #   3. Without lanes: the ledger, made on first use. Never an owed line there.
 #
 # Pairing (rule pair) warns, and never refuses, since a skipped close leaves a session open on
@@ -67,6 +69,7 @@
 
 A=allostatik
 S=$A/scripts
+TAB=$(printf '\t')
 set -f                                    # no globbing: the form's [<item>] is a pattern to the shell
 g() { git --no-optional-locks "$@"; }
 
@@ -207,6 +210,21 @@ lastopen() {   # the ledger's last session line, as "VERB SESSION", and the sess
   awk '{ sub(/\r$/, "") } $1 == "OPENED" || $1 == "REOPENED" || $1 == "CLOSED" { last = $1 " " $2 }
     $1 == "OPENED" || $1 == "REOPENED" { o = $2 } END { print last; print o }' "$LEDGER"
 }
+lane_claimed() {   # a lane is claimed, so the ledger is frozen: a claimed line in a lane file here or on a lane's branch,
+                   # unless the commit on the ledger's last OPENED line held it already, as where a project turned
+                   # lanes off and on again. No two clocks are compared: two surfaces' may be hours apart.
+  c=$(awk '{ sub(/\r$/, "") } $1 == "OPENED" { c = $5 } END { print c }' "$A/session-ledger.md" 2>/dev/null); was=""
+  [ -z "$c" ] || was=$(g ls-tree -r --name-only "$c" -- "$A/lanes" 2>/dev/null | while IFS= read -r f; do g show "$c:$f"; done | tr -d '\r' | grep '^claimed ')
+  { find "$A/lanes" -name '*.md' -exec cat {} +
+    g for-each-ref --format='%(refname)' refs/heads/lane refs/remotes/origin/lane | while IFS= read -r r; do g show "$r:$A/lanes/${r#*/lane/}.md"; done
+  } 2>/dev/null | tr -d '\r' | grep '^claimed ' | grep -vxF -- "${was:-none}" | grep -q .
+}
+held_in() {   # the folders whose lane is held now, one a line
+  g worktree list --porcelain 2>/dev/null | awk '/^worktree / { p = substr($0, 10) } /^branch refs\/heads\/lane\// { print substr($0, 24) "\t" p }' |
+    while IFS="$TAB" read -r n p; do
+      case "$(tr -d '\r' < "$p/$A/lanes/$n.md" 2>/dev/null | grep -E '^(claimed|resumed|ended|released) ' | tail -n 1)" in claimed*|resumed*) echo "$p" ;; esac
+    done
+}
 case "$BR" in
   lane/*)
     lane=${BR#lane/}; DEST=$A/lanes/$lane.md
@@ -227,11 +245,18 @@ case "$BR" in
     if [ "$LANES" = 1 ]; then
       case "$BR" in task/*|worktree-*) refuse where "this folder is on $BR, a worker's branch: a worker writes no ledger or lane file line; what it would record goes in its report (the lane routine, A worker's steps)" ;; esac
       [ "$KIND" != owed ] || refuse where "an owed line goes in a lane file: run it in the sitting's own folder, on its lane/NAME branch"
-      case "$(lastopen | head -n 1)" in
-        OPENED\ *|REOPENED\ *) ;;
-        *) if [ "$V" = OPENED ]; then refuse where "lanes are on, so the claim stands in for OPENED: sh $S/lanes.sh next session, then sh $S/lanes.sh claim session <that sitting> (the lane routine, The claim)"; fi
-           refuse where "lanes are on, this folder is on ${BR:-no branch}, and no session is open in the ledger, which stands frozen: no lane is claimed yet. Say it in your output instead, and write a lane's line in its file after the claim" ;;
+      [ "$V" != OPENED ] || refuse where "lanes are on, so the claim stands in for OPENED: sh $S/lanes.sh next session, then sh $S/lanes.sh claim session <that sitting> (the lane routine, The claim)"
+      if lane_claimed; then
+        held=$(held_in | while IFS= read -r p; do printf ' ( cd "%s" && sh %s/ledger.sh %s ... )' "$p" "$S" "$V"; done)
+        refuse where "lanes are on, this folder is on ${BR:-no branch}, and a lane is claimed, so the ledger stands frozen. A sitting's line goes in its lane's file, from its own folder:${held:- none is held here}. Before your own claim, say it in your output instead"
+      fi
+      on=$(lastopen | sed -n 2p)           # until the first claim, the lines of the session that turned lanes on
+      case "$KIND:$(lastopen | sed -n 1p)" in
+        *:) on="" ;;                       # no session line: none turned lanes on under this ledger
+        step:CLOSED\ *) case "$LINE " in "$V close "*) ;; *) on="" ;; esac ;;   # closed: its close's own lines, or a REOPENED first
       esac
+      [ -n "$on" ] || refuse where "lanes are on, this folder is on ${BR:-no branch}, and no session is open in the ledger, which stands frozen: no lane is claimed yet. Say it in your output instead, and write a lane's line in its file after the claim"
+      [ "$KIND" = step ] || [ "$NAME" = "$on" ] || refuse where "lanes are on, and until the first claim the ledger takes only $on's lines: it is the session that turned them on"
     else
       [ "$KIND" != owed ] || refuse where "an owed line goes in a lane file, and lanes are off here: a push that cannot run here is STEP-BLOCKED close 6/8 (routines/close.md, step 6)"
     fi

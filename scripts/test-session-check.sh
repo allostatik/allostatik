@@ -190,6 +190,26 @@ lay lanes2; cp -R "$LN/." "$P/"; echo .claude/worktrees/ >> "$P/.gitignore"; set
 ( cd "$P" && sh allostatik/scripts/lanes.sh claim session s2 ) >/dev/null 2>&1; echo x > "$P/.claude/worktrees/s2/new.txt"; run open
 expect "a lane claimed and not pushed is shown with its uncommitted work, and passes (S6)" 0 '^OK .*work in flight of lane session, held by s2' '^open checks: OK'
 
+# The session that turned lanes on closes in the ledger; no lane's check covers a close it skipped, so the open does,
+# until the first claim freezes the ledger. Each state it fails in is one that session, or any other on main, repairs.
+lay lon; cp -R "$LN/." "$P/"; c=$(cd "$P" && git rev-parse --short HEAD); LGx=$P/allostatik/session-ledger.md
+printf 'OPENED s1 2026-01-01 10:00 %s\nSTEP-DONE lanes-on\n' "$c" > "$LGx"; echo e > "$P/allostatik/log/s1-outcomes.md"; settle "$P"; run open
+expect "lanes turned on by a session that never closed: the open fails fresh, though its entry is there (S5)" 1 '^FAIL fresh:' 's1 turned lanes on' 'ledger.sh CLOSED s1'
+only "and only fresh" fresh
+( cd "$P" && sh allostatik/scripts/ledger.sh CLOSED s1 ) >/dev/null 2>&1; settle "$P"; run open
+expect "and the repair it names clears it" 0 '^open checks: OK; newest log entry s1'
+( cd "$P" && sh allostatik/scripts/ledger.sh REOPENED s1 ) >/dev/null 2>&1; settle "$P"; run open
+expect "a reopen left unclosed fails it too" 1 '^FAIL fresh:' 'ledger.sh CLOSED s1'
+( cd "$P" && sh allostatik/scripts/ledger.sh CLOSED s1 ) >/dev/null 2>&1; settle "$P"; run open
+expect "and the same repair clears that" 0 '^open checks: OK; newest log entry s1'
+lay lon2; cp -R "$LN/." "$P/"; echo .claude/worktrees/ >> "$P/.gitignore"; c=$(cd "$P" && git rev-parse --short HEAD); LGx=$P/allostatik/session-ledger.md
+printf 'OPENED s1 2026-01-01 10:00 %s\nSTEP-DONE lanes-on\n' "$c" > "$LGx"; settle "$P"; run open
+expect "with no entry either, it names the entry to write" 1 '^FAIL fresh:' 'allostatik/log/s1-outcomes.md'
+( cd "$P" && sh allostatik/scripts/lanes.sh claim session s2 ) >/dev/null 2>&1; run open
+expect "once a lane is claimed the ledger is frozen, and what no one can write there is no failure (S5)" 0 '^open checks: OK'
+printf 'OPENED s1 2026-01-01 10:00 %s\nCLOSED s1 2026-01-01 11:00\nREOPENED s1 2026-01-01 11:05 %s\n' "$c" "$c" > "$LGx"; echo e > "$P/allostatik/log/s1-outcomes.md"; settle "$P"; run open
+expect "nor is a reopen frozen there" 0 '^open checks: OK; newest log entry s1'
+
 echo "-- close (routines/close.md step 4; the lane close)"
 lay close; c=$(cd "$P" && git rev-parse --short HEAD)
 printf 'OPENED s1 2026-01-01 10:00 %s\n' "$c" > "$P/allostatik/session-ledger.md"; echo 'entry' > "$P/allostatik/log/s1-outcomes.md"; run close

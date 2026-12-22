@@ -135,11 +135,37 @@ run STEP-BLOCKED open 3/7 the shell is down; refused "lanes on, on main, before 
 [ ! -f "$P/$LG" ] && ok "and nothing is written, the ledger included" || bad "a ledger was written before the claim"
 run OPENED s5; refused "lanes on, OPENED names the claim that stands in for it" where "the claim stands in for OPENED"
 lay laneson lanes; printf 'OPENED s4 2031-01-01 10:00 abc1234\nSTEP lanes-on 4/7\n' > "$P/$LG"; commit ledger
+run OPENED s5; refused "while the session that turns lanes on is open, no other may open there (S5)" where "the claim stands in for OPENED"
+run CLOSED s5; refused "nor close under a name of its own (S5)" where "only s4's lines"
 run STEP lanes-on 5/7; wrote "the session that turns lanes on writes the ledger while it is open" "$LG" "STEP lanes-on 5/7"
 run PUSH-OWED allostatik-dev main; refused "but takes no owed line there: it goes in a lane file" where "goes in a lane file: run it"
 run STEP-DONE lanes-on; wrote "and its STEP-DONE" "$LG" "STEP-DONE lanes-on"
 run CLOSED s4; wrote "and its CLOSED" "$LG" "CLOSED s4 $CLOCK"
 run STEP-BLOCKED open 3/7 the shell is down; refused "once it has closed, main takes no line" where "no lane is claimed yet"
+run STEP-BLOCKED close 6/8 push not available here; wrote "but its own close's, after CLOSED (S4)" "$LG" "STEP-BLOCKED close 6/8 push not available here"
+run STEP-BLOCKED open 3/7 the last close was skipped; refused "a reason that says close is not the close's line" where "no lane is claimed yet"
+run REOPENED s5; refused "no reopen under another name (S4)" where "only s4's lines"
+run REOPENED s4; wrote "and its REOPENED, for work after its close (S4)" "$LG" "REOPENED s4 $CLOCK $(head_of)"
+run STEP upgrade 1/5 v9.1.0; wrote "a reopened session writes its progress" "$LG" "STEP upgrade 1/5 v9.1.0"
+run CLOSED s4; wrote "and its CLOSED again" "$LG" "CLOSED s4 $CLOCK"
+[ -z "$ERR" ] && ok "none of it warned" || bad "the reopened close warned: $ERR"
+commit closed; lane session "claimed s5 2031-01-02 10:00 abc1234"; git -C "$P" checkout -q main
+run REOPENED s4; refused "once a lane is claimed, main takes no line, the reopen included (S4)" where "a lane is claimed"
+git -C "$P" worktree add -q .claude/worktrees/s5 lane/session
+run STEP upgrade 1/5 v0.5.1; refused "and the refusal names the folder of the lane that is held (N6)" where "( cd .*/.claude/worktrees/s5. && sh allostatik/scripts/ledger.sh STEP"
+printf '%s\n' "$ERR" | grep -q 'no lane is claimed yet' && bad "and it still says no lane is claimed" || ok "and does not say that no lane is claimed"
+lay lanesdead lanes; printf 'OPENED s4 2031-01-01 10:00 abc1234\nSTEP-DONE lanes-on\n' > "$P/$LG"; commit ledger
+lane session "claimed s5 2031-01-02 10:00 abc1234"; git -C "$P" checkout -q main
+run STEP upgrade 1/5 v0.5.1; refused "a ledger left open by a skipped close takes no line once a lane is claimed (S5)" where "a lane is claimed"
+run CLOSED s4; refused "nor that session's CLOSED" where "a lane is claimed"
+git -C "$P" merge -q lane/session; git -C "$P" branch -q -D lane/session
+run STEP upgrade 1/5 v0.5.1; refused "nor after that lane is merged and its branch removed" where "a lane is claimed"
+lay lanesfar lanes; printf 'OPENED s4 2031-01-01 10:00 abc1234\n' > "$P/$LG"; commit ledger; lane session "claimed s5 2031-01-02 10:00 abc1234"
+git -C "$P" checkout -q main; git -C "$P" update-ref refs/remotes/origin/lane/session lane/session; git -C "$P" branch -q -D lane/session
+run CLOSED s4; refused "a claim made elsewhere counts once it is fetched" where "a lane is claimed"
+lay lanesagain lanes; lane old "claimed old-1 2030-01-01 10:00 abc1234"; git -C "$P" checkout -q main; git -C "$P" merge -q lane/old
+printf 'OPENED s8 2031-01-01 10:00 %s\n' "$(head_of)" > "$P/$LG"; commit ledger
+run CLOSED s8; wrote "a project that turned lanes off and on again: the claims its OPENED found there do not count" "$LG" "CLOSED s8 $CLOCK"
 lay lanefile lanes; lane alpha "claimed alpha-1 2031-01-01 10:00 abc1234"
 run STEP upgrade 2/5 part1:CURRENT; wrote "on lane/alpha, held: the lane's own file" allostatik/lanes/alpha.md "STEP upgrade 2/5 part1:CURRENT"
 [ ! -f "$P/$LG" ] && ok "and the ledger is not written" || bad "a lane wrote the ledger"

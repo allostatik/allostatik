@@ -75,9 +75,9 @@ Turning lanes on is the user's own change to their project, made with them. It i
 
 Every step is shell and git.
 
-**This session opened without lanes, and it closes without them.** Until its close it writes the ledger and skips Part 1's "With lanes on:" sentences.
+**This session opened without lanes, and it closes without them.** It writes the ledger and skips the "With lanes on:" sentences in Part 1 and its routine files. Once `lanes.sh` is placed, `ledger.sh` takes only this session's lines on the main branch, and only until the first lane is claimed: its progress, its `CLOSED`, and after that a `REOPENED` under its name, or its close's `STEP-BLOCKED`. It refuses any `OPENED`. The first claim freezes the ledger for good, so work after this close reopens it only before then. If this session never closes, the next open fails `fresh` and says how to repair it, before that claim.
 
-**It is resumable.** Run `sh allostatik/scripts/ledger.sh STEP lanes-on <n>/7` as each step's check passes, and `ledger.sh STEP-DONE lanes-on` after step 7: the script writes the ledger while this session is open, lanes or not. A session that finds the steps unfinished fetches this page again at the same tag and resumes, still without lanes. A no partway is `STEP-DECLINED lanes-on <n>/7 <reason>` and the decision `Lanes declined (s<N>)`: take back what steps 4 to 6 wrote.
+**It is resumable.** Run `sh allostatik/scripts/ledger.sh STEP lanes-on <n>/7` as each step's check passes, and `ledger.sh STEP-DONE lanes-on` after step 7: the script writes the ledger while this session is open, lanes or not. A session that finds the steps unfinished fetches this page again at the same tag and resumes, still without lanes. Where `lanes.sh` is already placed, it writes no `OPENED`: it carries on as the session the ledger last opened, and closes under that name. A no partway is `STEP-DECLINED lanes-on <n>/7 <reason>` and the decision `Lanes declined (s<N>)`: take back what steps 4 to 6 wrote.
 
 **1. Check the project is ready.** Finish this session's open first. Then say each of seven readings in one line.
 

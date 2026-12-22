@@ -1,4 +1,4 @@
-<!-- BEGIN allostatik-lanes-routine v0.5.0 sha256:62c6568e743b -->
+<!-- BEGIN allostatik-lanes-routine v0.5.0 sha256:5545f56739ef -->
 # The lane routine
 
 Read only by a project that has lanes on: one that holds `allostatik/scripts/lanes.sh`. Part 1 of `workflow.md` points here, a paragraph at a time, from each place a lane changes a step. Its last two sections are for a worker, and for the sitting that merges a worker's work.
@@ -31,7 +31,7 @@ Read only by a project that has lanes on: one that holds `allostatik/scripts/lan
 
 ## The drift-check
 
-**What stands in for the freshness check.** In a project with lanes the ledger stands frozen and `fresh` never fires on it. Two things stand in for it. `lanes.sh end` refuses a sitting whose log entry is not committed, so no close ends without one. And a lane still held by an earlier sitting is a close that did not finish: `lanes.sh claim` refuses it, naming the holder, and the user releases it or the sitting is resumed (`lanes.sh resume`).
+**What stands in for the freshness check.** In a project with lanes the ledger stands frozen from the first claim. Before it, the open's freshness check still reads the ledger, and fails where the session that turned lanes on never closed. From then on two things stand in for it. `lanes.sh end` refuses a sitting whose log entry is not committed, so no close ends without one. And a lane still held by an earlier sitting is a close that did not finish: `lanes.sh claim` refuses it, naming the holder, and the user releases it or the sitting is resumed (`lanes.sh resume`).
 
 **The park in a lane.** In a project with lanes, the park's upgrade is in flight while the last `STEP upgrade` line in the lane file of the sitting running it has no `STEP-DONE upgrade` after it and no `claimed` or `resumed` line after it. An upgrade is one lane's work: its progress lines go in that lane's file, and its park is that lane's. Only that lane's next sitting may resume it, on the user's say-so. A sitting of another lane that meets the park leaves it as it is and tells the user.
 

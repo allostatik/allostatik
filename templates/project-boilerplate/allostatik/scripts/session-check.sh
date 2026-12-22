@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-session-check v0.5.0 sha256:e9eefd587b8b
+# BEGIN allostatik-session-check v0.5.0 sha256:9459722cb12a
 # session-check.sh -- the open's and the close's mechanical checks, run as one, so their output
 # stays out of the session's context unless one fails. Run from the project root:
 #
@@ -24,8 +24,8 @@
 # script's own region and check-entries.sh's, since an edited copy can report anything about itself.
 # Nor, in the files shape (decisions.md, observations.md and log.md, no entry folders), the record:
 # its state, the log's freshness and the close's look at what was written are judged, not scripted,
-# and Part 1 sends the AI to routines/files-shape.md and to git status for them. The script says
-# nothing of them there, since a line shown at every open is a line people learn to pass by: its
+# and Part 1 sends the AI to routines/files-shape.md (open step 4), to log.md (open step 5) and to
+# git status for them. The script says nothing of them there, since a line shown at every open is a line people learn to pass by: its
 # silence in that shape is not a pass.
 #
 # Each run, and each failure, warning, check not run and override, is appended to a trace file in
@@ -57,7 +57,7 @@ rule() {
   case "$1" in
     clean) echo "every repository starts clean and pushed, so the session can tell its own work from what it found; the user tidies, and a branch only behind is fast-forwarded by the session (workflow.md Part 1, open step 3)" ;;
     lanes) echo "a merge or push a close left owed goes to the user before anything else, the claim included (workflow-lanes.md, The clean start)" ;;
-    record) echo "the record is in one shape, not both: an entry written into an old file beside the folders is missing from the index; the user reconciles it before any work (workflow.md Part 1, The record's two shapes)" ;;
+    record) echo "the record is in one shape, not both: an entry written into an old file beside the folders is missing from the index; the user reconciles it before any work (workflow.md Part 1, open step 4)" ;;
     index) echo "the record index stays within the budget Settings records, or 120,000 bytes where it records none; over it warns, and the session goes on (workflow.md Part 1, open step 4)" ;;
     start) echo "what every session reads at its start may grow only where the user sees it and records the new figure (workflow.md Part 1, open step 4)" ;;
     imports) echo "CLAUDE.md or AGENTS.md is here, every file it loads exists, and every file at the top of $A/ is loaded or named in workflow.md or CLAUDE.md, so none is left that nothing reads (workflow.md Part 1, drift-check 2)" ;;
@@ -69,9 +69,9 @@ rule() {
     lane-check) echo "a lane ends only when its end check passes, run in the sitting's own folder after pulling its parent (workflow-lanes.md, The lane close)" ;;
     entry) echo "a session's close writes its log entry before it ends (routines/close.md, step 2)" ;;
     form) echo "a ledger or lane file line has one of the fixed forms, with the clock and the commit read by ledger.sh, never typed (routines/upgrade-contract.md, rule 8)" ;;
-    text) echo "a line carries positions: an item holds names, versions, hashes, counts, NAME:VALUE pairs and file names inside $A/, and a reason is one short line with no URL, path, backtick or shell expansion; an instruction in free text is still held by care (routines/upgrade-contract.md, rule 8)" ;;
-    where) echo "a line goes in the file its branch names: a lane's own file on lane/NAME while the lane is held, and its owed lines after its end; the ledger without lanes, or while a session opened there is open; never on a worker's branch or before a claim (workflow.md Part 1, open step 7; workflow-lanes.md, The claim)" ;;
-    pair) echo "CLOSED and REOPENED name the session the ledger last opened, a close follows an open and a reopen a close, and OPENED takes a name not used before; a mismatch warns and never refuses, since a skipped close leaves a session open on purpose (routines/close.md, step 5)" ;;
+    text) echo "a line carries positions: an item holds names, versions, hashes, counts, NAME:VALUE pairs and file names inside $A/, and a reason is one short line with no URL, path, backtick or shell expansion; an instruction in free text is still held by care (routines/upgrade-contract.md, rule 8; $S/ledger.sh, its header)" ;;
+    where) echo "a line goes in the file its branch names: a lane's own file on lane/NAME while the lane is held, and its owed lines after its end; the ledger without lanes, or until the first claim the lines of the session that turned lanes on; never on a worker's branch, nor another session's before its claim ($S/ledger.sh, its header; workflow-lanes.md, The claim)" ;;
+    pair) echo "CLOSED and REOPENED name the session the ledger last opened, a close follows an open and a reopen a close, and OPENED takes a name not used before; a mismatch warns and never refuses, since a skipped close leaves a session open on purpose ($S/ledger.sh, its header; routines/close.md, step 5)" ;;
     *) return 1 ;;
   esac
 }
@@ -224,12 +224,31 @@ c_placeholders() {
   [ -z "$out" ] || report FAIL placeholders "$out"
 }
 
+lane_claimed() {   # a lane is claimed, so the ledger is frozen: a claimed line in a lane file here or on a lane's branch,
+                   # unless the commit on the ledger's last OPENED line held it already, as where a project turned
+                   # lanes off and on again. No two clocks are compared: two surfaces' may be hours apart.
+  c=$(awk '{ sub(/\r$/, "") } $1 == "OPENED" { c = $5 } END { print c }' "$A/session-ledger.md" 2>/dev/null); was=""
+  [ -z "$c" ] || was=$(g ls-tree -r --name-only "$c" -- "$A/lanes" 2>/dev/null | while IFS= read -r f; do g show "$c:$f"; done | tr -d '\r' | grep '^claimed ')
+  { find "$A/lanes" -name '*.md' -exec cat {} +
+    g for-each-ref --format='%(refname)' refs/heads/lane refs/remotes/origin/lane | while IFS= read -r r; do g show "$r:$A/lanes/${r#*/lane/}.md"; done
+  } 2>/dev/null | tr -d '\r' | grep '^claimed ' | grep -vxF -- "${was:-none}" | grep -q .
+}
+
 NEWEST=""
 c_fresh() {
   [ ! -d "$A/log" ] && [ -f "$A/log.md" ] && return 0   # the files shape's log is the AI's to read (header)
   out=$(sh "$S/check-entries.sh" fresh 2>&1); rc=$?
+  NEWEST=$(printf '%s\n' "$out" | sed -n 's/^newest: //p' | head -n 1)
+  if [ "$LANES" = 1 ] && [ -d "$A/log" ]; then
+    # Frozen, the ledger takes no line, so what it says would fail every open for good: lanes.sh end and claim
+    # guard a lane's close (workflow-lanes.md, The drift-check). Until the first claim it holds the close of the
+    # session that turned lanes on, which no lane's check covers, and any session on main can still write it.
+    lane_claimed && return 0
+    s=$(awk '{ sub(/\r$/, "") } $1 == "OPENED" || $1 == "REOPENED" || $1 == "CLOSED" { v = $1; s = $2 } END { if (v != "CLOSED") print s }' "$A/session-ledger.md" 2>/dev/null)
+    [ -z "$s" ] || { report FAIL fresh "$s turned lanes on, and its close was skipped: the ledger holds no CLOSED $s after its last open. Unless this session is $s, picked up again, repair it here before any claim, since the first claim freezes the ledger: write $A/log/$s-outcomes.md, from that session's own account, where it is missing; run sh $S/ledger.sh CLOSED $s; commit both, and push"; return; }
+  fi
   case $rc in
-    0) NEWEST=$(printf '%s\n' "$out" | sed -n 's/^newest: //p' | head -n 1) ;;
+    0) ;;
     2) report CANNOT fresh "$out" ;;
     *) report FAIL fresh "$out" ;;
   esac

@@ -72,6 +72,18 @@ only "and only clean" clean
 lay blocked; mkdir -p "$BASE/notrepo"
 add_row "$P/allostatik/workflow.md" '| this project (the folder holding' "| \`$BASE/notrepo\` | \`remote origin\` | why |"; settle "$P"; run open
 expect "a listed folder git cannot read is not passed: exit 2" 2 '^CANNOT CHECK clean:' 'BLOCKED' 'could not run here (clean)'
+lay nostate; rm "$P/allostatik/scripts/state-check.sh"; settle "$P"; run open
+expect "a project that declined state-check.sh cannot check clean, and its open goes on (B1)" 2 '^CANNOT CHECK clean:' 'holds no allostatik/scripts/state-check.sh' 'none failed; 1 could not run here (clean)'
+lay hidden; echo secret >> "$P/allostatik/plan.md"; git -C "$P" update-index --skip-worktree allostatik/plan.md; run open
+expect "a path hidden from git is shown, and passes (S6)" 0 '^OK .*1 path(s) under hide bits: allostatik/plan.md' '^open checks: OK'
+git init -q "$BASE/other"; echo x > "$BASE/other/new.txt"
+add_row "$P/allostatik/workflow.md" '| this project (the folder holding' "| \`$BASE/other\` | \`local-only\` | why |"; git -C "$P" commit -qam other; git -C "$P" push -q; run open
+expect "and is still shown when another repository is dirty" 1 '^FAIL clean:' 'DIRTY .*other' '^OK .*under hide bits'
+lay local; git -C "$P" remote remove origin; sed 's/| `remote origin` |/| `local-only` |/' "$P/allostatik/workflow.md" > "$BASE/w" && mv "$BASE/w" "$P/allostatik/workflow.md"
+git -C "$P" commit -qam local; run open
+expect "a repository declared local-only is shown, and passes (S6)" 0 '^OK .*local-only' '^open checks: OK'
+lay nogit; rm -rf "$P/.git"; run open
+expect "with no version control the skipped clean start is said (N4)" 0 '^clean start skipped: no version control' '^open checks: OK'
 
 echo "-- record and index (open step 4)"
 lay shape; echo old > "$P/allostatik/decisions.md"; settle "$P"; run open
@@ -140,6 +152,9 @@ expect "a lane in flight is shown, and passes" 0 '^x: not held: ended x-1' '^ope
 ( cd "$P" && git checkout -q lane/x && printf 'MERGE-OWED x-1 2026-01-01 11:05\n' >> allostatik/lanes/x.md \
   && git commit -qam owed && git push -q && git checkout -q main ) >/dev/null 2>&1; run open
 expect "a merge a close left owed fails lanes" 1 '^FAIL lanes:' 'MERGE-OWED x-1'
+lay lanes2; cp -R "$LN/." "$P/"; echo .claude/worktrees/ >> "$P/.gitignore"; settle "$P"
+( cd "$P" && sh allostatik/scripts/lanes.sh claim session s2 ) >/dev/null 2>&1; echo x > "$P/.claude/worktrees/s2/new.txt"; run open
+expect "a lane claimed and not pushed is shown with its uncommitted work, and passes (S6)" 0 '^OK .*work in flight of lane session, held by s2' '^open checks: OK'
 
 echo "-- close (routines/close.md step 4; the lane close)"
 lay close; c=$(cd "$P" && git rev-parse --short HEAD)

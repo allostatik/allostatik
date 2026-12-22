@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-session-check v0.5.0 sha256:6eb99025683a
+# BEGIN allostatik-session-check v0.5.0 sha256:d10980e07475
 # session-check.sh -- the open's and the close's mechanical checks, run as one, so their output
 # stays out of the session's context unless one fails. Run from the project root:
 #
@@ -16,7 +16,9 @@
 # plain words, with where to read the rule, then what it found, indented; the run exits 1. A check
 # that cannot run here prints CANNOT CHECK the same way, and the run exits 2 if nothing failed: a
 # check not run is not a check passed. A warning prints WARN and leaves the exit alone: the session
-# goes on. Lanes in flight are printed as found, since the session is to see them.
+# goes on. What the session is to see and no check judges is printed as found, and counts as neither:
+# lanes in flight, an OK line of state-check.sh that says more than its repository's name, and a
+# clean start skipped for want of version control.
 #
 # Not checked here, and still the AI's: each pasted copy against its file (drift-check 1), and this
 # script's own region and check-entries.sh's, since an edited copy can report anything about itself.
@@ -75,6 +77,7 @@ rule() {
 }
 
 FAILED=""; CANNOT=""; WARNED=""; INFO=""
+info() { [ -z "$1" ] || INFO="${INFO:+$INFO$NL}$1"; }   # shown as found, before the last line; not a warning
 report() {   # KIND NAME DETAIL
   label=$1; [ "$1" = CANNOT ] && label="CANNOT CHECK"
   echo "$label $2: $(rule "$2")"
@@ -87,8 +90,11 @@ not_ok() { printf '%s\n' "$1" | grep -v '^OK '; }
 # ---- the open's checks
 
 c_clean() {
-  [ "$GIT" = 1 ] || return 0                      # no version control: open step 3 is skipped
+  [ "$GIT" = 1 ] || { info "clean start skipped: no version control here"; return; }
+  # An upgrade offers state-check.sh, and a project may have declined it: that check cannot run, and never fails (s187).
+  [ -f "$S/state-check.sh" ] || { report CANNOT clean "this project holds no $S/state-check.sh, so nothing read its repositories"; return; }
   out=$(sh "$S/state-check.sh" 2>&1); rc=$?
+  info "$(printf '%s\n' "$out" | grep '^OK .*: ')"   # what it says and never judges: hidden paths, local-only, lanes at work
   case $rc in 0) ;; 2) report CANNOT clean "$(not_ok "$out")" ;; *) report FAIL clean "$(not_ok "$out")" ;; esac
 }
 
@@ -96,7 +102,7 @@ c_lanes() {
   [ "$LANES" = 1 ] && [ "$GIT" = 1 ] || return 0
   out=$(sh "$S/lanes.sh" list 2>&1) || { report CANNOT lanes "$out"; return; }
   if printf '%s\n' "$out" | grep -qE '^  (MERGE|PUSH)-OWED '; then report FAIL lanes "$out"
-  elif ! printf '%s\n' "$out" | grep -qx '  none'; then INFO="$out"; fi
+  elif ! printf '%s\n' "$out" | grep -qx '  none'; then info "$out"; fi
 }
 
 c_record() {

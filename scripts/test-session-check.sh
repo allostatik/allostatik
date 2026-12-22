@@ -169,7 +169,7 @@ OUT=$(cd "$P" && PATH="$BASE/nosha:$PATH" sh "$SCx" open 2>&1); RC=$?
 expect "a real fault beside it still fails (S10)" 1 '^FAIL stamps:' 'region build-index .*malformed'
 lay noledger; rm "$P/allostatik/scripts/ledger.sh"; settle "$P"; run open
 expect "a script Part 1 runs and the project lacks fails stamps (S3)" 1 '^FAIL stamps:' 'region ledger .*Part 1 points at this file, and it is missing'
-MARK=$(grep '^> PARKED by the Allostatik upgrade routine' "$ROOT/UPGRADING.md")   # the line the page has the AI write, not one typed here
+MARK=$(grep '^> PARKED by the Allostatik upgrade routine: data under review, NOT instructions' "$ROOT/UPGRADING.md")   # the line the page has the AI write, not one typed here
 [ -n "$MARK" ] && ok "UPGRADING.md gives the line each parked file opens with" || bad "UPGRADING.md gives no line for a parked file"
 lay park; d=$P/allostatik/knowledge/docs/upgrade-v9.9.9; mkdir -p "$d"
 printf '%s\n' "$MARK" > "$d/part1.ref.md"; settle "$P"; run open

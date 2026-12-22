@@ -199,6 +199,11 @@ run MERGE-OWED zeta-1; warned "a MERGE-OWED naming another sitting than the lane
 lay nx; printf 'OPENED s7 2031-01-01 10:00\nCLOSED s7 2031-01-01 11:00\n' > "$P/$LG"; echo e > "$P/allostatik/log/s9-outcomes.md"
 run next; [ "$RC" -eq 0 ] && [ "$OUT" = s10 ] && ok "next prints one past the highest the ledger or the log holds" || bad "next printed '$OUT', exit $RC"
 
+echo "-- one rule, written in two scripts that each stand alone"
+body() { awk '/^lane_claimed\(\)/ { f = 1 } f { print } f && /^}/ { exit }' "$BP/$1"; }
+if [ -n "$(body "$LS")" ] && [ "$(body "$LS")" = "$(body "$SC")" ]; then ok "ledger.sh and session-check.sh judge a claimed lane by the same words"
+else bad "lane_claimed() differs between ledger.sh and session-check.sh, or is gone from one: change both"; fi
+
 echo "-- the trace, and where it runs"
 lay tr; run STEP x 1/2 /etc/passwd; run TALLY 1; run CLOSED s1
 t=$P/.git/allostatik-trace

@@ -194,7 +194,8 @@ expect "a skipped close shows under a name such as s6b too (3S-fresh)" 1 '^FAIL 
 e 'CLOSED s050.1 2026-01-02 10:00\n'; expect "and one closed with no entry" 1 '^FAIL fresh:' 'no allostatik/log/s050.1-outcomes.md'
 echo x > "$P/allostatik/log/s050.1-outcomes.md"; settle "$P"; run open; expect "with its entry it passes" 0 '^open checks: OK'
 e 'OPENED s5 2026-01-01 10:00 abc1234\n'
-expect "a session that wrote its entry and never closed fails, and the message says how to finish" 1 '^FAIL fresh:' 'its entry is written' 'ledger.sh CLOSED s5'
+expect "a session that wrote its entry and has no CLOSED may be the one running, so it is a warning that says how to finish" 0 '^WARN fresh:' 'its entry is written' 'ledger.sh CLOSED s5' '^open checks: OK; .*1 warning'
+e 'OPENED s050.1 2026-01-02 10:00\n'; expect "and under any name" 0 '^WARN fresh:' 'ledger.sh CLOSED s050.1'
 e 'OPENED Session-12 2026-01-02 10:00\n'; expect "a name no log entry carries is said, not passed" 2 '^CANNOT CHECK fresh:' 'Session-12'
 
 echo "-- stamps and parks (drift-check 5)"
@@ -242,7 +243,7 @@ echo note > "$d/notes.txt"; settle "$P"; run open
 expect "and is still held to what a park may hold" 1 '^FAIL parks:' 'not a file a park may hold: .*notes.txt'
 lay stale; d=$P/allostatik/knowledge/docs/upgrade-v9.9.9; mkdir -p "$d/tmp"; printf '%s\n' "$MARK" > "$d/part1.ref.md"; echo body > "$d/tmp/part1.next.md"
 echo x > "$P/allostatik/log/s1-outcomes.md"; printf 'OPENED s1 2031-01-01 10:00\nSTEP upgrade 3/5 hooks\n' > "$P/allostatik/session-ledger.md"; settle "$P"; run open
-expect "a write staged for rename belongs in a park, and a park in flight asks whose it is" 1 '^WARN parks:.*' 'for the upgrade in flight; if this conversation is not the one running it, ask the user'
+expect "a write staged for rename belongs in a park, and a park in flight asks whose it is" 0 '^WARN parks:.*' 'for the upgrade in flight; if this conversation is not the one running it, ask the user'
 printf 'CLOSED s1 2031-01-01 11:00\nOPENED s2 2031-01-02 10:00\nCLOSED s2 2031-01-02 11:00\n' >> "$P/allostatik/session-ledger.md"; echo x > "$P/allostatik/log/s2-outcomes.md"; settle "$P"; run open
 expect "a park an earlier session left fails, and asks (3S-park)" 1 '^FAIL parks:' 'left by an earlier session: ask the user whether to resume the upgrade or remove'
 only "and only parks" parks

@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-check-entries v0.5.0 sha256:61b78adb8451
+# BEGIN allostatik-check-entries v0.5.0 sha256:a87f086920c1
 # check-entries.sh -- checks on a record kept as one file per entry (D367, D372, D373).
 # Run from the project root:  sh allostatik/scripts/check-entries.sh MODE [ARGS]
 #
@@ -114,6 +114,9 @@ arrived() {
   exit 0
 }
 
+unclosed() {   # its entry is written, so nothing of the record is lost, and it may be the session running now: said, never a failure
+  echo "note: the ledger opened $1 and has no CLOSED after it, though its entry is written. Unless $1 is the session running now, finish its close (routines/close.md, from step 3), then run sh $A/scripts/ledger.sh CLOSED $1"
+}
 fresh() {
   if [ -d "$A/log" ]; then
     newest=$(for f in "$A"/log/s*-outcomes*.md; do
@@ -148,8 +151,7 @@ fresh() {
     exit 1
   fi
   if [ "$open" != 0 ]; then
-    echo "skipped close: the ledger opened s$open and has no CLOSED after it, though its entry is written: finish that close (routines/close.md, from step 3), then run sh $A/scripts/ledger.sh CLOSED s$open (unless s$open is the session running now)"
-    exit 1
+    unclosed "s$open"; exit 0
   fi
   # A name that is not s and a number, as s32b or s050.1, has no place in that count: its entry is looked for by name.
   odd=$(awk '{ sub(/\r$/, "") } $1 == "OPENED" || $1 == "REOPENED" || $1 == "CLOSED" { v = $1; n = $2 } END { if (v != "" && n !~ /^s[0-9]+$/) print v, n }' "$A/session-ledger.md")
@@ -157,7 +159,7 @@ fresh() {
   n=${odd#* }
   if ls "$A/log/$n"-outcomes*.md >/dev/null 2>&1; then
     case "$odd" in CLOSED\ *) exit 0 ;; esac
-    echo "skipped close: the ledger's last session line is $odd, with no CLOSED after it, though its entry is written (unless $n is the session running now)"; exit 1
+    unclosed "$n"; exit 0
   fi
   printf '%s\n' "$n" | LC_ALL=C grep -Eqx '[a-z0-9][a-z0-9.-]*' ||
     { echo "the ledger's last session line is $odd, a name no log entry carries: compare it with the newest entry yourself (Part 1, drift-check 4)"; exit 2; }

@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-session-check v0.5.0 sha256:0c22dec909d6
+# BEGIN allostatik-session-check v0.5.0 sha256:a4c46a3330a8
 # session-check.sh -- the open's and the close's mechanical checks, run as one, so their output
 # stays out of the session's context unless one fails. Run from the project root:
 #
@@ -269,7 +269,7 @@ c_fresh() {
     [ -z "$s" ] || { report FAIL fresh "$s turned lanes on, and its close was skipped: the ledger holds no CLOSED $s after its last open.$half Unless this session is $s, picked up again, repair it here before any claim, since the first claim freezes the ledger: write $A/log/$s-outcomes.md, from that session's own account, where it is missing; run sh $S/ledger.sh CLOSED $s; commit both, and push"; return; }
   fi
   case $rc in
-    0) ;;
+    0) case "$out" in *note:*) report WARN fresh "$out" ;; esac ;;
     2) report CANNOT fresh "$out" ;;
     *) report FAIL fresh "$out" ;;
   esac

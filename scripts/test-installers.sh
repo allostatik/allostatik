@@ -1745,6 +1745,7 @@ say ""
 say "case 41: Part 1, the scripts and the public pages say one thing (0.5.1)"
 step() { awk -v n="$1" '/^## Session open/ { f = 1 } /^## Drift-check/ { exit } f && $0 ~ "^" n "[.] " { p = 1 } f && $0 ~ "^" (n + 1) "[.] " { p = 0 } p' "$BP/$P1"; }
 has "$(step 5)" -F 'in the files shape, drift-check 4' && ok "open step 5 leaves drift-check 4 to the AI in the files shape (S1)" || bad "open step 5 does not say who reads the log's freshness in the files shape"
+has "$(step 5)" -F "any check step 3's script could not run" && has "$(step 5)" -F 'the script failed nothing' && ok "and any check the script could not run, which is no failure" || bad "open step 5 says every check ran, or halts on one that could not"
 has "$(step 5)" -F 'the two hashes in drift-check 5' && ok "and the two hashes no script can take of itself (S2)" || bad "open step 5 does not send the AI to the two hand hashes"
 has "$(step 4)" -F '120,000 bytes for an index' && has "$(step 4)" 'records a new one' && ok "open step 4 holds what the index and start rules cite it for (N7)" || bad "the index and start rules cite open step 4, which does not hold them"
 has "$(step 2)" -F "is step 3's check" && ok "open step 2 names the step that reads a skipped close (N7)" || bad "open step 2 names the wrong step for a skipped close"
@@ -1779,6 +1780,8 @@ done
 ! grep -qF 'Contract rule 3 runs only' "$ROOT/UPGRADING.md" && grep -qF 'it runs no script this upgrade brings' "$ROOT/UPGRADING.md" && grep -qF 'never through `session-check.sh open`' "$ROOT/UPGRADING.md" \
   && ok "UPGRADING.md says, as its own rule, that an upgrading session runs no script the upgrade brings (S9)" || bad "UPGRADING.md does not say which scripts an upgrading session runs, or quotes contract rule 3 for it"
 grep -qF 'write the scripts and the routine files before `part1`' "$ROOT/UPGRADING.md" && ok "and that the scripts Part 1 runs are placed before it (S9)" || bad "UPGRADING.md does not place the scripts before Part 1"
+
+grep -qF 'the offer waits for the next session' "$ROOT/UPGRADING.md" && ok "and the conversion it offers keeps to that rule" || bad "UPGRADING.md offers a conversion that runs scripts it bars"
 
 SUMMARY=yes
 say "passed: $PASS  failed: $FAIL"

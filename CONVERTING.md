@@ -4,7 +4,7 @@ Every Allostatik project keeps a record: `decisions.md`, the choices you locked 
 
 That works until two sessions write at once. Two branches open side by side both add a row to the end of `decisions.md`, and the merge stops on the same lines. Converting fixes that. Each decision, observation and session entry becomes its own small file, written once and never edited, so two sessions never touch the same file. A new project starts this way. This page is for a project that started with the shared files.
 
-Your AI offers it right after an upgrade to 0.3.15 or later, in the same sitting:
+Your AI offers it right after an upgrade to 0.3.15 or later, in the same sitting, or in the next one where that upgrade brought the scripts it runs:
 
 > Your record is in three shared files. I can convert it to one file per entry, and prove that no line was lost. It takes one sitting, and nothing changes until you've seen the result.
 

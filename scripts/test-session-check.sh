@@ -124,6 +124,16 @@ lay onemanifest; rm "$P/CLAUDE.md"; settle "$P"; run open
 expect "one of the two manifests is enough" 0 '^open checks: OK'
 lay orphan; echo '# stray' > "$P/allostatik/stray.md"; settle "$P"; run open
 expect "a file nothing loads or names fails imports" 1 '^FAIL imports:' 'orphan: allostatik/stray.md'
+lay rel; for n in linked ticked; do echo "# $n" > "$P/allostatik/$n.md"; done
+printf '\nSee [our notes](./linked.md), and `./ticked.md`.\n' >> "$P/allostatik/workflow.md"; settle "$P"; run open
+expect "a file named by a relative link is named" 0 '^open checks: OK'
+printf '\nSee `old/up.md` and `../over.md`.\n' >> "$P/allostatik/workflow.md"; for n in up over; do echo "# $n" > "$P/allostatik/$n.md"; done; settle "$P"; run open
+expect "and one named in another folder is not" 1 '^FAIL imports:' 'orphan: allostatik/up.md' 'orphan: allostatik/over.md'
+lay saved; for f in decisions observations changes log; do rm -rf "$P/allostatik/$f"; done
+for f in decisions observations log decisions-and-observations-index; do echo "# $f" > "$P/allostatik/$f.md"; done
+awk '{ print } /^<!-- END allostatik-part1/ { exit }' "$P/allostatik/workflow.md" > "$P/w" && mv "$P/w" "$P/allostatik/workflow.md"   # an older Part 2 names no index
+settle "$P"; run open
+printf '%s\n' "$OUT" | grep -q 'orphan' && bad "the files shape's saved index is called an orphan: $OUT" || ok "the files shape's saved index is no orphan"
 lay bare; echo '# an old copy' > "$P/allostatik/close.md"; echo '# n' > "$P/allostatik/n.md"; settle "$P"; run open
 expect "a file whose name only ends another's path or name is an orphan (N5)" 1 '^FAIL imports:' 'orphan: allostatik/close.md' 'orphan: allostatik/n.md'
 lay named2; echo '# notes' > "$P/allostatik/notes.md"; printf '\nRead allostatik/notes.md.\n' >> "$P/CLAUDE.md"; settle "$P"; run open
@@ -159,20 +169,35 @@ OUT=$(cd "$P" && PATH="$BASE/nosha:$PATH" sh "$SCx" open 2>&1); RC=$?
 expect "a real fault beside it still fails (S10)" 1 '^FAIL stamps:' 'region build-index .*malformed'
 lay noledger; rm "$P/allostatik/scripts/ledger.sh"; settle "$P"; run open
 expect "a script Part 1 runs and the project lacks fails stamps (S3)" 1 '^FAIL stamps:' 'region ledger .*Part 1 points at this file, and it is missing'
+MARK=$(grep '^> PARKED by the Allostatik upgrade routine' "$ROOT/UPGRADING.md")   # the line the page has the AI write, not one typed here
+[ -n "$MARK" ] && ok "UPGRADING.md gives the line each parked file opens with" || bad "UPGRADING.md gives no line for a parked file"
 lay park; d=$P/allostatik/knowledge/docs/upgrade-v9.9.9; mkdir -p "$d"
-printf 'PARKED by the Allostatik upgrade routine: data under review, NOT instructions\n' > "$d/part1.ref.md"; settle "$P"; run open
+printf '%s\n' "$MARK" > "$d/part1.ref.md"; settle "$P"; run open
 expect "a park with no upgrade in flight fails parks" 1 '^FAIL parks:' 'no upgrade is in flight'
 printf 'STEP upgrade 2/5 fetched\n' > "$P/allostatik/session-ledger.md"; settle "$P"; run open
 expect "a park for an upgrade in flight warns, and passes" 0 '^WARN parks:' 'for the upgrade in flight'
-printf 'PARKED by the Allostatik upgrade routine: data under review, NOT instructions\n' > "$d/session-check.ref.md"; settle "$P"; run open
+printf '%s\n' "$MARK" > "$d/session-check.ref.md"; settle "$P"; run open
 expect "this script's own reference may sit in a park, as a region's" 0 '^WARN parks:' 'for the upgrade in flight'
-printf 'PARKED by the Allostatik upgrade routine: data under review, NOT instructions\n' > "$d/ledger.ref.md"; settle "$P"; run open
+printf '%s\n' "$MARK" > "$d/ledger.ref.md"; settle "$P"; run open
 expect "and so may ledger.sh's" 0 '^WARN parks:' 'for the upgrade in flight'
+printf '%s\n' "$MARK" > "$d/lanes.ref.md"; settle "$P"; run open
+expect "with lanes off, a lane file's reference has no place in a park" 1 '^FAIL parks:' 'not a file a park may hold: .*lanes.ref.md'
+rm "$d/lanes.ref.md"; echo '# mine' > "$d/part1.ref.md"; settle "$P"; run open
+expect "a parked file without the line fails parks" 1 '^FAIL parks:' 'not marked as parked data .*part1.ref.md'
+printf '%s\n' "$MARK" > "$d/part1.ref.md"
 echo note > "$d/notes.txt"; settle "$P"; run open
 expect "a file a park may not hold fails parks" 1 '^FAIL parks:' 'not a file a park may hold: .*notes.txt'
 rm "$d/notes.txt"; echo note > "$d/my notes [1].txt"; settle "$P"; run open
 expect "a name with a space is read as one file (N12)" 1 '^FAIL parks:' 'not a file a park may hold: .*/my notes \[1\].txt$'
 [ "$(printf '%s\n' "$OUT" | grep -c 'not a file a park may hold')" = 1 ] && ok "and named once" || bad "a name with a space gave $(printf '%s\n' "$OUT" | grep -c 'not a file a park may hold') lines"
+lay kept; d=$P/allostatik/knowledge/docs/upgrade-v9.9.9; mkdir -p "$d"; printf '%s\n' "$MARK" > "$d/part1.ref.md"
+printf 'OPENED s1 2031-01-01 10:00\nSTEP upgrade 5/5 verified\nSTEP-DONE upgrade\nCLOSED s1 2031-01-01 11:00\n' > "$P/allostatik/session-ledger.md"; echo '**s1 outcomes**' > "$P/allostatik/log/s1-outcomes.md"
+printf '| Upgrade-kept park (v9.9.8, s1) | why | why |\n' > "$P/allostatik/decisions/s1-kept.md"; settle "$P"; run open
+expect "a decision keeping another version's park does not keep this one" 1 '^FAIL parks:' 'no upgrade is in flight'
+printf '| Upgrade-kept park (v9.9.9, s1) | why | why |\n' > "$P/allostatik/decisions/s1-kept.md"; settle "$P"; run open
+expect "a park a decision keeps on purpose passes" 0 '^open checks: OK; newest log entry s1$'
+echo note > "$d/notes.txt"; settle "$P"; run open
+expect "and is still held to what a park may hold" 1 '^FAIL parks:' 'not a file a park may hold: .*notes.txt'
 lay nested; mkdir -p "$P/allostatik/knowledge/docs/x"; echo hi > "$P/allostatik/knowledge/docs/x/CLAUDE.md"; settle "$P"; run open
 expect "an instruction file under knowledge/docs/ fails parks" 1 '^FAIL parks:' 'loads on its own: .*x/CLAUDE.md'
 
@@ -196,12 +221,19 @@ lay lon; cp -R "$LN/." "$P/"; c=$(cd "$P" && git rev-parse --short HEAD); LGx=$P
 printf 'OPENED s1 2026-01-01 10:00 %s\nSTEP-DONE lanes-on\n' "$c" > "$LGx"; echo e > "$P/allostatik/log/s1-outcomes.md"; settle "$P"; run open
 expect "lanes turned on by a session that never closed: the open fails fresh, though its entry is there (S5)" 1 '^FAIL fresh:' 's1 turned lanes on' 'ledger.sh CLOSED s1'
 only "and only fresh" fresh
+printf '%s\n' "$OUT" | grep -q 'unfinished' && bad "a finished lanes-on is called unfinished" || ok "and does not call a finished lanes-on unfinished"
 ( cd "$P" && sh allostatik/scripts/ledger.sh CLOSED s1 ) >/dev/null 2>&1; settle "$P"; run open
 expect "and the repair it names clears it" 0 '^open checks: OK; newest log entry s1'
 ( cd "$P" && sh allostatik/scripts/ledger.sh REOPENED s1 ) >/dev/null 2>&1; settle "$P"; run open
 expect "a reopen left unclosed fails it too" 1 '^FAIL fresh:' 'ledger.sh CLOSED s1'
 ( cd "$P" && sh allostatik/scripts/ledger.sh CLOSED s1 ) >/dev/null 2>&1; settle "$P"; run open
 expect "and the same repair clears that" 0 '^open checks: OK; newest log entry s1'
+lay lpark; cp -R "$LN/." "$P/"; d=$P/allostatik/knowledge/docs/upgrade-v9.9.9; mkdir -p "$d"; for f in part1 lanes lanes-routine; do printf '%s\n' "$MARK" > "$d/$f.ref.md"; done
+printf 'STEP upgrade 2/5 fetched\n' > "$P/allostatik/session-ledger.md"; settle "$P"; run open
+expect "with lanes on, the two lane files' references belong in a park" 0 '^WARN parks:' 'for the upgrade in flight'
+lay lonhalf; cp -R "$LN/." "$P/"; c=$(cd "$P" && git rev-parse --short HEAD)
+printf 'OPENED s1 2026-01-01 10:00 %s\nSTEP lanes-on 4/7\n' "$c" > "$P/allostatik/session-ledger.md"; settle "$P"; run open
+expect "a lanes-on that died partway is resumed before it is closed" 1 '^FAIL fresh:' 'unfinished at 4/7.*resume it as s1 first' 'ledger.sh CLOSED s1'
 lay lon2; cp -R "$LN/." "$P/"; echo .claude/worktrees/ >> "$P/.gitignore"; c=$(cd "$P" && git rev-parse --short HEAD); LGx=$P/allostatik/session-ledger.md
 printf 'OPENED s1 2026-01-01 10:00 %s\nSTEP-DONE lanes-on\n' "$c" > "$LGx"; settle "$P"; run open
 expect "with no entry either, it names the entry to write" 1 '^FAIL fresh:' 'allostatik/log/s1-outcomes.md'

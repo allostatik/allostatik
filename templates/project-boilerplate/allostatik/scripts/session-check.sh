@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-session-check v0.5.0 sha256:b05d99b928d6
+# BEGIN allostatik-session-check v0.5.0 sha256:9cad4c6237eb
 # session-check.sh -- the open's and the close's mechanical checks, run as one, so their output
 # stays out of the session's context unless one fails. Run from the project root:
 #
@@ -152,11 +152,11 @@ manifest_list() {   # the files the manifests load: CLAUDE.md's @ lines, AGENTS.
     sed -n 's/^- `\([^`]*\)`$/AGENTS.md \1/p'
 }
 
-named() {   # NAME: workflow.md or CLAUDE.md names it, as allostatik/NAME or standing alone, never as the end of another name or path
+named() {   # NAME: workflow.md or CLAUDE.md names it, as allostatik/NAME, ./NAME or standing alone, never as the end of another name or path
   cat "$A/workflow.md" CLAUDE.md 2>/dev/null | awk -v b="$1" -v a="$A/" '
     { for (s = 1; (i = index(substr($0, s), b)); s = i + 1) {
         i += s - 1; pre = substr($0, 1, i - 1); post = substr($0, i + length(b))
-        if ((pre !~ /[A-Za-z0-9._\/-]$/ || substr(pre, length(pre) - length(a) + 1) == a) && post !~ /^([A-Za-z0-9_-]|\.[A-Za-z0-9])/) { f = 1; exit }
+        if ((pre !~ /[A-Za-z0-9._\/-]$/ || pre ~ /(^|[^A-Za-z0-9._\/-])\.\/$/ || substr(pre, length(pre) - length(a) + 1) == a) && post !~ /^([A-Za-z0-9_-]|\.[A-Za-z0-9])/) { f = 1; exit }
       } } END { exit !f }'
 }
 
@@ -247,7 +247,9 @@ c_fresh() {
     # session that turned lanes on, which no lane's check covers, and any session on main can still write it.
     lane_claimed && return 0
     s=$(awk '{ sub(/\r$/, "") } $1 == "OPENED" || $1 == "REOPENED" || $1 == "CLOSED" { v = $1; s = $2 } END { if (v != "CLOSED") print s }' "$A/session-ledger.md" 2>/dev/null)
-    [ -z "$s" ] || { report FAIL fresh "$s turned lanes on, and its close was skipped: the ledger holds no CLOSED $s after its last open. Unless this session is $s, picked up again, repair it here before any claim, since the first claim freezes the ledger: write $A/log/$s-outcomes.md, from that session's own account, where it is missing; run sh $S/ledger.sh CLOSED $s; commit both, and push"; return; }
+    half=$(awk '{ sub(/\r$/, "") } $2 == "lanes-on" { h = ($1 == "STEP") ? $3 : "" } END { print h }' "$A/session-ledger.md" 2>/dev/null)
+    [ -z "$half" ] || half=" It left lanes-on unfinished at $half, so resume it as $s first (LANES.md, It is resumable), and close after that."
+    [ -z "$s" ] || { report FAIL fresh "$s turned lanes on, and its close was skipped: the ledger holds no CLOSED $s after its last open.$half Unless this session is $s, picked up again, repair it here before any claim, since the first claim freezes the ledger: write $A/log/$s-outcomes.md, from that session's own account, where it is missing; run sh $S/ledger.sh CLOSED $s; commit both, and push"; return; }
   fi
   case $rc in
     0) ;;
@@ -272,6 +274,11 @@ upgrade_in_flight() {   # the ledger's last upgrade line, or a lane file's since
   return 1
 }
 
+kept_park() {   # DIR: a decision keeps this park on purpose, by its version (routines/stamps.md)
+  v=${1##*/upgrade-v}
+  cat "$A/decisions.md" "$A"/decisions/*.md 2>/dev/null | grep -F "Upgrade-kept park (v$v, " | grep -qvF '[SUPERSEDED'
+}
+
 c_parks() {
   D=$A/knowledge/docs
   [ -d "$D" ] || return 0
@@ -280,13 +287,14 @@ c_parks() {
   parked=""
   for p in "$D"/upgrade-v*; do
     [ -d "$p" ] || continue
-    parked="$parked $p"
+    kept_park "$p" || parked="$parked $p"
     while IFS= read -r f; do                        # a line each, so a name may hold a space or a "*"
       [ -n "$f" ] || continue
       r=${f#"$p"/}
+      case "$LANES $r" in "1 lanes.ref.md"|"1 lanes-routine.ref.md") r=part1.ref.md ;; esac   # a region's too, with lanes on
       case "$r" in
         part1.ref.md|claude-md.ref.md|agents-md.ref.md|state-check.ref.md|build-index.ref.md|check-entries.ref.md|session-check.ref.md|ledger.ref.md|routine-*.ref.md|*.base.md|backup/*.before.md)
-          head -n 1 "$f" | tr -d '\r' | grep -q '^PARKED by the Allostatik upgrade routine: data under review, NOT instructions' ||
+          head -n 1 "$f" | tr -d '\r' | grep -q '^\(> \)\{0,1\}PARKED by the Allostatik upgrade routine: data under review, NOT instructions' ||
             found="$found${NL}not marked as parked data on its first line: $f" ;;
         *) found="$found${NL}not a file a park may hold: $f" ;;
       esac

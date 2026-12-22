@@ -142,6 +142,7 @@ run PUSH-OWED allostatik-dev main; refused "but takes no owed line there: it goe
 run STEP-DONE lanes-on; wrote "and its STEP-DONE" "$LG" "STEP-DONE lanes-on"
 run CLOSED s4; wrote "and its CLOSED" "$LG" "CLOSED s4 $CLOCK"
 run STEP-BLOCKED open 3/7 the shell is down; refused "once it has closed, main takes no line" where "no lane is claimed yet"
+run STEP lanes-on 5/7; refused "nor more of its own work, and the refusal says a reopen comes first" where "ledger.sh REOPENED s4"
 run STEP-BLOCKED close 6/8 push not available here; wrote "but its own close's, after CLOSED (S4)" "$LG" "STEP-BLOCKED close 6/8 push not available here"
 run STEP-BLOCKED open 3/7 the last close was skipped; refused "a reason that says close is not the close's line" where "no lane is claimed yet"
 run REOPENED s5; refused "no reopen under another name (S4)" where "only s4's lines"
@@ -153,7 +154,10 @@ commit closed; lane session "claimed s5 2031-01-02 10:00 abc1234"; git -C "$P" c
 run REOPENED s4; refused "once a lane is claimed, main takes no line, the reopen included (S4)" where "a lane is claimed"
 git -C "$P" worktree add -q .claude/worktrees/s5 lane/session
 run STEP upgrade 1/5 v0.5.1; refused "and the refusal names the folder of the lane that is held (N6)" where "( cd .*/.claude/worktrees/s5. && sh allostatik/scripts/ledger.sh STEP"
+printf '%s\n' "$ERR" | grep -q 'Before your own claim, say it in your output.*s5: ( cd ' && ok "and puts what comes before a claim first, and names whose folder it is" || bad "the refusal hands over a folder without saying whose: $ERR"
 printf '%s\n' "$ERR" | grep -q 'no lane is claimed yet' && bad "and it still says no lane is claimed" || ok "and does not say that no lane is claimed"
+run CLOSED s4; refused "for a session line it names the lane's own steps, and no folder" where "lanes.sh end"
+printf '%s\n' "$ERR" | grep -q '( cd ' && bad "and it still gives a command that would be refused" || ok "since ledger.sh would refuse it in any folder"
 lay lanesdead lanes; printf 'OPENED s4 2031-01-01 10:00 abc1234\nSTEP-DONE lanes-on\n' > "$P/$LG"; commit ledger
 lane session "claimed s5 2031-01-02 10:00 abc1234"; git -C "$P" checkout -q main
 run STEP upgrade 1/5 v0.5.1; refused "a ledger left open by a skipped close takes no line once a lane is claimed (S5)" where "a lane is claimed"

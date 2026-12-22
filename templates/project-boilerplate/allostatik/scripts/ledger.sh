@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-ledger v0.5.0 sha256:72391363d434
+# BEGIN allostatik-ledger v0.5.0 sha256:e26494aad849
 # ledger.sh -- writes one line to the session ledger, allostatik/session-ledger.md, or with lanes on
 # to the lane file of the branch it runs on. It reads the clock and the commit itself: a session
 # has no clock of its own, and never types one. It appends only, never rewrites a line, and prints
@@ -219,10 +219,11 @@ lane_claimed() {   # a lane is claimed, so the ledger is frozen: a claimed line 
     g for-each-ref --format='%(refname)' refs/heads/lane refs/remotes/origin/lane | while IFS= read -r r; do g show "$r:$A/lanes/${r#*/lane/}.md"; done
   } 2>/dev/null | tr -d '\r' | grep '^claimed ' | grep -vxF -- "${was:-none}" | grep -q .
 }
-held_in() {   # the folders whose lane is held now, one a line
+held_in() {   # each sitting that holds a lane now, and its folder, one a line
   g worktree list --porcelain 2>/dev/null | awk '/^worktree / { p = substr($0, 10) } /^branch refs\/heads\/lane\// { print substr($0, 24) "\t" p }' |
     while IFS="$TAB" read -r n p; do
-      case "$(tr -d '\r' < "$p/$A/lanes/$n.md" 2>/dev/null | grep -E '^(claimed|resumed|ended|released) ' | tail -n 1)" in claimed*|resumed*) echo "$p" ;; esac
+      l=$(tr -d '\r' < "$p/$A/lanes/$n.md" 2>/dev/null | grep -E '^(claimed|resumed|ended|released) ' | tail -n 1)
+      case "$l" in claimed*|resumed*) l=${l#* }; printf '%s\t%s\n' "${l%% *}" "$p" ;; esac
     done
 }
 case "$BR" in
@@ -247,15 +248,17 @@ case "$BR" in
       [ "$KIND" != owed ] || refuse where "an owed line goes in a lane file: run it in the sitting's own folder, on its lane/NAME branch"
       [ "$V" != OPENED ] || refuse where "lanes are on, so the claim stands in for OPENED: sh $S/lanes.sh next session, then sh $S/lanes.sh claim session <that sitting> (the lane routine, The claim)"
       if lane_claimed; then
-        held=$(held_in | while IFS= read -r p; do printf ' ( cd "%s" && sh %s/ledger.sh %s ... )' "$p" "$S" "$V"; done)
-        refuse where "lanes are on, this folder is on ${BR:-no branch}, and a lane is claimed, so the ledger stands frozen. A sitting's line goes in its lane's file, from its own folder:${held:- none is held here}. Before your own claim, say it in your output instead"
+        frozen="lanes are on, this folder is on ${BR:-no branch}, and a lane is claimed, so the ledger stands frozen"
+        [ "$KIND" != session ] || refuse where "$frozen. In a lane, lanes.sh end writes its ended line in place of CLOSED, and lanes.sh reopen its claimed line in place of REOPENED"
+        held=$(held_in | while IFS="$TAB" read -r s p; do printf ' %s: ( cd "%s" && sh %s/ledger.sh %s ... )' "$s" "$p" "$S" "$V"; done)
+        refuse where "$frozen. Before your own claim, say it in your output instead. After it, the line goes in your lane's file, from your own sitting's folder and no other's. Held now:${held:- none here}"
       fi
-      on=$(lastopen | sed -n 2p)           # until the first claim, the lines of the session that turned lanes on
+      on=$(lastopen | sed -n 2p); was=$on  # until the first claim, the lines of the session that turned lanes on
       case "$KIND:$(lastopen | sed -n 1p)" in
         *:) on="" ;;                       # no session line: none turned lanes on under this ledger
         step:CLOSED\ *) case "$LINE " in "$V close "*) ;; *) on="" ;; esac ;;   # closed: its close's own lines, or a REOPENED first
       esac
-      [ -n "$on" ] || refuse where "lanes are on, this folder is on ${BR:-no branch}, and no session is open in the ledger, which stands frozen: no lane is claimed yet. Say it in your output instead, and write a lane's line in its file after the claim"
+      [ -n "$on" ] || refuse where "lanes are on, this folder is on ${BR:-no branch}, and no session is open in the ledger, which stands frozen: no lane is claimed yet. Say it in your output instead, and write a lane's line in its file after the claim${was:+. Only if you are $was, picked up again to finish its work, reopen it first: sh $S/ledger.sh REOPENED $was}"
       [ "$KIND" = step ] || [ "$NAME" = "$on" ] || refuse where "lanes are on, and until the first claim the ledger takes only $on's lines: it is the session that turned them on"
     else
       [ "$KIND" != owed ] || refuse where "an owed line goes in a lane file, and lanes are off here: a push that cannot run here is STEP-BLOCKED close 6/8 (routines/close.md, step 6)"

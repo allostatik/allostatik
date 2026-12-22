@@ -349,7 +349,7 @@ case("K23 a conflict with main in %s: not closed, naming the file as it is" % AC
      p.returncode == 1 and p.stdout.strip().endswith("conflicts with main in: " + ACCENT), out(p))
 
 # ---------- Lanes on: --claim, --start and --close for a task whose parent is a lane ----------
-# A made-up project placed as LANES.md places it: the boilerplate's allostatik/, with its three scripts,
+# A made-up project placed as LANES.md places it: the boilerplate's allostatik/, with its scripts,
 # lanes.sh, the lane routine and tasks.py, and task a approved on main, pushed to a bare origin. Lane
 # alpha's first sitting claims the lane in a folder of its own and moves a.txt, which task a touches;
 # the worker works on task/a in a folder of its own beside it. Each mode runs as the project's placed

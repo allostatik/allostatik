@@ -68,7 +68,8 @@ happens, in the right order, without shortcuts.
    its absence is how a skipped close shows. If a step was deferred, say that
    instead and name what is owed.
 6. **If work resumes after that** — the commonest case being a change to the
-   handoff — say plainly that the session is no longer closed, append `REOPENED`,
+   handoff — say plainly that the session is no longer closed, run
+   `allostatik/scripts/ledger.sh REOPENED <session>` as close step 5 says,
    and when the work is done run the whole close again. The handoff is rewritten
    or updated at the end of it, never patched in place while the session is open.
 

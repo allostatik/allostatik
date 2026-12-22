@@ -5,7 +5,7 @@ lanes.sh is the one script behind lanes: several sessions work one project at on
 lane, a branch lane/NAME with a file allostatik/lanes/NAME.md that only that lane writes. A
 project takes the script when it turns lanes on, and from then on every claim, end, release and
 end check is its word. These cases hold what each step does and what it refuses, on the copies
-that ship: templates/lanes/allostatik/scripts/lanes.sh, and the three scripts every project has,
+that ship: templates/lanes/allostatik/scripts/lanes.sh, and three of the five scripts every project has,
 check-entries.sh, state-check.sh and build-index.sh under
 templates/project-boilerplate/allostatik/scripts/.
 

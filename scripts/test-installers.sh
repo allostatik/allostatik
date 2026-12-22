@@ -1737,6 +1737,49 @@ else
   bad "the script's own suite fails:"; printf '%s\n' "$out" | grep '^  FAIL\|^FAIL' || printf '%s\n' "$out" | tail -3
 fi
 
+# Case 41 (0.5.1, s187): Part 1 and the scripts say one thing. What the open's script leaves to the AI is
+# named at the step that comes due; a rule's citation points at text that holds it; the blocked line open
+# step 3 asks for is one ledger.sh takes; and the pages an adopter reads count the regions as they are
+# and name the one file the scripts write outside allostatik/.
+say ""
+say "case 41: Part 1, the scripts and the public pages say one thing (0.5.1)"
+step() { awk -v n="$1" '/^## Session open/ { f = 1 } /^## Drift-check/ { exit } f && $0 ~ "^" n "[.] " { p = 1 } f && $0 ~ "^" (n + 1) "[.] " { p = 0 } p' "$BP/$P1"; }
+has "$(step 5)" -F 'in the files shape, drift-check 4' && ok "open step 5 leaves drift-check 4 to the AI in the files shape (S1)" || bad "open step 5 does not say who reads the log's freshness in the files shape"
+has "$(step 5)" -F 'the two hashes in drift-check 5' && ok "and the two hashes no script can take of itself (S2)" || bad "open step 5 does not send the AI to the two hand hashes"
+has "$(step 4)" -F '120,000 bytes for an index' && has "$(step 4)" 'records a new one' && ok "open step 4 holds what the index and start rules cite it for (N7)" || bad "the index and start rules cite open step 4, which does not hold them"
+has "$(step 2)" -F "is step 3's check" && ok "open step 2 names the step that reads a skipped close (N7)" || bad "open step 2 names the wrong step for a skipped close"
+has "$(step 3)" -F 'yours to backfill (drift-check 4)' && ok "open step 3 gives a skipped close's record to the AI, as drift-check 4 does (N8)" || bad "open step 3 and drift-check 4 give the backfill two owners"
+J="$WORK/said"; rm -rf "$J"; mkdir -p "$J"; cp -R "$BP/." "$J/"; git -C "$J" init -q
+has "$(step 3)" -F 'STEP-BLOCKED open 3/7 <the check and what is missing, no path>' && ( cd "$J" && sh "$LGS" STEP-BLOCKED open 3/7 clean, no state-check.sh here ) >/dev/null 2>&1 \
+  && ok "the blocked line open step 3 asks for is one ledger.sh takes (N7)" || bad "open step 3 asks for a blocked line ledger.sh refuses, or no longer asks for one"
+if python3 - "$ROOT" <<'PY'
+import importlib.util, re, sys
+from pathlib import Path
+root = Path(sys.argv[1]); sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location("sr", root / "scripts/stamp-regions.py"); sr = importlib.util.module_from_spec(spec)
+sys.modules["sr"] = sr; spec.loader.exec_module(sr)
+WORDS = {13: "thirteen", 14: "fourteen", 15: "fifteen", 16: "sixteen", 17: "seventeen", 18: "eighteen"}
+want = WORDS.get(len(sr.CORE_REGIONS)); bad = []
+for rel, pat in (("SECURITY.md", r"stamped regions \((\w+), and two more"), ("README.md", r"(\w+) regions belong upstream, and two more"),
+                 ("UPGRADING.md", r"## The (\w+) regions, and two more"),
+                 ("templates/project-boilerplate/allostatik/routines/stamps.md", r"(\w+) regions in a project, and two more"),
+                 ("templates/project-boilerplate/allostatik/routines/upgrade-contract.md", r"the (\w+) stamped regions, and two more")):
+    m = re.search(pat, (root / rel).read_text(encoding="utf-8"))
+    if not m or m.group(1).lower() != want:
+        bad.append("%s counts %s regions, and there are %s" % (rel, m and m.group(1), want))
+for b in bad:
+    print(b)
+sys.exit(1 if bad else 0)
+PY
+then ok "every page that counts the regions counts them as stamp-regions.py does (N9)"; else bad "a page's count of the regions is stale"; fi
+for f in README.md UPGRADING.md; do
+  grep -qF '.git/allostatik-trace' "$ROOT/$f" && grep -qF 'rm "$(git rev-parse --git-common-dir)/allostatik-trace"' "$ROOT/$f" \
+    && ok "$f names the file the two scripts write outside allostatik/, and how to remove it (S7)" || bad "$f does not name .git/allostatik-trace and its removal"
+done
+! grep -qF 'Contract rule 3 runs only' "$ROOT/UPGRADING.md" && grep -qF 'it runs no script this upgrade brings' "$ROOT/UPGRADING.md" && grep -qF 'never through `session-check.sh open`' "$ROOT/UPGRADING.md" \
+  && ok "UPGRADING.md says, as its own rule, that an upgrading session runs no script the upgrade brings (S9)" || bad "UPGRADING.md does not say which scripts an upgrading session runs, or quotes contract rule 3 for it"
+grep -qF 'write the scripts and the routine files before `part1`' "$ROOT/UPGRADING.md" && ok "and that the scripts Part 1 runs are placed before it (S9)" || bad "UPGRADING.md does not place the scripts before Part 1"
+
 SUMMARY=yes
 say "passed: $PASS  failed: $FAIL"
 [ "$FAIL" -eq 0 ]

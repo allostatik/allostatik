@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-session-check v0.5.0 sha256:1365d728410e
+# BEGIN allostatik-session-check v0.5.0 sha256:6fbc8394364a
 # session-check.sh -- the open's and the close's mechanical checks, run as one, so their output
 # stays out of the session's context unless one fails. Run from the project root:
 #
@@ -230,7 +230,8 @@ c_fresh() {
 }
 
 c_stamps() {
-  out=$(sh "$S/check-entries.sh" stamps 2>&1) || report FAIL stamps "$out"
+  out=$(sh "$S/check-entries.sh" stamps 2>&1); rc=$?
+  case $rc in 0) ;; 2) report CANNOT stamps "$out" ;; *) report FAIL stamps "$out" ;; esac
 }
 
 upgrade_in_flight() {   # the ledger's last upgrade line, or a lane file's since its last claim, is a STEP

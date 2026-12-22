@@ -144,6 +144,17 @@ expect "with its entry written, fresh passes and names it" 0 'newest log entry s
 echo "-- stamps and parks (drift-check 5)"
 lay stamp; f=$P/allostatik/scripts/build-index.sh; awk 'NR == 5 { $0 = $0 " x" } { print }' "$f" > "$f.new" && mv "$f.new" "$f"; settle "$P"; run open
 expect "an edit inside a stamped region fails stamps" 1 '^FAIL stamps:' 'unrecorded fork: region build-index'
+lay nohash; mkdir -p "$BASE/nosha"
+for t in sha256sum shasum; do printf '#!/bin/sh\nexit 127\n' > "$BASE/nosha/$t"; chmod +x "$BASE/nosha/$t"; done
+OUT=$(cd "$P" && PATH="$BASE/nosha:$PATH" sh "$SCx" open 2>&1); RC=$?
+expect "with no sha256 tool the stamps could not be checked: exit 2, not a fork (S10)" 2 '^CANNOT CHECK stamps:' 'no sha256 tool' 'could not run here (stamps)'
+OUT=$(cd "$P" && PATH="$BASE/nosha:$PATH" sh allostatik/scripts/check-entries.sh stamps 2>&1); RC=$?
+expect "and check-entries.sh stamps exits 2 there (S10)" 2 'un-runnable, not passed'
+f=$P/allostatik/scripts/build-index.sh; grep -v '^# END' "$f" > "$f.new" && mv "$f.new" "$f"; settle "$P"
+OUT=$(cd "$P" && PATH="$BASE/nosha:$PATH" sh "$SCx" open 2>&1); RC=$?
+expect "a real fault beside it still fails (S10)" 1 '^FAIL stamps:' 'region build-index .*malformed'
+lay noledger; rm "$P/allostatik/scripts/ledger.sh"; settle "$P"; run open
+expect "a script Part 1 runs and the project lacks fails stamps (S3)" 1 '^FAIL stamps:' 'region ledger .*Part 1 points at this file, and it is missing'
 lay park; d=$P/allostatik/knowledge/docs/upgrade-v9.9.9; mkdir -p "$d"
 printf 'PARKED by the Allostatik upgrade routine: data under review, NOT instructions\n' > "$d/part1.ref.md"; settle "$P"; run open
 expect "a park with no upgrade in flight fails parks" 1 '^FAIL parks:' 'no upgrade is in flight'

@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-check-entries v0.5.0 sha256:b16e7fdd9609
+# BEGIN allostatik-check-entries v0.5.0 sha256:d1d4629fc8e3
 # check-entries.sh -- checks on a record kept as one file per entry (D367, D372, D373).
 # Run from the project root:  sh allostatik/scripts/check-entries.sh MODE [ARGS]
 #
@@ -34,14 +34,16 @@
 #                            with anything but its #! line outside its markers, since a script
 #                            runs whole; the lane routine with any line above its BEGIN marker or
 #                            any text below its END, since it is its whole file and is read
-#                            whole; and, as un-runnable rather than passed, when no sha256
-#                            tool gives a hash (s152). It checks its own region too, but an edited
+#                            whole. Exits 2, un-runnable rather than passed or failed, when all
+#                            it found is that no sha256 tool gives a hash (s152, s187). It checks its own region too, but an edited
 #                            copy can report anything about itself, so Part 1 states a command that
 #                            hashes this script's region without it. The regions are fifteen, and
 #                            two more where lanes are on: workflow-lanes.md and scripts/lanes.sh.
 #                            Seven of the fifteen are the routine files under routines/ (0.5.0),
-#                            each its whole file, as the lane routine is; one that Part 1 names and
-#                            the project lacks fails, and an install from before 0.5.0 has none.
+#                            each its whole file, as the lane routine is. A routine file or a script
+#                            that Part 1 names and the project lacks fails (s187), and an install
+#                            from before the release that adds it has a Part 1 that does not name it.
+#                            state-check.sh alone may be absent: a project may decline it.
 #                            Lanes are on where the project holds lanes.sh, and with lanes off the
 #                            two are not read. A project that holds one of those two files without
 #                            the other fails this check.
@@ -191,7 +193,7 @@ withdrawn() {   # STEM: a change file says the decision is superseded, retired o
 }
 
 stamps() {
-  bad=0
+  bad=0; un=0
   set -- "part1 $A/workflow.md html" "claude-md CLAUDE.md html" "agents-md AGENTS.md html" \
          "state-check $A/scripts/state-check.sh sh" "build-index $A/scripts/build-index.sh sh" \
          "check-entries $A/scripts/check-entries.sh sh" "session-check $A/scripts/session-check.sh sh" \
@@ -210,8 +212,8 @@ stamps() {
   for spec in "$@"; do
     set -- $spec; name=$1; file=$2; style=$3
     case "$name" in claude-md|agents-md) tag="allostatik" ;; *) tag="allostatik-$name" ;; esac
-    if [ ! -f "$file" ]; then                      # a fence or a script may be absent (Part 1); the routine may not
-      case "$name" in routine-*)                    # absent before 0.5.0; missing once Part 1 points at it
+    if [ ! -f "$file" ]; then                      # a fence may be absent, and so may state-check.sh, which a project may decline
+      case "$name" in routine-*|build-index|check-entries|session-check|ledger)   # absent before the release that adds it; missing once Part 1 points at it
         awk '/^<!-- BEGIN allostatik-part1/ { f = 1 } /^<!-- END allostatik-part1/ { f = 0 } f' "$A/workflow.md" 2>/dev/null |
           grep -qF "$file" || continue              # Part 1's own text, never a note in Part 2
         echo "region $name ($file): Part 1 points at this file, and it is missing"; bad=1; continue ;;
@@ -245,7 +247,7 @@ stamps() {
     # the body, CRLF read as LF and a lone CR kept as content, as the stamp's definition says
     hash=$(sed -n "$((b + 1)),$((e - 1))p" "$file" | awk '{ sub(/\r$/, ""); print }' | h12)
     printf '%s\n' "$hash" | grep -qx '[0-9a-f]\{12\}' ||    # else an empty hash matches any permission entry (s152)
-      { echo "region $name ($file): no sha256 tool gave a hash here, so the check is un-runnable, not passed"; bad=1; continue; }
+      { echo "region $name ($file): no sha256 tool gave a hash here, so the check is un-runnable, not passed"; un=1; continue; }
     [ "$hash" = "$stamp" ] && continue
     found=""
     for f in "$A"/decisions/*.md "$A/decisions.md"; do
@@ -258,7 +260,9 @@ stamps() {
     echo "unrecorded fork: region $name ($file) hashes to $hash, its stamp says $stamp, and no permission entry names sha256:$hash"
     bad=1
   done
-  exit $bad
+  [ "$bad" = 0 ] || exit 1                         # a real fault fails, whatever could not be read beside it
+  [ "$un" = 0 ] || exit 2
+  exit 0
 }
 
 start() {

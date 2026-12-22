@@ -1646,7 +1646,18 @@ edit_sck="awk 'NR == 40 { \$0 = \$0 \" # edited\" } { print }' $SCK > x && mv x 
 agree_case "session-check edited, no permission" fail "$edit_sck" off "unrecorded fork: region session-check ($SCK)"
 agree_case "session-check edited, kept by s7" pass "$edit_sck && h=\$(sed '1,2d;\$d' $SCK | shasum -a 256 | cut -c1-12) && $(perm session-check 'v0.5.0→v0.5.1' ', s7' s7-kept)"
 agree_case "a line above session-check's BEGIN" fail "{ sed -n 1p $SCK; echo 'echo extra'; sed 1d $SCK; } > x && mv x $SCK" off "line 2 is outside its markers"
-agree_case "no session-check.sh, an install from before 0.5.1" pass "rm $SCK"
+# A script Part 1 runs and the project lacks fails, as a routine file does (s187); an install from before the
+# release that adds the script has a Part 1 that does not name it, and passes. state-check.sh is the one Part 1
+# runs only through session-check.sh and an upgrade only offers, so a project that declined it passes.
+part1_050() {   # agree_case with 0.5.0's own Part 1 in place of this tree's, where the clone holds the tag
+  if git -C "$ROOT" cat-file -e "v0.5.0:templates/project-boilerplate/$P1" 2>/dev/null; then
+    agree_case "$1" pass "git -C '$ROOT' show v0.5.0:templates/project-boilerplate/$P1 > $P1 && $2"
+  else say "  skip  $1 (no tag v0.5.0 in this clone)"; fi
+}
+part1_050 "no session-check.sh, an install whose Part 1 is from before 0.5.1" "rm $SCK"
+agree_case "no session-check.sh, and Part 1 runs it" fail "rm $SCK" off "region session-check ($SCK): Part 1 points at this file, and it is missing"
+agree_case "no build-index.sh, and Part 1 runs it" fail "rm $BIs" off "region build-index ($BIs): Part 1 points at this file, and it is missing"
+agree_case "no state-check.sh, which an upgrade offers and a project may decline" pass "rm allostatik/scripts/state-check.sh"
 J="$WORK/inst-sck"; rm -rf "$J"; mkdir -p "$J"; cp -R "$BP/." "$J/"
 ( cd "$J" && eval "$edit_sck" ) >/dev/null 2>&1 || true
 out="$(python3 "$SR" --classify "$J" --root "$ROOT" 2>/dev/null || true)"
@@ -1692,7 +1703,8 @@ edit_lgs="awk 'NR == 3 { \$0 = \$0 \" edited\" } { print }' $LGS > x && mv x $LG
 agree_case "ledger edited, no permission" fail "$edit_lgs" off "unrecorded fork: region ledger ($LGS)"
 agree_case "ledger edited, kept by s7" pass "$edit_lgs && h=\$(sed '1,2d;\$d' $LGS | shasum -a 256 | cut -c1-12) && $(perm ledger 'v0.5.0→v0.5.1' ', s7' s7-kept)"
 agree_case "a line above ledger's BEGIN" fail "{ sed -n 1p $LGS; echo 'echo extra'; sed 1d $LGS; } > x && mv x $LGS" off "line 2 is outside its markers"
-agree_case "no ledger.sh, an install from before 0.5.1" pass "rm $LGS"
+part1_050 "no ledger.sh, an install whose Part 1 is from before 0.5.1" "rm $LGS"
+agree_case "no ledger.sh, and Part 1 runs it" fail "rm $LGS" off "region ledger ($LGS): Part 1 points at this file, and it is missing"
 J="$WORK/inst-lgs"; rm -rf "$J"; mkdir -p "$J"; cp -R "$BP/." "$J/"
 ( cd "$J" && eval "$edit_lgs" ) >/dev/null 2>&1 || true
 out="$(python3 "$SR" --classify "$J" --root "$ROOT" 2>/dev/null || true)"

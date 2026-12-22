@@ -314,7 +314,7 @@ class Region:
 
 
 def _points_at(project: Path, r: "Region") -> bool:
-    """Part 1 names this routine file, so the project needs it (0.5.0 on). Part 1's own text, between
+    """Part 1 names this routine file or script, so the project needs it. Part 1's own text, between
     its markers, as check-entries.sh reads it: a note in Part 2 naming the file is the adopter's, not a pointer."""
     p1 = Region("part1", project / REGIONS["part1"][0], REGIONS["part1"][1])
     return bool(p1.body) and REGIONS[r.name][0] in p1.body
@@ -560,7 +560,7 @@ def verify_project(project: Path, as_json: bool) -> int:
             if r.name == "part1":
                 rep.fail(f"{label}: file missing")
                 results[r.name] = "missing"
-            elif r.name in ROUTINE_REGIONS and _points_at(project, r):
+            elif r.name in COUPLED and _points_at(project, r):  # never state-check, which a project may decline
                 rep.fail(f"{label}: Part 1 points at this file, and it is missing")
                 results[r.name] = "missing"
             elif r.name in ROUTINE_REGIONS:

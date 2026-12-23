@@ -230,7 +230,7 @@ stops "the clean start, on a branch behind its remote" "$P" allostatik/scripts/s
 TOOL=cat; stops "the same start, where cat reads each verdict" "$P" allostatik/scripts/state-check.sh
 printf 'CLOSED s16 2026-01-10 10:00\n' >> "$P/allostatik/session-ledger.md"; echo x > "$P/allostatik/log/s4.10-outcomes.md"
 TOOL=awk; stops "fresh, on a close that was skipped" "$P" allostatik/scripts/check-entries.sh fresh; TOOL=git; git -C "$P" checkout -q allostatik/session-ledger.md
-printf 'CLOSED s4 2026-01-10 10:00\n' > "$P/allostatik/session-ledger.md"; ( cd "$P" && $SH allostatik/scripts/check-entries.sh fresh >/dev/null 2>&1 ); is "and s4 closed is not past an entry for s4.10" "$?" 0
+printf 'CLOSED s4 2026-01-10 10:00\n' > "$P/allostatik/session-ledger.md"; is "and s4 closed is not past an entry for s4.10" "$( cd "$P" && $SH allostatik/scripts/check-entries.sh fresh 2>&1; echo $? )" "newest: s4.10${nl}0"
 printf 'CLOSED s5 2026-01-10 10:00\n' > "$P/allostatik/session-ledger.md"; ( cd "$P" && $SH allostatik/scripts/check-entries.sh fresh >/dev/null 2>&1 ); is "while s5 closed is" "$?" 1
 git -C "$P" checkout -q allostatik/session-ledger.md; rm "$P/allostatik/log/s4.10-outcomes.md"
 git -C "$P" merge -q --ff-only origin/main; git -C "$P" worktree add -q -b own "$BASE/pond3" 2>/dev/null; echo x > "$BASE/pond3/x"; git -C "$BASE/pond3" add x; git -C "$BASE/pond3" commit -qm x
@@ -315,11 +315,11 @@ printf '| Late | Why. [AMENDED éééééééééééééééééééé s12] |\n
 is "and with good letters only, one of them cut in half by the 40 awk looks at" "$(odd "$S/build-index.sh" . | grep -c '^d120-late .*\[AMENDED')" 1; rm "$P/decisions/d120-late.md"
 P=$BASE/shop; cp -R "$B/.." "$P"; sed -i.was '6s/$/ /' "$P/allostatik/scripts/ledger.sh"; rm "$P/allostatik/scripts/ledger.sh.was"
 h=$(odd "$S/check-entries.sh" stamps | sed -n 's/.* names sha256://p'); printf '| Upgrade-kept customization (region ledger, v1.0.0→v1.1.0, s2) | sha256:%s |\n' "$h" > "$P/allostatik/decisions/s2-kept.md"
-is "stamps passes a kept change" "$(odd "$S/check-entries.sh" stamps; echo $?)" 0; plain=$(odd "$S/check-entries.sh" start)
+is "stamps names a changed script by its hash, and passes it once it is kept" "${#h} $(odd "$S/check-entries.sh" stamps; echo $?)" "12 0"; plain=$(odd "$S/check-entries.sh" start)
 for f in CLAUDE.md AGENTS.md allostatik/workflow.md allostatik/decisions/s2-kept.md allostatik/session-ledger.md; do [ -e "$P/$f" ] || echo > "$P/$f"; byte "$P/$f"; done
-is "and does with the byte in five files" "$(odd "$S/check-entries.sh" stamps; echo $?)" 0
+is "and does with the byte in five files" "${#h} $(odd "$S/check-entries.sh" stamps; echo $?)" "12 0"
 files() { printf '%s\n' "$1" | sed 's/.* and the \([0-9]* files\) .*; \([a-z]* [a-z]*\).*/\1, \2/'; }
-is "start counts every file the manifest loads" "$(files "$(odd "$S/check-entries.sh" start)")" "$(files "$plain")"
+is "start counts every file the manifest loads" "$(files "$(odd "$S/check-entries.sh" start)")" "$(files "${plain:-nothing}")"
 printf -- '---\nentry: s2-kept\nwhat: retired\n---\ncaf\351\n' > "$P/allostatik/changes/s3-kept.md"; byte "$P/allostatik/changes/s3-kept.md"
 is "and a permission withdrawn in a file that holds it is withdrawn" "$(odd "$S/check-entries.sh" stamps | cut -d: -f1; )" "unrecorded fork"
 printf 'CLOSED s9 2026-01-02 09:00\n' >> "$P/allostatik/session-ledger.md"; echo x > "$P/allostatik/log/s2-outcomes.md"

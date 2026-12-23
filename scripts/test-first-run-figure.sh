@@ -4,6 +4,8 @@
 # page and this test cannot part. Each project is made up, laid by init.sh with a bare remote of its own, and its
 # slots are filled as first run fills them; each of the ten entries is a session, opened, logged and closed. One project
 # runs the open after each entry; the others run it after the last, when the start is longest, to keep this short.
+# It also lays the state in which setup ends, a commit made and a fresh conversation about to open, in a project with
+# git and no remote, and holds that open to what steps 3 and 5 say of it.
 # POSIX sh; needs git and a sha256 tool. Run: sh scripts/test-first-run-figure.sh
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -104,6 +106,26 @@ printf '%s\n' "$OUT" | grep -q '^WARN start' && ok "a file loaded at every start
 lay paste ordinary; record; close 1
 awk -v n=$((room + 1000)) 'BEGIN { l = "Tuesday: weighed all four, two were light, and the wind was cold again."; for (b = 0; b < n; b += length(l) + 1) print l }' >> "$P/allostatik/plan.md"; settle paste; open
 printf '%s\n' "$OUT" | grep -q '^WARN start' && ok "and so do notes pasted into the plan, $((room + 1000)) bytes of them" || bad "notes pasted into the plan passed: $OUT"
+
+echo "-- the fresh conversation that ends setup, in a project with git and no remote"
+part() { awk -v n="$1" '/^## First run — set up the files/ { r = 1 } /^## First run — existing project/ { r = 0 } r && index($0, n ". ") == 1 { s = 1 } r && index($0, n + 1 ". ") == 1 { s = 0 } r && /^After this/ { s = 0 } s' "$PAGE"; }
+in_part() { if part "$2" | grep -qF -- "$3"; then ok "$1"; else bad "$1 — step $2 lacks: $3"; fi; }
+fails() { printf '%s\n' "$OUT" | sed -n 's/^FAIL \([a-z-]*\).*/\1/p' | sort -u | tr '\n' ' '; }
+lay local ordinary; record; git -C "$P" remote remove origin
+( cd "$P" && sh allostatik/scripts/ledger.sh STEP first-run 4/5 ) >/dev/null; keep() { ( cd "$P" && git add -A && git commit -q -m "$1" ) >/dev/null 2>&1; }
+keep setup; open; [ "$(fails)" = "clean fresh " ] && ok "left as the template has it, the Storage cell fails that open" || bad "with the template's Storage cell the open failed: $(fails)"
+in_part "so step 3 sets it by what git remote prints" 3 '`local-only` where it prints nothing'
+awk '!d && /^\| this project / { d = sub(/`remote origin`/, "`local-only`") } { print }' "$P/allostatik/workflow.md" > "$BASE/w" && cp "$BASE/w" "$P/allostatik/workflow.md"
+open; [ "$(fails)" = "clean fresh " ] && ok "work not yet committed fails it too" || bad "with the work not committed the open failed: $(fails)"
+in_part "so step 5 commits first, on the user's yes" 5 'commit on their yes'
+keep setup-2; open; [ "$(fails)" = "fresh " ] && printf '%s\n' "$OUT" | grep -q 'skipped close: the ledger opened s1 ' && ok "then the one thing it fails is session 1, still open" || bad "after the commit the open said: $OUT"
+in_part "which step 5 tells the user of beforehand" 5 "It will also say that session 1 isn't finished."
+in_part "and tells the fresh conversation not to take for a lost one" 5 '**If you are that fresh conversation:**'
+in_part "nor to write anything for" 5 'So write no log entry for it and no ledger line.'
+said=$(part 5 | sed -n 's/.*in words like these: \*"\([^"]*\)"\*.*/\1/p')
+[ -n "$said" ] && ! printf '%s\n' "$said" | grep -qiE 'ledger|skipped|close|commit|step|routine|fail|log' && ok "the user is told in none of the tool's words" || bad "what the user is told is missing or in the tool's words: $said"
+( cd "$P" && sh allostatik/scripts/ledger.sh STEP-DONE first-run ) >/dev/null; printf '# Session 1\n\nSetup.\n' > "$P/allostatik/log/s1-outcomes.md"; ( cd "$P" && sh allostatik/scripts/ledger.sh CLOSED s1 ) >/dev/null; keep s1; open
+[ "$RC" = 0 ] && ok "session 1 closed as step 5 ends, the next open passes" || bad "after session 1's close the open said: $OUT"
 
 echo "passed: $PASS  failed: $FAIL"
 [ "$FAIL" -eq 0 ]

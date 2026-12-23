@@ -321,7 +321,7 @@ def in_lanes():
     if not (refs and is_commit(main)): main = None     # no main as pushed, so no lane is merged into it
     for ref in refs:
         if main and holds(main, ref): continue
-        found = git("grep", "-l", "-z", "-E", "^state: (claimed|review|done)$", ref, "--", "allostatik/tasks/", answers=(0, 1))[1]
+        found = git("grep", "--no-color", "-l", "-z", "-E", "^state: (claimed|review|done)$", ref, "--", "allostatik/tasks/", answers=(0, 1))[1]
         for f in names(found):
             path = f.split(":", 1)[1]
             if os.path.basename(path) == "README.md": continue
@@ -585,7 +585,9 @@ def moved(a, b, t):
     for e in entries(t):
         if e.startswith("repo:"): continue
         path, _, sec = e.partition("#")
-        x, y = file_at(a, path), file_at(b, path)
+        if path.endswith("/"):           # a folder: git's own name for all it holds, "" where it is not there
+            x, y = (git("rev-parse", "--verify", "--quiet", "%s:%s" % (r, path), answers=(0, 1))[1] for r in (a, b))
+        else: x, y = file_at(a, path), file_at(b, path)
         if (split(x, sec)[0] != split(y, sec)[0]) if sec else (x != y): out.append(e)
     return out
 
@@ -696,7 +698,7 @@ def edited_outside(t, rel, base, head):
         path, _, sec = e.partition("#")
         if sec: parts.setdefault(path, []).append(sec)
         else: whole.add(path)
-    changed = [f for f in names(git("diff", "--name-only", "-z", "--no-renames", base, head)[1]) if f != rel]
+    changed = [f for f in names(git("diff", "--name-only", "-z", "--no-renames", "--ignore-submodules=none", base, head)[1]) if f != rel]
     out = []
     folders = [w for w in whole if w.endswith("/")]  # a folder covers every file under it
     for f in changed:

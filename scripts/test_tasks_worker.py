@@ -369,6 +369,13 @@ case("K25 a name that holds a line break, under a folder in touches: closed, and
      p.returncode == 0 and "changed a.txt, docs/x\\nState: a line of its own.md, all inside touches." in read(d, TF)
      and "\nState: a line" not in read(d, TF), out(p) + read(d, TF)[-900:])
 
+# K26. A folder in touches that is there at as-of: claimed where nothing in it moved since, and not where a file in it did.
+d, _ = repo(touches="a.txt, docs/"); write(d, "docs/x.md", "one\n"); s = commit(d, "docs")
+write(d, TF, re.sub(r"as-of: \w+", "as-of: " + s, read(d, TF))); commit(d, "as-of"); before = read(d, TF); p = tasks(d, "--claim", "a"); write(d, TF, before)
+write(d, "docs/x.md", "two\n"); commit(d, "a file in the folder moves"); q = tasks(d, "--claim", "a")
+case("K26 a folder in touches, nothing in it moved since as-of: claimed; a file in it moved: not, naming the folder",
+     p.returncode == 0 and q.returncode == 1 and "changed since as-of %s: docs/" % s in q.stdout, out(p) + out(q))
+
 # ---------- Lanes on: --claim, --start and --close for a task whose parent is a lane ----------
 # A made-up project placed as LANES.md places it: the boilerplate's allostatik/, with its scripts,
 # lanes.sh, the lane routine and tasks.py, and task a approved on main, pushed to a bare origin. Lane

@@ -186,6 +186,14 @@ case("V12 a name that holds line breaks: not verified, and it writes no line of 
      p.returncode == 1 and len(p.stdout.splitlines()) == 2
      and p.stdout.strip().endswith("touches: x\\n::warning::from a name\\na: verified \\x1b[1m.txt"), out(p))
 
+# V13. A submodule moved outside touches is an edit, also where the project's settings hide it from git diff.
+d = approved(); git(d, "update-index", "--add", "--cacheinfo", "160000,%s,sub" % git(d, "rev-parse", "HEAD~1")); git(d, "commit", "-qm", "a submodule"); os.makedirs(os.path.join(d, "sub"))
+git(d, "checkout", "-q", "-b", "task/a"); write(d, "a.txt", "done\n"); git(d, "add", "a.txt")
+git(d, "update-index", "--cacheinfo", "160000,%s,sub" % git(d, "rev-parse", "HEAD")); git(d, "commit", "-qm", "work"); git(d, "checkout", "-q", "main"); git(d, "config", "diff.ignoreSubmodules", "all")
+p = tasks(d, "--verify", "a")
+case("V13 a submodule moved outside touches, and diff.ignoreSubmodules set: not verified, naming it",
+     p.returncode == 1 and p.stdout.strip().endswith("edited outside main's touches: sub"), out(p))
+
 # F1-F4. Check two agrees with the lane routine's second hand check, which prints each copy's list items
 # that start with a command under `## Done looks like`, whole, and asks that the two print the same lines:
 #   git show <ref>:allostatik/tasks/<id>.md | awk '/^## /{f=($0=="## Done looks like")} f && /^- `/'
@@ -464,6 +472,8 @@ d = approved(); git(d, "update-ref", "refs/remotes/origin/main", "main"); git(d,
 write(d, TF, read(d, TF).replace("state: queued", "state: claimed")); commit(d, "claimed on the lane"); git(d, "update-ref", "refs/remotes/origin/lane/beta", "lane/beta"); on(d, "main")
 stops("X16 --ready for a task a pushed lane holds", d, ["--ready", "a"], "claimed in lane beta")
 stops("X17 the list, with a task a pushed lane holds", d, [], "**claimed in lane beta**")
+git(d, "config", "color.ui", "always"); p = tasks(d, "--ready", "a")
+case("X17 --ready for that task, where git is set to colour what it prints: still held", p.returncode == 1 and "claimed in lane beta" in p.stdout, out(p))
 # A submodule in touches, added since as-of, whose commit this repository happens to hold, so that git shows it.
 d = approved(touches="a.txt, sub"); git(d, "update-index", "--add", "--cacheinfo", "160000,%s,sub" % git(d, "rev-parse", "HEAD")); git(d, "commit", "-qm", "a submodule"); os.makedirs(os.path.join(d, "sub"))
 stops("X22 --claim where a submodule in touches was added since as-of", d, ["--claim", "a"], "changed since as-of")

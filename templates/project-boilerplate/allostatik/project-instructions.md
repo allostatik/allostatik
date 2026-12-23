@@ -15,7 +15,7 @@ This project's current state lives in files in the `allostatik/` folder — not 
 
 **Closing.** When a session wraps up, update the canonical files for whatever changed (`plan.md`, and the record: new files in `decisions/`, `observations/`, `changes/` and `log/`, or rows of `decisions.md` and `observations.md` in the files shape) and confirm the writes landed **before** producing any handoff — the handoff *points at* those files, it doesn't carry state. This is what makes each session build on the last rather than start over.
 
-*(The open, the five drift-checks and capture live in `allostatik/workflow.md`, which loads alongside these files; the close and the handoff's shape live in `allostatik/routines/close.md`, read when a session ends.)*
+*(The open, the drift-check and capture live in `allostatik/workflow.md`, which loads alongside these files; the close and the handoff's shape live in `allostatik/routines/close.md`, read when a session ends.)*
 
 ## Mode
 

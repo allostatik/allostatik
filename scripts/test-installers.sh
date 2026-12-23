@@ -201,6 +201,11 @@ done
 README_BLOCK="$(grep '^> This is an Allostatik project' "$ROOT/README.md" | sed 's/^> //')"
 SH_ONELINE="$(printf '%s' "$BLOCK_SH" | tr '\n' ' ' | sed 's/  */ /g;s/ $//')"
 [ "$SH_ONELINE" = "$README_BLOCK" ] && ok "block text matches README" || { bad "block text vs README"; echo "installer: $SH_ONELINE"; echo "readme:    $README_BLOCK"; }
+if out="$(sh "$ROOT/scripts/test-pointer.sh" 2>&1)" && grep -q ' 0 failed$' <<<"$out"; then
+  ok "every copy of the pointer holds the same words ($(grep -o '[0-9]* passed' <<<"$out" | tail -1))"
+else
+  bad "a copy of the pointer differs:"; printf '%s\n' "$out" | grep -A 2 '^  FAIL' || printf '%s\n' "$out" | tail -3
+fi
 
 # --- Case 5: usage errors (exit 1).
 say "case 5: usage"
@@ -286,7 +291,7 @@ lanes_over() { cp -R "$LN/." "$1/" 2>/dev/null; [ -f "$1/$LSs" ] && [ -f "$1/$LR
 viol="$( { find "$BP" -type f -name '*.md' -exec sed 's/`[^`]*`//g' {} + | grep -c -e '\[ALL-CAPS-WITH-HYPHENS\]' -e '\[SUPERSEDED ' -e '\[AMENDED ' -e '\[PARTIALLY SUPERSEDED ' ; } || true )"
 viol="${viol:-0}"
 [ "$viol" -eq 0 ] && ok "convention mentions are backticked (scan-exempt)" || bad "$viol bare convention mention(s) — the scan false-positives on a clean install"
-grep -q 'wrapped in backticks' "$BP/allostatik/workflow.md" \
+grep -q 'wrapped in backticks' "$BP/allostatik/routines/stamps.md" \
   && ok "scan definition documents the backtick exemption" \
   || bad "scan definition missing the backtick exemption"
 
@@ -773,7 +778,7 @@ close = re.search(r"^2\. \*\*Update canonical state\.\*\*.*?(?=^3\. )", wf, re.S
 if not close or "decisions-and-observations-index.md" not in close.group(0):
     bad.append("the close does not regenerate the index alongside the entries it indexes")
 
-d2 = re.search(r"^2\. \*\*Imports vs folder contents\.\*\*.*?$", wf, re.M)
+d2 = re.search(r"^2\. \*\*Imports vs folder contents\.\*\*.*?$", (root / "templates/project-boilerplate/allostatik/routines/stamps.md").read_text(encoding="utf-8"), re.M)
 for f in ("decisions.md", "observations.md"):
     if not d2 or ("allostatik/" + f) not in d2.group(0):
         bad.append("drift-check 2 does not exempt %s from the orphan check" % f)
@@ -927,7 +932,7 @@ for needle, why in (("status --porcelain --untracked-files=normal --ignore-submo
                     ("symbolic-ref -q HEAD", "the detached-HEAD read"),
                     ("MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG rebase-apply rebase-merge sequencer", "the half-done-operation read"),
                     ("ls-files -v :/", "the hide-bit count, printed not judged"),
-                    ("-ge 128", "that blocked is decided by exit status, not message text"),
+                    ('[ "$rc" -eq 0 ] || { blocked_add', "that blocked is decided by exit status, not message text"),
                     ("get-url --push --all", "that the remote read asks every place a push goes"),
                     ("bare", "the worktree read that does not count a bare main repository"),
                     ("trustctime|checkstat|fsmonitor", "the stat-trust settings, printed not judged"),
@@ -978,7 +983,7 @@ J="$WORK/inst-sc"; rm -rf "$J"; mkdir -p "$J"; cp -R "$BP/." "$J/"
 printf '\n# an edit\n' >> "$J/$SCS"   # after the END marker: outside the body, but a script runs whole (s152), so not as shipped
 python3 "$SR" --project "$J" >/dev/null 2>&1 && bad "text after a script's END marker passed --project" || ok "text after a script's END marker fails --project, as check-entries.sh stamps fails it"
 cp "$BP/$SCS" "$J/$SCS"
-sed -i.bak 's/^any_dirty=0; any_blocked=0$/any_dirty=0; any_blocked=0; : edited/' "$J/$SCS" && rm -f "$J/$SCS.bak"
+sed -i.bak 's/^any_dirty=0; any_blocked=0; k=0$/any_dirty=0; any_blocked=0; k=0; : edited/' "$J/$SCS" && rm -f "$J/$SCS.bak"
 python3 "$SR" --project "$J" >/dev/null 2>&1 && bad "an edited script without a restamp passed --project" || ok "an edited script without a restamp is an unrecorded fork"
 out="$(python3 "$SR" --classify "$J" --root "$ROOT" 2>/dev/null || true)"
 has "$out" 'state-check CUSTOMIZED' && ok "--classify reports the edited script as CUSTOMIZED" || bad "--classify misreports the edited script"
@@ -1814,11 +1819,70 @@ has "$(step 3)" -F 'Where a skip row turns that check off, say that and go on' &
 has "$(step 7)" -F 'OPENED <session> <YYYY-MM-DD> <HH:MM> <commit>' && ok "open step 7 shows the line a surface with no shell appends" || bad "open step 7 sends a reader with no shell elsewhere for the form"
 dc() { awk -v n="$1" '/^## Drift-check/ { f = 1 } /^## Session close/ { exit } f && $0 ~ "^" n "[.] "' "$BP/$P1"; }
 has "$(dc 5)" -F 'no stale or orphaned park, left by an earlier session' && ok "drift-check 5 names a stale park, as stamps.md does" || bad "drift-check 5 lets a stale park by"
-has "$(dc 3)" -F 'are not slots' && ok "drift-check 3 says the user's own words are not slots" || bad "drift-check 3 reads the user's own words as slots"
+has "$(grep '^3[.] ' "$BP/allostatik/routines/stamps.md")" -F 'are not slots' && ok "drift-check 3 says the user's own words are not slots" || bad "drift-check 3 reads the user's own words as slots"
 for s in 'write the offer as owed in this close' 'STEP-DECLINED upgrade <n>/5 <reason>' 'the scripts and routine files placed at step 3' 'where the upgrade crosses other releases'; do
   grep -qF "$s" "$ROOT/UPGRADING.md" && ok "UPGRADING.md: $s" || bad "UPGRADING.md no longer says: $s"
 done
 ! grep -n '^ *`allostatik/scripts/[a-z-]*\.sh \|run *`allostatik/scripts/' "$ROOT"/skills/*/SKILL.md && ok "each command the skills give runs as given: the scripts carry no execute bit" || bad "a skill gives a script without sh"
+
+# Case 42 (0.5.2): a session goes by the text that is there now, whole. Four sentences sent it wrong. A pull that
+# brings a new Part 1 or plan leaves the old one loaded, since the open re-read only what step 2 read. AGENTS.md
+# said its surface has no imports, which is untrue where Claude Code reads it. A long index comes back cut, with
+# the rest in a file. And a folder of the project's own, by a record folder's name, read as a half-done conversion.
+say ""
+say "case 42: what a session reads is what is there now, whole (0.5.2)"
+has "$(step 3)" -F 're-read any file the merge changed that this session loaded or read' && ! has "$(step 3)" -F 'any file step 2 read' \
+  && ok "open step 3 re-reads what the pull changed, the loaded files among it" || bad "open step 3 does not have a session re-read a loaded file the pull changed"
+has "$(step 4)" -F 'if the output was cut, read the file it was saved to' && ok "open step 4 reads an index that arrives cut from the file it was saved to" || bad "open step 4 lets a cut index pass for the whole"
+fence="$(sed -n '/^<!-- BEGIN allostatik /,/^<!-- END allostatik /p' "$BP/AGENTS.md")"
+has "$fence" -F 'If your tool did not load these files for you, read them now' && ! has "$fence" -F 'This surface has no' \
+  && ok "AGENTS.md says when to read the files, and nothing of what the surface can do" || bad "AGENTS.md says what a surface cannot do, or not when to read the files"
+shapes="$(awk '/^## The record/ { f = 1; next } /^## / { f = 0 } f' "$BP/$P1")"
+has "$shapes" -F 'the close runs `sh allostatik/scripts/session-check.sh close`' && ok "Part 1 names the script the close runs" || bad "Part 1 names checks the close no longer runs by hand"
+has "$shapes" -F "holds neither those rules nor an entry is the project's own" && ok "Part 1 judges a record folder by what it holds" || bad "Part 1 takes any folder by a record folder's name for the record"
+grep -qF 'judges such a folder by what it holds, never by its name' "$ROOT/UPGRADING.md" && grep -qF 'before step 3 writes anything' "$ROOT/UPGRADING.md" \
+  && ok "UPGRADING.md looks for the project's own folders under those names before it writes" || bad "UPGRADING.md does not look for the project's own folders under the record folders' names"
+has "$(awk '/^## The first claim/ { f = 1; next } /^## / { f = 0 } f' "$ROOT/LANES.md")" -F 'The folder holds only committed files' && ok "LANES.md says, at the first claim, that a lane's folder lacks what git ignores" || bad "LANES.md lets a lane's session meet a missing .env on its first run"
+has "$(grep '^[*][*]The claim[.]' "$ROOT/templates/lanes/allostatik/workflow-lanes.md")" -F 'such as `.env`, offer to copy them in' && ok "and so does the lane routine's claim, which every later session reads" || bad "the lane routine lets every claim after the first go without the files git ignores"
+grep -qF "search the project's own text for each name that leaves" "$ROOT/UPGRADING.md" && grep -qF 'A step whose number moved counts too' "$ROOT/UPGRADING.md" \
+  && ok "UPGRADING.md looks in the project's own text for names and step numbers the release moves" || bad "UPGRADING.md lets a renamed step strand the project's own text"
+for f in UPGRADING.md LANES.md; do
+  grep -qF 'plus 5,000, rounded up to a thousand' "$ROOT/$f" && ok "$f gives a new start figure room for the next entries" || bad "$f records a start figure that warns at the next entry"
+done
+lanes1="$(awk '/^[*][*]1[.] Check the project is ready/ { f = 1 } /^[*][*]2[.] / { f = 0 } f' "$ROOT/LANES.md")"
+has "$lanes1" -F 'ask the user whether it is over' && has "$lanes1" -F 'A live one closes first' && ok "LANES.md, step 1, has a way past a session that died, and none past a live one" || bad "LANES.md, step 1, stops for good on a session that died, or lets a live one by"
+has "$lanes1" -F 'A project that holds `allostatik/decisions.md` converts first.' && ok "and it asks for the conversion before it asks for shape, which a project's own decisions/ passes" || bad "LANES.md, step 1, lets a project on the three older files read as ready"
+said="$(sed -n 's/.*`lanes.sh` is about \([0-9]*\) lines.*/\1/p' "$ROOT/LANES.md")"; is="$(wc -l < "$ROOT/templates/lanes/allostatik/scripts/lanes.sh")"
+[ -n "$said" ] && [ $((is - said)) -le 40 ] && [ $((said - is)) -le 40 ] && ok "LANES.md gives the length of lanes.sh within 40 lines" || bad "LANES.md says lanes.sh is about ${said:-no number of} lines, and it is $((is))"
+runs="$(grep '^[*][*]What this session runs' "$ROOT/UPGRADING.md")"
+has "$runs" -F 'do not run `session-check.sh close`' && has "$runs" -F 'check-entries.sh written-once <commit>`' && ok "UPGRADING.md gives the close's record check to a session that may not run the new script" || bad "UPGRADING.md sends an upgrade from 0.5.0 or earlier to a script it may not run"
+grep -qF 'past or within 5,000 bytes of' "$ROOT/UPGRADING.md" && ok "and offers a new figure before the next entry warns" || bad "UPGRADING.md offers no new figure to a project a few bytes under its own"
+grep -qF 'or, after a migration, warns that it has no `CLOSED`' "$BP/allostatik/routines/first-run.md" && ok "first-run.md tells the fresh conversation what a migration's open says" || bad "first-run.md names only the open a first run gets"
+! grep -rn 'five drift-checks\|Offering lanes[*], above' "$BP/allostatik/project-instructions.md" "$BP/allostatik/routines/stamps.md" && ok "no shipped pointer says drift-checks 2 to 4 are where they were" || bad "a shipped pointer still says drift-checks 2 to 4 are in workflow.md"
+
+# Case 43 (0.5.2, s188): the suites the release brings, and what holds only once its parts are together.
+say ""
+say "case 43: a long record, a first figure, a conversion, and a folder of the project's own (0.5.2)"
+for t in test-long-record.sh test-first-run-figure.sh test-converting.sh; do
+  if out="$(sh "$ROOT/scripts/$t" 2>&1)" && has "$(tail -1 <<<"$out")" 'failed: 0$'; then ok "$t: $(tail -1 <<<"$out")"; else bad "$t failed"; grep -E 'FAIL|passed:' <<<"$out" | tail -8; fi
+done
+grep -qF 'plus 5,000, rounded up to a thousand' "$ROOT/UPGRADING.md" && grep -qF 'add 5,000 to the total it prints, round that up to the next thousand' "$BP/allostatik/routines/first-run.md" \
+  && ok "a first run and an upgrade give the start the same room" || bad "first-run.md and UPGRADING.md give the start's figure by two rules"
+J="$WORK/own"; rm -rf "$J"; mkdir -p "$J"; cp -R "$BP/." "$J/"; git -C "$J" init -q
+rm -rf "$J/allostatik/decisions" "$J/allostatik/observations" "$J/allostatik/changes" "$J/allostatik/log"; mkdir "$J/allostatik/decisions"
+printf '# Why\n' > "$J/allostatik/decisions/2026-01-02_Why_South.md"; for f in decisions observations log; do printf '# %s\n' "$f" > "$J/allostatik/$f.md"; done
+( cd "$J" && sh allostatik/scripts/check-entries.sh shape ) >/dev/null 2>&1 && ok "a decisions/ folder of the project's own passes check-entries.sh shape" || bad "a project's own decisions/ folder reads as a half-done conversion"
+has "$( ( cd "$J" && sh allostatik/scripts/session-check.sh open ) 2>&1 )" '^FAIL record' && bad "and stops the open" || ok "and does not stop the open"
+cp "$BP/allostatik/decisions/README.md" "$J/allostatik/decisions/README.md"
+( cd "$J" && sh allostatik/scripts/check-entries.sh shape ) >/dev/null 2>&1 && bad "a folder with the placed rules passes beside the old files" || ok "one with the placed rules beside the old files is still refused"
+grep -qF 'run `sh allostatik/scripts/session-check.sh close`' "$BP/allostatik/routines/close.md" && ok "close step 4 runs the script Part 1 says it does" || bad "close step 4 and Part 1's Checking bullet name different checks"
+
+has "$(dc 2)" -F 'allostatik/routines/stamps.md' && [ "$(grep -cE '^[234][.] [*][*](Imports vs|Unfilled pl|Session-log)' "$BP/allostatik/routines/stamps.md")" -eq 3 ] \
+  && ok "drift-checks 2 to 4 are read in routines/stamps.md, and Part 1 says when" || bad "Part 1 points at drift-checks 2 to 4 where they are not"
+has "$(dc 4)" -F 'moment to offer lanes' && ok "the words that offer lanes stay in Part 1" || bad "Part 1 lost the moment to offer lanes"
+J="$WORK/pick3"; rm -rf "$J"; mkdir -p "$J"; cp -R "$BP/." "$J/"; git -C "$J" init -q
+awk '/^[*][*]Part 2 / { exit } 1' "$BP/$P1" > "$J/$P1"; printf '# x\n' > "$J/allostatik/decisions-and-observations-index.md"
+has "$( ( cd "$J" && sh "$BP/$SCK" open ) 2>&1 )" 'orphan: allostatik/decisions-and-observations-index' && bad "a saved index reads as an orphan where Part 2 does not name it" || ok "a saved index is no orphan, whatever Part 2 says"
 
 SUMMARY=yes
 say "passed: $PASS  failed: $FAIL"

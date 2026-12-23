@@ -1,7 +1,7 @@
-<!-- BEGIN allostatik-routine-close v0.5.1 sha256:0442db76d891 -->
+<!-- BEGIN allostatik-routine-close v0.5.2 sha256:2071f2fc7ef9 -->
 # Session close, and writing the handoff
 
-*Moved word for word from Part 1 of `allostatik/workflow.md`, so "this file" here means `workflow.md`, and a section named here that is not in this file is there. Read when the session is ending, when the user asks to close it, and whenever anyone asks for a handoff.*
+*Moved from Part 1 of `allostatik/workflow.md`, so "this file" here means `workflow.md`, and a section named here that is not in this file is there. Read when the session is ending, when the user asks to close it, and whenever anyone asks for a handoff.*
 
 ## Session close
 
@@ -32,7 +32,7 @@ With lanes on: read the lane routine's part for the close before step 0: it says
     - **Version control:** run `git status` and confirm every file you edited shows modified, and nothing you didn't.
     - **Files, no version control:** list or re-read the changed files to confirm the edits are actually on disk — a directory listing with timestamps, or re-reading the end of each file. (*Working notes* in Part 2 can supply the exact command for your system.)
     - **Manual placement:** confirm with the user that each updated file was saved into place.
-    - **The entries shape:** run `sh allostatik/scripts/check-entries.sh shape`, then `sh allostatik/scripts/check-entries.sh written-once <commit>` with the commit on this session's latest `OPENED` or `REOPENED` line. That line carries no commit when the repository had none at the open, in its first session: every entry is then this session's, so skip `written-once` and say why. A line written by an older release carries none either: pass the commit the session started from — `HEAD`, unless the session has already committed — and say which. `shape` names an old record file written beside the folders. An entry `written-once` names existed at that commit and has changed since: put it back, and write the change as a new file.
+    - **The entries shape:** also run `sh allostatik/scripts/session-check.sh close`. It checks that the record is in one shape, that this session's log entry is written, and that no entry from before the session has changed. Its last line names the session it read: if that is not this one, check this one's entry and changes yourself. Put right what it fails, and run it again. `CANNOT CHECK` is not a pass: do what its line says, and tell the user. With no shell here, give the user the command; until you read what it printed, it is un-runnable, not passed.
 
     *Check (state):* what's actually saved matches what you changed. *If it fails:* a write didn't land — redo it and re-check before continuing.
 5. **Mark the session closed in the ledger.** Run `sh allostatik/scripts/ledger.sh CLOSED <session>`, or with no shell append `CLOSED <session> <YYYY-MM-DD> <HH:MM>` by hand — the last file write of the close, so it rides the commit in the next step.

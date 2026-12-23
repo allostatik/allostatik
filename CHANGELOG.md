@@ -2,6 +2,36 @@
 
 What changed in each release, written for the person deciding whether to do it now. Every entry has the same parts: what's new, why it's worth it, what it costs, and how to upgrade — either the prompt to paste to your AI, or a pointer to the entry that carries it. The routine your AI follows — and the fine print on what an upgrade can and can't touch — is `UPGRADING.md`.
 
+## 0.5.2 — 2026-12-23 — Faster start
+
+**Tag:** `v0.5.2`
+
+**What's new**
+
+- **A long record no longer slows the start.** Building the list of your decisions and observations took longer with every session you had closed. On a project with about 2,000 small files of history it now takes a small part of the time.
+- **A session that can't reach your files asks for them.** The block you paste into your project's instructions could lead your AI to take unreadable files for missing ones, and offer to set your project up again. If you pasted the old block, the upgrade offers you the new one.
+- **An upgrade looks for old names in your own files.** When a step moves or gets a new name, your AI shows you each line of yours that still uses the old one. You decide what to do with it.
+- **A folder of your own stays yours.** A project on the three older record files can keep a folder of its own named `decisions/`. It used to read as a conversion left half done, and stopped every session. A file in it named like one of the tool's own entries, as `s3-bucket-policy.md` is, still does.
+- **Lanes ask you first.** A lane's folder holds only committed files, so your AI now offers to copy in what your project needs and git ignores, such as `.env`. And where an old session never closed, turning lanes on asks you whether it is over. It used to stop for good.
+
+**Also fixed**
+
+- The script checks the end of a session too: that its log entry is there, and that no earlier entry was changed by mistake.
+- A check that broke halfway now says it couldn't run. Some could still pass, as when one odd character in your `CLAUDE.md` hid a broken line after it.
+- Your AI reads the new instructions a pull brings, not the ones it had loaded.
+- The start reads a little less.
+- A new project sets up without false alarms, and with room to grow.
+- Converting an older record also sees a log written as a list, sessions numbered `4.2`, and your own scripts that open the old files.
+- The list of lanes keeps a lane that was merged but never closed.
+- Session `4.10` is newer than `4.9`, and with lanes on the session after `14.2` is `15`.
+- `AGENTS.md` tells a tool that didn't load your project's files to read them.
+
+**Why it's worth it.** The checks at the start are only worth having if you don't wait for them. They grew slower as a project grew, so the projects with the most to protect waited longest. And a check that stays quiet when git itself fails is worse than none: one could, and now says it couldn't run.
+
+**What it costs.** One upgrade run, and a short one from 0.5.1: no new file arrives, and nothing in your own files changes. One line of yours goes a little out of date: a note near the top of `allostatik/project-instructions.md` says the five drift-checks live in `allostatik/workflow.md`, and three of them are now written out in `allostatik/routines/stamps.md`. It still leads there, since `workflow.md` points at the new place; updating yours is up to you. If what a session reads at its start is past the figure your project records, or within 5,000 bytes of it, your AI offers a new figure, and that change is yours to make. Coming from 0.5.0 or earlier, the entries below apply too.
+
+**To upgrade:** commit and push your project, then paste this to your AI: *Upgrade this project to Allostatik `v0.5.2` — run the upgrade routine under `allostatik/workflow.md` → Upgrade contract, target tag `v0.5.2`.*
+
 ## 0.5.1 — 2026-12-22 — Quiet checks
 
 **Tag:** `v0.5.1`

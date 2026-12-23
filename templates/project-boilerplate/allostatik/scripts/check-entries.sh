@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-check-entries v0.5.1 sha256:4597289d3a53
+# BEGIN allostatik-check-entries v0.5.2 sha256:b02d263a6be6
 # check-entries.sh -- checks on a record kept as one file per entry (D367, D372, D373).
 # Run from the project root:  sh allostatik/scripts/check-entries.sh MODE [ARGS]
 #
@@ -7,7 +7,16 @@
 #                            when allostatik/decisions/, observations/ or log/ sits beside the old
 #                            decisions.md, observations.md or log.md. Why: a row written the old
 #                            way on a branch that was open during the conversion would merge in
-#                            silently and sit where no index reads it.
+#                            silently and sit where no index reads it. A folder is judged by what it
+#                            holds, not by its name: see files-shape.
+#   files-shape              Prints nothing, and exits 0 where the record is the shared files: one of the
+#                            three is here, and nothing says the record is entries. Four things say so:
+#                            record-conversion/, which a conversion begins with; the placed rules in the
+#                            README.md of any of the four folders; lanes on, which need entries; a file
+#                            named as an entry is. So a folder the project made for itself, as
+#                            allostatik/decisions/ for long decision records, beside its three shared
+#                            files is read past, by shape, fresh and start too (s188). Exits 1 anywhere
+#                            else, a project with an old file back beside its entries included.
 #   written-once COMMIT      Names every entry, change, log or conversion file that existed at
 #                            COMMIT and has since been changed or deleted. Why: each is written
 #                            once, and a correction is a new file, so two lanes never meet in one.
@@ -15,7 +24,8 @@
 #                            COMMIT whose names do not start with "SITTING-": what other lanes
 #                            added. A lane reads this at its end check, after pulling its parent.
 #   fresh                    Prints the newest session entry, "newest: sN", N the highest number
-#                            among the log's sN-outcomes files compared as numbers. In the files
+#                            among the log's sN-outcomes files, compared as numbers part by part, so
+#                            s4.10 is newer than s4.9. In the files
 #                            shape it exits 2, un-runnable: an old log.md names its entries freely,
 #                            so the AI reads it instead (Part 1, drift-check 4). Fails with "skipped close" when
 #                            the ledger closed a later session (a close that wrote no entry), and when
@@ -61,7 +71,9 @@
 #                            `start`. Exit 1 when the start has grown past that figure, a ratchet and
 #                            not a target: the user trims what grew or records the new figure. Exit
 #                            2 when no figure is recorded, or when the start could not be counted: no
-#                            manifest here, or an index build-index.sh could not build whole.
+#                            manifest here, or an index build-index.sh could not build whole. Where it
+#                            names a figure to record, that is the count plus 5,000, rounded up to a
+#                            thousand.
 #   converted COMMIT         The conversion from the old files lost no byte (D373, D380). COMMIT holds
 #                            the old decisions.md, observations.md and log.md. For each one there,
 #                            allostatik/record-conversion/NAME.list names its pieces in order, one
@@ -70,17 +82,35 @@
 #                            start on the line after the one before it ends, so the list is also the
 #                            lookup for an old line reference. Prints SAME or DIFFERENT per file.
 #
-# Exit 0 pass, 1 fail, 2 usage or un-runnable here. Shell and git only (D287).
+# Exit 0 pass, 1 fail, 2 usage or un-runnable here: a git that stopped is never read as nothing found
+# (s188). Shell and git only (D287).
 
 A=allostatik
 FOLDERS="$A/decisions $A/observations $A/changes $A/log $A/record-conversion"
 echo() { printf '%s\n' "$*"; }   # sh's own turns a \n in a file's text into a new line, which would read as this script's
 g() { git --no-optional-locks -c safe.bareRepository=explicit "$@"; }   # never by the config of a repository committed as plain files (git 2.38 on; an older one ignores this)
 h12() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | cut -c1-12; }
-usage() { echo "usage: sh $A/scripts/check-entries.sh shape | written-once COMMIT | arrived COMMIT SITTING | fresh | stamps | start | converted COMMIT" >&2; exit 2; }
+usage() { echo "usage: sh $A/scripts/check-entries.sh shape | files-shape | written-once COMMIT | arrived COMMIT SITTING | fresh | stamps | start | converted COMMIT" >&2; exit 2; }
 [ -d "$A" ] || { echo "no $A/ here: run this from the project root" >&2; exit 2; }   # else every check passes on nothing
 
+un_run() { echo "un-runnable, not passed: $*" >&2; exit 2; }   # never behind a pipe: a pipe's exit is its last command's, and a git that died would read as one with nothing to say
+
+RULES='per file, written once and never changed afterwards|its own small file, written once|file per session entry, written once'
+entries_here() {   # one of the four things that say this record is kept as entries (files-shape, above)
+  [ ! -d "$A/record-conversion" ] && [ ! -f "$A/scripts/lanes.sh" ] || return 0
+  cat "$A/decisions/README.md" "$A/observations/README.md" "$A/changes/README.md" "$A/log/README.md" 2>/dev/null | grep -Eq "$RULES" && return 0
+  for f in "$A"/decisions/*.md "$A"/observations/*.md "$A"/changes/*.md "$A"/log/*.md; do
+    case "${f#"$A"/}" in decisions/d[0-9][0-9][0-9]-*|observations/[0-9][0-9][0-9]-*|*/s[0-9]*-*) return 0 ;; esac
+  done
+  return 1
+}
+files_shape() {
+  [ -e "$A/decisions.md" ] || [ -e "$A/observations.md" ] || [ -e "$A/log.md" ] || return 1
+  ! entries_here
+}
+
 shape() {
+  ! files_shape || exit 0
   new=""
   for d in decisions observations log; do [ -d "$A/$d" ] && new="$new $A/$d/"; done
   [ -n "$new" ] || exit 0
@@ -96,7 +126,8 @@ shape() {
 written_once() {
   [ -n "${1:-}" ] || usage
   g rev-parse -q --verify "$1^{commit}" >/dev/null || { echo "not a commit: $1" >&2; exit 2; }
-  out=$(g -c core.quotePath=false diff --name-status --no-renames "$1" -- $FOLDERS | awk -F'\t' '$1 != "A" && $2 !~ /\/README\.md$/ { print $1 "\t" $2 }')
+  ch=$(g -c core.quotePath=false diff --name-status --no-renames "$1" -- $FOLDERS) || un_run "git could not say what changed since $1"
+  out=$(printf '%s\n' "$ch" | awk -F'\t' 'NF && $1 != "A" && $2 !~ /\/README\.md$/ { print $1 "\t" $2 }') || un_run "awk could not read what changed since $1"
   [ -z "$out" ] && exit 0
   printf '%s\n' "$out" | awk -F'\t' '{ print ($1 == "D" ? "deleted: " : "changed: ") $2 }'
   echo "written once: these existed at $1 and have since changed; a correction is a new file"
@@ -106,8 +137,10 @@ written_once() {
 arrived() {
   [ -n "${1:-}" ] && [ -n "${2:-}" ] || usage
   g rev-parse -q --verify "$1^{commit}" >/dev/null || { echo "not a commit: $1" >&2; exit 2; }
-  t=$(mktemp); trap 'rm -f "$t"' EXIT
-  g -c core.quotePath=false ls-tree -r --name-only "$1" -- $FOLDERS > "$t"   # names as find prints them, not quoted (s152)
+  t=$(mktemp) || exit 2
+  trap 'rm -f "$t"' EXIT
+  g -c core.quotePath=false ls-tree -r --name-only "$1" -- $FOLDERS > "$t" ||   # names as find prints them, not quoted (s152)
+    un_run "git could not list the entries at $1"
   for d in $FOLDERS; do [ -d "$d" ] && find "$d" -type f -name '*.md'; done |
     if [ -s "$t" ]; then grep -vxF -f "$t"; else cat; fi |       # BusyBox grep prints nothing given an empty pattern file (s152)
     while IFS= read -r f; do
@@ -119,14 +152,15 @@ arrived() {
 }
 
 fresh() {
-  if [ -d "$A/log" ]; then
-    nums=$(for f in "$A"/log/s*-outcomes*.md; do
-      [ -f "$f" ] || continue
-      b=${f##*/s}; printf '%s\n' "$b" | sed -n 's/^\([0-9][0-9.]*\)-outcomes.*/\1/p; s/^\([0-9][0-9]*\)-[0-9][0-9]*-outcomes.*/\1/p'
-    done | sort -n)
+  if [ -d "$A/log" ] && ! files_shape; then
+    nums=$(for f in "$A"/log/s*-outcomes*.md; do   # one sed for every name: one each was 189 pairs of programs here (s188)
+      [ ! -f "$f" ] || printf '%s\n' "${f##*/s}"
+    done | sed -n 's/^\([0-9][0-9.]*\)-outcomes.*/\1/p; s/^\([0-9][0-9]*\)-[0-9][0-9]*-outcomes.*/\1/p' | sort -t. -k1,1n -k2,2n -k3,3n)   # by each part, so s4.10 is newer than s4.9 (s188)
     newest=$(printf '%s\n' "$nums" | tail -n 1)
   elif [ -f "$A/log.md" ]; then   # the files shape names entries freely (by number, date or milestone): read it, never guess (s153)
     echo "files shape: this check reads only the entries shape; read log.md's newest entry yourself (Part 1, drift-check 4)"; exit 2
+  elif [ -d "$A/log" ]; then
+    echo "no log: $A/log/ holds no session entry, and there is no $A/log.md"; exit 1
   else
     echo "no log: neither $A/log/ nor $A/log.md"; exit 1
   fi
@@ -297,7 +331,7 @@ start() {
     n=$(bytes "$A/workflow-lanes.md"); total=$((total + n)); parts="$parts, the lane routine $n"
   fi
   n=0
-  if [ -d "$A/decisions" ]; then
+  if [ -d "$A/decisions" ] && ! files_shape; then
     # its exit read before its bytes: a partial index is no count (the "x" keeps its last newline)
     idx=$(sh "$A/scripts/build-index.sh" 2>/dev/null && echo x) ||
       { echo "the record index could not be counted: $(sh "$A/scripts/build-index.sh" 2>&1 >/dev/null)"; exit 2; }
@@ -311,9 +345,10 @@ start() {
   fig=$(awk -F'|' '/^<!-- END allostatik-part1/ { p = 1 } p && $2 ~ /^ *`start` *$/ {
     v = $3; gsub(/,/, "", v); if (match(v, /[0-9]+/)) { print substr(v, RSTART, RLENGTH); exit } }' "$A/workflow.md" 2>/dev/null)
   line="start: $total bytes ($parts)${missing:+; missing:$missing}"
-  [ -n "$fig" ] || { echo "$line; no figure recorded: add a Settings section to Part 2 of $A/workflow.md with the row | \`start\` | $total bytes |, or a figure the user chooses, to start the ratchet"; exit 2; }
+  room=$(((total + 5999) / 1000 * 1000))           # with room for a few entries: the exact count warned after the next one (s188)
+  [ -n "$fig" ] || { echo "$line; no figure recorded: add a Settings section to Part 2 of $A/workflow.md with the row | \`start\` | $room bytes |, this count plus 5,000, rounded up to a thousand, or a figure the user chooses, to start the ratchet"; exit 2; }
   if [ "$total" -gt "$fig" ]; then
-    echo "$line; grown past the $fig recorded: trim what grew, or record $total in Settings as the new figure"; exit 1
+    echo "$line; grown past the $fig recorded: trim what grew, or record $room in Settings as the new figure"; exit 1
   fi
   echo "$line; at or under the $fig recorded"
   exit 0
@@ -328,8 +363,11 @@ converted() {
   lines() { n=$(wc -l < "$1" | tr -d ' '); if [ -s "$1" ] && [ -n "$(tail -c 1 "$1")" ]; then n=$((n + 1)); fi; echo "$n"; }
   bad=0; seen=0
   for name in decisions observations log; do
-    # ./ reads the old file from here, not from the repository's top folder (s154)
-    g show "$1:./$A/$name.md" > "$T/old" 2>/dev/null || { echo "$name.md: not in $1, nothing to rebuild"; continue; }
+    # ./ reads the old file from here, not from the repository's top folder (s154). Asked for by name first,
+    # since git show gives one exit for a file that is not there and for a git that died.
+    g rev-parse -q --verify "$1:./$A/$name.md" >/dev/null; c=$?
+    [ $c -ne 1 ] || { echo "$name.md: not in $1, nothing to rebuild"; continue; }
+    { [ $c -eq 0 ] && g show "$1:./$A/$name.md" > "$T/old"; } || un_run "git could not read $name.md at $1"
     seen=1
     L="$A/record-conversion/$name.list"
     [ -f "$L" ] || { echo "$name.md: DIFFERENT (no $L)"; bad=1; continue; }
@@ -359,6 +397,7 @@ converted() {
 
 case "${1:-}" in
   shape) shape ;;
+  files-shape) files_shape ;;
   written-once) shift; written_once "$@" ;;
   arrived) shift; arrived "$@" ;;
   fresh) fresh ;;

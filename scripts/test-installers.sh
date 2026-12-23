@@ -1837,7 +1837,7 @@ has "$(step 3)" -F 're-read any file the merge changed that this session loaded 
   && ok "open step 3 re-reads what the pull changed, the loaded files among it" || bad "open step 3 does not have a session re-read a loaded file the pull changed"
 has "$(step 4)" -F 'if the output was cut, read the file it was saved to' && ok "open step 4 reads an index that arrives cut from the file it was saved to" || bad "open step 4 lets a cut index pass for the whole"
 fence="$(sed -n '/^<!-- BEGIN allostatik /,/^<!-- END allostatik /p' "$BP/AGENTS.md")"
-has "$fence" -F 'If your tool did not load these files for you, read them now' && ! has "$fence" -F 'This surface has no' \
+has "$fence" -F 'Read these files now, at the start of every session, unless you can already see their text' && ! has "$fence" -F 'If your tool did not load' && ! has "$fence" -F 'This surface has no' \
   && ok "AGENTS.md says when to read the files, and nothing of what the surface can do" || bad "AGENTS.md says what a surface cannot do, or not when to read the files"
 shapes="$(awk '/^## The record/ { f = 1; next } /^## / { f = 0 } f' "$BP/$P1")"
 has "$shapes" -F 'the close runs `sh allostatik/scripts/session-check.sh close`' && ok "Part 1 names the script the close runs" || bad "Part 1 names checks the close no longer runs by hand"
@@ -1869,13 +1869,16 @@ has "$(grep 'invisible-character tripwire' "$ROOT/UPGRADING.md")" -F 'the region
 other="$(awk '/^- [*][*]The other session/ { f = 1 } /^- [*][*]The commit/ { f = 0 } f' "$ROOT/UPGRADING.md")"
 printf 'OPENED s1 2026-01-01\nCLOSED s1\nOPENED s2 2026-01-02 a\nCLOSED s2 2026-01-02 10:00\nREOPENED s2 2026-01-02 11:00 a\nOPENED s3 2026-01-03 09:00 a\nSTEP upgrade 1/5 x\nOPENED s4 2026-01-04 09:00 a\nCLOSED s4 2026-01-04 10:00\n' > "$WORK/led.md"
 list="$(sed -n "s/^ *\(awk '.*\) allostatik\/session-ledger.md$/\1/p" <<<"$other")"   # the command as the page gives it, run
-left="$(eval "$list \"\$WORK/led.md\"" 2>&1 | cut -d' ' -f1-7 | sort | tr '\n' '|')"
+left="$({ [ -z "$list" ] || eval "$list \"\$WORK/led.md\""; } 2>&1 | cut -d' ' -f1-7 | sort | tr '\n' '|')"
 [ "$left" = "s2 has no CLOSED after: REOPENED s2|s3 has no CLOSED after: OPENED s3|" ] && ok "the command it gives lists the sessions left open, a reopened one among them" || bad "the command UPGRADING.md gives for sessions left open prints: $left"
 has "$other" -F 'write nothing in its name' && has "$other" -F "in this session's log entry, handoff and last message" \
   && ok "an upgrade names every session left open, and writes nothing in its name unasked" || bad "UPGRADING.md lets a session left open go quiet, or be closed for it"
 has "$(grep '^4[.] [*][*]Session-log' "$BP/allostatik/routines/stamps.md")" -F 'Ask the user whether it is over, and write nothing in its name until they say so' && ok "and so does drift-check 4, at any open" || bad "drift-check 4 backfills a session that may still be working"
 grep -qF 'write `log.md` and `decisions.md` in it for `log/` and `decisions/`' "$ROOT/UPGRADING.md" && ok "the pointer an upgrade offers names the files the project has" || bad "UPGRADING.md offers a files-shape project a pointer to folders it lacks"
 grep -qF 'allostatik/routines/*.md' "$BP/allostatik/project-instructions.md" && grep -qF 'allostatik/routines/*.md' "$BP/$P1" && ok "both paste commands bring the routine files" || bad "a paste command leaves the close out"
+entries="$(grep '^    - [*][*]The entries shape:' "$BP/allostatik/routines/close.md")"
+has "$entries" -F "Write nothing in that session's name" && has "$entries" -F 'check-entries.sh written-once <commit>` with the commit on this session' \
+  && ok "a close whose check read another session leaves that one's record alone, and checks its own" || bad "close step 4 sends a session to put right another one's missing entry"
 runs="$(grep '^[*][*]What this session runs' "$ROOT/UPGRADING.md")"
 has "$runs" -F 'do not run `session-check.sh close`' && has "$runs" -F 'check-entries.sh written-once <commit>`' && ok "UPGRADING.md gives the close's record check to a session that may not run the new script" || bad "UPGRADING.md sends an upgrade from 0.5.0 or earlier to a script it may not run"
 grep -qF 'past or within 5,000 bytes of' "$ROOT/UPGRADING.md" && ok "and offers a new figure before the next entry warns" || bad "UPGRADING.md offers no new figure to a project a few bytes under its own"

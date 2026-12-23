@@ -20,7 +20,7 @@
 
 <!-- Add your own project overview, instructions, or notes here. -->
 
-<!-- BEGIN allostatik v0.5.2 sha256:65f4f28a740d (managed — updated by the upgrade routine, gated on a verbatim diff; your edits belong outside it. Project additions — an extra canonical file to load, say — go below the END marker, outside the fence) -->
+<!-- BEGIN allostatik v0.5.2 sha256:b559d7a5d67e (managed — updated by the upgrade routine, gated on a verbatim diff; your edits belong outside it. Project additions — an extra canonical file to load, say — go below the END marker, outside the fence) -->
 
 This region is contributed by Allostatik. It declares this as an Allostatik project and lists the project-scope files your AI loads each session. Architectural background for this pattern lives in the methodology's `README.md` — not duplicated here.
 
@@ -34,7 +34,7 @@ Upgrade contract: this block, Part 1 of `allostatik/workflow.md` and the files i
 
 ## Project-scope files — read at session start
 
-If your tool did not load these files for you, read them now, at the start of every session:
+Read these files now, at the start of every session, unless you can already see their text:
 
 - `allostatik/project-instructions.md`
 - `allostatik/workflow.md`

@@ -1795,7 +1795,7 @@ class Workers(Lanes):
         out = self.refused(self.lanes(p, "check", "porter"), "still has a live worker: a", "release")
         # The refusal says how the worker is merged in steps any project can take, and names no
         # script a project may not have placed.
-        self.assertIn("git merge --no-ff task/<id>", out)
+        self.assertIn("git merge --no-ff <the commit you verified>", out)
         self.assertNotIn("tasks.py", out)
 
     def test_a_merged_worker_still_in_review_blocks_until_its_task_is_done(self):

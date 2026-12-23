@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-lanes v0.5.2 sha256:d41935ff0d2b
+# BEGIN allostatik-lanes v0.5.2 sha256:53322d8cc9d5
 # lanes.sh — the lane steps. Several sessions work one
 # project at once, each in its own lane, and none waits on another's close. A lane is a branch,
 # lane/NAME, and a file, allostatik/lanes/NAME.md, that only that lane writes.
@@ -102,7 +102,7 @@ cut() { LC_ALL=C command cut "$@"; }
 # as_here PROGRAM ARGUMENT... < INPUT: for the few that count characters, order lines, or look for a blank, which some
 # places hold a no-break space to be. It reads as this shell's locale does, and by bytes only where that stopped.
 as_here() (
-  i=$(cat)
+  i=$(cat) || exit
   o=$(echo "$i" | command "$@" 2>/dev/null) || o=$(echo "$i" | LC_ALL=C command "$@") || exit
   [ -z "$o" ] || echo "$o"
 )
@@ -180,7 +180,7 @@ live_workers() {
   done
 }
 worker_msg() {   # $1 lane, $2 its live workers
-  echo "lane/$1 still has a live worker: $(echo $2). Merge it into lane/$1 (verify it, git merge --no-ff task/<id>, mark its task done), or bring its release to the user, whose call it is"
+  echo "lane/$1 still has a live worker: $(echo $2). Merge it into lane/$1 (verify it, git merge --no-ff <the commit you verified>, mark its task done), or bring its release to the user, whose call it is"
 }
 
 parent_ref() { if [ "$1" = "$MAIN" ]; then echo "refs/remotes/origin/$MAIN"; else echo "refs/remotes/origin/lane/$1"; fi; }

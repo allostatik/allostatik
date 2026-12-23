@@ -348,6 +348,34 @@ p = tasks(d, "--close", "a")
 case("K23 a conflict with main in %s: not closed, naming the file as it is" % ACCENT,
      p.returncode == 1 and p.stdout.strip().endswith("conflicts with main in: " + ACCENT), out(p))
 
+# K24. A name that is not UTF-8 text, as a worker on Linux can commit one, under a folder touches names.
+# The Verified: line holds it escaped, and the rest of the task file stays: it was left empty before. The
+# file is in the commit and the index alone, since a disk may refuse such a name.
+d, work = worked(touches="a.txt, docs/", files=(("a.txt", "done\n"),))
+odd, blob = b"docs/caf\xe9.md", git(d, "hash-object", "-w", "a.txt").encode()
+subprocess.run(["git", "update-index", "-z", "--index-info"], cwd=d, input=b"100644 " + blob + b"\t" + odd + b"\0", check=True)
+git(d, "commit", "-qm", "a name that is not UTF-8")
+subprocess.run(["git", "update-index", "-z", "--skip-worktree", "--stdin"], cwd=d, input=odd + b"\0", check=True)
+before = read(d, TF); p = tasks(d, "--close", "a"); s = read(d, TF)
+case("K24 a name that is not UTF-8, under a folder in touches: closed, and Verified: names it, escaped",
+     p.returncode == 0 and "changed a.txt, docs/caf\\udce9.md, all inside touches." in s and len(s) > len(before), out(p) + "the task file: %d characters, then %d" % (len(before), len(s)))
+
+# K25. A name that holds a line break writes no line of its own into the task file: the break is escaped.
+d, work = worked(touches="a.txt, docs/", files=(("a.txt", "done\n"),)); odd = b"docs/x\nState: a line of its own.md\0"
+subprocess.run(["git", "update-index", "-z", "--index-info"], cwd=d, input=b"100644 " + git(d, "hash-object", "-w", "a.txt").encode() + b"\t" + odd, check=True)
+git(d, "commit", "-qm", "a name with a line break"); subprocess.run(["git", "update-index", "-z", "--skip-worktree", "--stdin"], cwd=d, input=odd, check=True)
+p = tasks(d, "--close", "a")
+case("K25 a name that holds a line break, under a folder in touches: closed, and Verified: names it on its one line",
+     p.returncode == 0 and "changed a.txt, docs/x\\nState: a line of its own.md, all inside touches." in read(d, TF)
+     and "\nState: a line" not in read(d, TF), out(p) + read(d, TF)[-900:])
+
+# K26. A folder in touches that is there at as-of: claimed where nothing in it moved since, and not where a file in it did.
+d, _ = repo(touches="a.txt, docs/"); write(d, "docs/x.md", "one\n"); s = commit(d, "docs")
+write(d, TF, re.sub(r"as-of: \w+", "as-of: " + s, read(d, TF))); commit(d, "as-of"); before = read(d, TF); p = tasks(d, "--claim", "a"); write(d, TF, before)
+write(d, "docs/x.md", "two\n"); commit(d, "a file in the folder moves"); q = tasks(d, "--claim", "a")
+case("K26 a folder in touches, nothing in it moved since as-of: claimed; a file in it moved: not, naming the folder",
+     p.returncode == 0 and q.returncode == 1 and "changed since as-of %s: docs/" % s in q.stdout, out(p) + out(q))
+
 # ---------- Lanes on: --claim, --start and --close for a task whose parent is a lane ----------
 # A made-up project placed as LANES.md places it: the boilerplate's allostatik/, with its scripts,
 # lanes.sh, the lane routine and tasks.py, and task a approved on main, pushed to a bare origin. Lane

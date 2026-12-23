@@ -13,6 +13,9 @@ What changed in each release, written for the person deciding whether to do it n
 - **A folder of your own stays yours.** A project on the three older record files can keep a folder of its own named `decisions/`. It used to read as a conversion left half done, and stopped every session.
 - **Your AI reads what a pull brought.** When the start of a session pulls newer instructions, your AI reads the new ones before it goes on, not the ones it had loaded.
 - **Room to grow.** A new project records its own figure for how much is read at the start, with space for its first entries, so it isn't warned after the first decision.
+- **An upgrade looks for old names in your own files.** When a step moves or gets a new name, your AI shows you each line of yours that still uses the old one. You decide what to do with it.
+- **Converting an older record misses less.** The page now sees a log written as a list and sessions numbered `4.2`. It asks about a script of yours that still opens the old files, and a folder of yours moves out of the way first.
+- **A lane's folder says what it lacks.** It holds committed files only, so your AI now offers to copy in what your project needs and git ignores, such as `.env`.
 
 **Why it's worth it.** The checks at the start are only worth having if you don't wait for them. They grew slower as a project grew, so the projects with the most to protect waited longest. And a check that stays quiet when git itself fails is worse than none: one could, and now says it couldn't run.
 

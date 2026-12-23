@@ -376,6 +376,22 @@ write(d, "docs/x.md", "two\n"); commit(d, "a file in the folder moves"); q = tas
 case("K26 a folder in touches, nothing in it moved since as-of: claimed; a file in it moved: not, naming the folder",
      p.returncode == 0 and q.returncode == 1 and "changed since as-of %s: docs/" % s in q.stdout, out(p) + out(q))
 
+# K27. A folder above the repository, in no commit: claimed, as a file above it is.
+d, _ = repo(touches="a.txt, ../other/"); p = tasks(d, "--claim", "a")
+case("K27 a folder above the repository in touches: claimed", p.returncode == 0, out(p))
+
+# K28. An unsaved new file is seen where the user's settings hide new files from git status.
+hidden = []
+for mode, at in (("--claim", lambda: repo()[0]), ("--start", lambda: claimed()[0]), ("--close", lambda: worked()[0])):
+    d = at(); git(d, "config", "status.showUntrackedFiles", "no"); write(d, "new.txt", "loose\n"); hidden.append(tasks(d, mode, "a"))
+case("K28 an unsaved new file, and status.showUntrackedFiles=no: not claimed, not started, not closed",
+     all(p.returncode == 1 and "uncommitted changes" in p.stdout for p in hidden), "\n".join(map(out, hidden)))
+
+# K29. An as-of that git answers with 128 and not a word is a no, not a git that stopped.
+d, _ = repo(); write(d, TF, re.sub(r"as-of: \w+", "as-of: HEAD@{999}", read(d, TF))); commit(d, "as-of"); p = tasks(d, "--claim", "a")
+case("K29 as-of HEAD@{999}, further back than the log goes: not claimed, naming it",
+     p.returncode == 1 and "as-of HEAD@{999} is not a commit here" in p.stdout, out(p))
+
 # ---------- Lanes on: --claim, --start and --close for a task whose parent is a lane ----------
 # A made-up project placed as LANES.md places it: the boilerplate's allostatik/, with its scripts,
 # lanes.sh, the lane routine and tasks.py, and task a approved on main, pushed to a bare origin. Lane

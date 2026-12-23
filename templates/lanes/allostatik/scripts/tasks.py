@@ -525,7 +525,7 @@ def need(tid):
 
 def branch(): return git("symbolic-ref", "--quiet", "--short", "HEAD", answers=(0, 1))[1].strip()   # "" on a detached HEAD
 
-def dirty(): return git("status", "--porcelain")[1].strip() != ""
+def dirty(): return git("status", "--porcelain", "--untracked-files=normal")[1].strip() != ""   # new files too, whatever the user's settings hide
 
 def short(rev): return git("rev-parse", "--short", rev)[1].strip()
 
@@ -585,7 +585,8 @@ def moved(a, b, t):
     for e in entries(t):
         if e.startswith("repo:"): continue
         path, _, sec = e.partition("#")
-        if path.endswith("/"):           # a folder: git's own name for all it holds, "" where it is not there
+        above = os.path.normpath(path).split("/")[0] == ".."   # above the repository: no commit holds it, and file_at says so
+        if path.endswith("/") and not above:                    # a folder: git's own name for all it holds, "" where it is not there
             x, y = (git("rev-parse", "--verify", "--quiet", "%s:%s" % (r, path), answers=(0, 1))[1] for r in (a, b))
         else: x, y = file_at(a, path), file_at(b, path)
         if (split(x, sec)[0] != split(y, sec)[0]) if sec else (x != y): out.append(e)

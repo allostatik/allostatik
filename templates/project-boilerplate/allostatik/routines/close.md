@@ -1,7 +1,7 @@
-<!-- BEGIN allostatik-routine-close v0.5.2 sha256:b77e1124cc35 -->
+<!-- BEGIN allostatik-routine-close v0.5.2 sha256:2071f2fc7ef9 -->
 # Session close, and writing the handoff
 
-*Moved word for word from Part 1 of `allostatik/workflow.md`, so "this file" here means `workflow.md`, and a section named here that is not in this file is there. Read when the session is ending, when the user asks to close it, and whenever anyone asks for a handoff.*
+*Moved from Part 1 of `allostatik/workflow.md`, so "this file" here means `workflow.md`, and a section named here that is not in this file is there. Read when the session is ending, when the user asks to close it, and whenever anyone asks for a handoff.*
 
 ## Session close
 

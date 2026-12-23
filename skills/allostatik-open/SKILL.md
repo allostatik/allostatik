@@ -43,7 +43,7 @@ that protect the routine from shortcuts.
    they point at (`project-instructions.md`, `plan.md`, and the rest of the
    canonical set).
 2. Execute every Session open step exactly as the project's copy states it, in
-   that file's order and numbering — the file is the list, this is not. At 0.5.1
+   that file's order and numbering — the file is the list, this is not. Since 0.5.1
    it runs: verify capability → read context (including the ledger's tail) →
    start clean and run the open's checks (`git fetch`, then
    `sh allostatik/scripts/session-check.sh open`; a `FAIL` waits for the user — a

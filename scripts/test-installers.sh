@@ -1833,6 +1833,7 @@ fence="$(sed -n '/^<!-- BEGIN allostatik /,/^<!-- END allostatik /p' "$BP/AGENTS
 has "$fence" -F 'If your tool did not load these files for you, read them now' && ! has "$fence" -F 'This surface has no' \
   && ok "AGENTS.md says when to read the files, and nothing of what the surface can do" || bad "AGENTS.md says what a surface cannot do, or not when to read the files"
 shapes="$(awk '/^## The record/ { f = 1; next } /^## / { f = 0 } f' "$BP/$P1")"
+has "$shapes" -F 'the close runs `sh allostatik/scripts/session-check.sh close`' && ok "Part 1 names the script the close runs" || bad "Part 1 names checks the close no longer runs by hand"
 has "$shapes" -F "holds neither those rules nor an entry is the project's own" && ok "Part 1 judges a record folder by what it holds" || bad "Part 1 takes any folder by a record folder's name for the record"
 grep -qF 'judges such a folder by what it holds, never by its name' "$ROOT/UPGRADING.md" && grep -qF 'before step 3 writes anything' "$ROOT/UPGRADING.md" \
   && ok "UPGRADING.md looks for the project's own folders under those names before it writes" || bad "UPGRADING.md does not look for the project's own folders under the record folders' names"

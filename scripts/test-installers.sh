@@ -698,6 +698,8 @@ else:
     for o in sorted(owed):
         if o not in heads:
             bad.append("lanes.sh's list step reads %r lines; rule 8's lane sentence shows no form for them" % o)
+    shows = re.search(r"^questions\(\) \{.*?^\}", sh, re.S | re.M)      # the list step hands each file's text to this one
+    if re.search(r"^\s+questions ", body, re.M) and shows: body += shows.group(0)
     if "Question for " not in body:
         bad.append("lanes.sh's list step reads no question line; this check would pass over nothing")
     elif not any(sp.startswith("Question for") for sp in spans):

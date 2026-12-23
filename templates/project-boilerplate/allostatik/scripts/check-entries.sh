@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-check-entries v0.5.2 sha256:89c5a8f6780c
+# BEGIN allostatik-check-entries v0.5.2 sha256:424f0dab0208
 # check-entries.sh -- checks on a record kept as one file per entry (D367, D372, D373).
 # Run from the project root:  sh allostatik/scripts/check-entries.sh MODE [ARGS]
 #
@@ -180,12 +180,13 @@ fresh() {
   [ -f "$A/session-ledger.md" ] || exit 0
   # The ledger's session lines, read by field so `CLOSED s3` with nothing after it counts too: the
   # highest number closed, and the last line, as "VERB SESSION".
-  closed=$(awk '{ sub(/\r$/, "") } $1 == "CLOSED" && $2 ~ /^s[0-9]+$/ { n = substr($2, 2) + 0; if (n > c) c = n } END { print c + 0 }' "$A/session-ledger.md")
-  last=$(awk '{ sub(/\r$/, "") } $1 == "OPENED" || $1 == "REOPENED" || $1 == "CLOSED" { l = $1 " " $2 } END { print l }' "$A/session-ledger.md")
-  if awk -v c="$closed" -v n="${newest:-0}" 'BEGIN { exit !(c + 0 > n + 0) }'; then
-    echo "skipped close: the ledger closed s$closed, and the newest log entry is $shown"
-    exit 1
-  fi
+  closed=$(awk '{ sub(/\r$/, "") } $1 == "CLOSED" && $2 ~ /^s[0-9]+$/ { n = substr($2, 2) + 0; if (n > c) c = n } END { print c + 0 }' "$A/session-ledger.md") || un_run "awk could not read the ledger"
+  last=$(awk '{ sub(/\r$/, "") } $1 == "OPENED" || $1 == "REOPENED" || $1 == "CLOSED" { l = $1 " " $2 } END { print l }' "$A/session-ledger.md") || un_run "awk could not read the ledger"
+  case $(awk -v c="$closed" -v n="${newest:-0}" 'BEGIN { if (c + 0 > n + 0) print "skipped"; else print "kept" }') in   # its answer in words, since an awk that died exits as a no does
+    skipped) echo "skipped close: the ledger closed s$closed, and the newest log entry is $shown"; exit 1 ;;
+    kept) ;;
+    *) un_run "awk could not compare the ledger with the log" ;;
+  esac
   [ -n "$last" ] || exit 0
   # The last line's session, and whether it wrote an entry: by number where its name is s and a number, else by name.
   v=${last%% *}; n=${last#* }; has=0; num=""

@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-lanes v0.5.2 sha256:2a8c17bd18fd
+# BEGIN allostatik-lanes v0.5.2 sha256:d41935ff0d2b
 # lanes.sh — the lane steps. Several sessions work one
 # project at once, each in its own lane, and none waits on another's close. A lane is a branch,
 # lane/NAME, and a file, allostatik/lanes/NAME.md, that only that lane writes.
@@ -813,7 +813,7 @@ $bad"
   lw=$(live_workers "$1"); [ -z "$lw" ] || out="$out
 $(worker_msg "$1" "$lw")"
 
-  out=$(printf '%s\n' "$out" | sed '/^$/d')
+  out=$(printf '%s\n' "$out" | sed '/^$/d') || un_run "check: un-runnable, not passed: sed could not read what was found"
   if [ -n "$out" ]; then printf '%s\n' "$out"; echo "check $1: refused"; exit 1; fi
 
   # What arrived: entries present now and absent where this lane began, other than its own.

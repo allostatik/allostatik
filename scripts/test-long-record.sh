@@ -6,7 +6,8 @@
 #                       planted, which must be seen; a sort that dies; its time as a record grows
 #   whose folder        a project's own decisions/ folder beside the three shared files is not a half-done conversion
 #   dotted sessions     s4.10 is newer than s4.9, and after s14.2 comes s15
-#   a git that stops    each git call failed once, one at a time, on states that must not pass
+#   a git that stops    each git call failed once, one at a time, on states that must not pass; and the few calls to
+#                       awk, sed and cat whose failure read as nothing found
 #   an odd byte         one byte that is no UTF-8, in a file the user writes, hides nothing and stops nothing
 #   asked once          the remotes at the same time, merged lanes in one call, session names in one pass
 # Every name and record here is made up. POSIX sh; needs git 2.38 or newer. Run: sh scripts/test-long-record.sh
@@ -190,18 +191,22 @@ read -r n < "$BASE/n"; n=\$((n + 1)); echo \$n > "$BASE/n"
 exec "$REAL" "\$@"
 EOF
 chmod +x "$BASE/stop/git"
-# stops <case> <folder> <script and its arguments>: the healthy run must not exit 0, and nor may one with a git call failed
+for t in awk sed cat; do mkdir "$BASE/stop-$t"; sed "s#^exec .*#exec \"$(command -v $t)\" \"\$@\"#" "$BASE/stop/git" > "$BASE/stop-$t/$t"; chmod +x "$BASE/stop-$t/$t"; done
+# stops <case> <folder> <script and its arguments>: the healthy run must not exit 0, and nor may one with a git call failed.
+# TOOL names another tool to fail, and LAST=1 fails only its last call
+TOOL=git; LAST=''
 stops() {
-  c=$1; d=$2; shift 2; echo 0 > "$BASE/n"
-  ( cd "$d" && STOP_AT=0 PATH="$BASE/stop:$PATH" $SH "$@" >/dev/null 2>&1 ); r=$?; read -r calls < "$BASE/n"
-  if [ $r -eq 0 ] || [ "$calls" -eq 0 ]; then bad "$c: with git whole it must refuse, and it exited $r after $calls git calls"; return; fi
-  k=1; slipped=''
+  c=$1; d=$2; shift 2; echo 0 > "$BASE/n"; by=$BASE/stop; [ $TOOL = git ] || by=$by-$TOOL
+  ( cd "$d" && STOP_AT=0 PATH="$by:$PATH" $SH "$@" >/dev/null 2>&1 ); r=$?; read -r calls < "$BASE/n"
+  if [ $r -eq 0 ] || [ "$calls" -eq 0 ]; then bad "$c: with $TOOL whole it must refuse, and it exited $r after $calls $TOOL calls"; return; fi
+  k=1; slipped=''; [ -z "$LAST" ] || k=$calls
   while [ $k -le "$calls" ]; do
     echo 0 > "$BASE/n"; : > "$BASE/who"
-    ( cd "$d" && STOP_AT=$k PATH="$BASE/stop:$PATH" $SH "$@" >/dev/null 2>&1 ) && slipped="$slipped; $(head -n 1 "$BASE/who")"
+    ( cd "$d" && STOP_AT=$k PATH="$by:$PATH" $SH "$@" >/dev/null 2>&1 ) && slipped="$slipped; $(head -n 1 "$BASE/who")"
     k=$((k + 1))
   done
-  is "$c: none of its $calls git calls can fail and let it pass" "${slipped:-none}" none
+  if [ -n "$LAST" ]; then is "$c: the last of its $calls $TOOL calls can't fail and let it pass" "${slipped:-none}" none
+  else is "$c: none of its $calls $TOOL calls can fail and let it pass" "${slipped:-none}" none; fi
 }
 lane beds beds-1; echo '| Mine | Why. |' > "$W/allostatik/decisions/beds-1-mine.md"; keep mine
 echo '# beds-1' > "$W/allostatik/log/beds-1-outcomes.md"; keep log; ln_ "$W" end beds beds-1 >/dev/null; is "beds-1 ends" "$?" 0
@@ -209,6 +214,7 @@ git -C "$P" worktree remove "$W"; lane beds beds-2; echo more >> "$W/allostatik/
 stops "a lane that rewrote its own earlier sitting's entry" "$W" allostatik/scripts/lanes.sh check beds
 lane frame frame-1; echo x >> "$W/allostatik/session-ledger.md"; keep ledger
 stops "a lane that wrote the ledger" "$W" allostatik/scripts/lanes.sh check frame
+TOOL=sed LAST=1; stops "the same lane, where sed hands on what was found" "$W" allostatik/scripts/lanes.sh check frame; TOOL=git LAST=''
 stops "a lane another sitting holds" "$P" allostatik/scripts/lanes.sh claim frame frame-2
 is "and frame is still held by frame-1 alone" "$(grep -c '^claimed ' "$W/allostatik/lanes/frame.md") $(ls "$P/.claude/worktrees" | tr '\n' ' ')" "1 beds-2 frame-1 "
 # A merge of two histories with no commit in common, where the hand that merged kept neither plan.
@@ -221,6 +227,12 @@ stops "written-once, an entry rewritten" "$P" allostatik/scripts/check-entries.s
 lane_project pond; git clone -q "$P.git" "$BASE/pond2" 2>/dev/null; echo b > "$BASE/pond2/b"; git -C "$BASE/pond2" add b; git -C "$BASE/pond2" commit -qm b
 git -C "$BASE/pond2" push -q origin main 2>/dev/null; git -C "$P" fetch -q
 stops "the clean start, on a branch behind its remote" "$P" allostatik/scripts/state-check.sh
+TOOL=cat; stops "the same start, where cat reads each verdict" "$P" allostatik/scripts/state-check.sh
+printf 'CLOSED s16 2026-01-10 10:00\n' >> "$P/allostatik/session-ledger.md"; echo x > "$P/allostatik/log/s4.10-outcomes.md"
+TOOL=awk; stops "fresh, on a close that was skipped" "$P" allostatik/scripts/check-entries.sh fresh; TOOL=git; git -C "$P" checkout -q allostatik/session-ledger.md
+printf 'CLOSED s4 2026-01-10 10:00\n' > "$P/allostatik/session-ledger.md"; ( cd "$P" && $SH allostatik/scripts/check-entries.sh fresh >/dev/null 2>&1 ); is "and s4 closed is not past an entry for s4.10" "$?" 0
+printf 'CLOSED s5 2026-01-10 10:00\n' > "$P/allostatik/session-ledger.md"; ( cd "$P" && $SH allostatik/scripts/check-entries.sh fresh >/dev/null 2>&1 ); is "while s5 closed is" "$?" 1
+git -C "$P" checkout -q allostatik/session-ledger.md; rm "$P/allostatik/log/s4.10-outcomes.md"
 git -C "$P" merge -q --ff-only origin/main; git -C "$P" worktree add -q -b own "$BASE/pond3" 2>/dev/null; echo x > "$BASE/pond3/x"; git -C "$BASE/pond3" add x; git -C "$BASE/pond3" commit -qm x
 stops "the clean start, with a folder no lane claimed" "$P" allostatik/scripts/state-check.sh
 own old; git -C "$P" init -q; git -C "$P" add -A; git -C "$P" commit -qm old; rm "$P/allostatik/log.md"
@@ -246,19 +258,19 @@ is "three repositories, one of them unreadable: a line each, in the table's orde
   "$c $(printf '%s\n' "$out" | sed "s#$BASE/##g; s/ *: /: /; s/exit 128.*/exit 128/; s/ at .*remote.*object/ there/; s/  */ /g" | cut -c1-60 | tr '\n' '/')" \
   "1 BLOCKED none: could not read: remote: exit 128/OK one/DIRTY two: not at two.git as the same object: late/"
 if ( : < /dev/tty ) 2>/dev/null; then echo "  --    the remotes asked at the same time: not run from a terminal, where they are asked one by one"
-else is "the remotes are asked at the same time" "$([ -e "$BASE/alone" ] && echo one by one || echo together)" together; fi
+else is "the remotes are asked at the same time" "$([ -e "$BASE/alone" ] || [ "$(ls "$BASE/asked" | wc -l)" -lt 2 ] && echo one by one || echo together)" together; fi
 
 lane_project rows; lane open open-1; git -C "$W" push -q -u origin lane/open 2>/dev/null; echo 0 > "$BASE/n"
 list() { ( cd "$P" && STOP_AT=0 PATH="$BASE/stop:$PATH" $SH allostatik/scripts/lanes.sh list 2>&1 ) | sed 's/ ([^)]* ago)//'; }   # how long ago changes as it runs
 one=$(list); read -r few < "$BASE/n"
 for i in a b c d e f g h; do git -C "$P" push -q origin "main:refs/heads/lane/old-$i" "main:refs/heads/worktree-old-$i" 2>/dev/null; done; git -C "$P" fetch -q
 echo 0 > "$BASE/n"; two=$(list); read -r many < "$BASE/n"
-is "lanes.sh list: eight merged lanes and eight merged workers change nothing it prints" "$two" "$one"
-is "and cost no git call more" "$many" "$few"
+is "lanes.sh list: eight merged lanes and eight merged workers change nothing it prints" "$two" "${one:-something}"
+is "and cost no git call more" "$many $([ "$few" -gt 0 ] && echo "after some")" "$few after some"
 printf '%s\n' "$one" | grep -q '^open: held by open-1 since ' && ok "and the held one is there" || bad "the held lane is not listed: $one"
 # whole <case>: with any one git call failed, list prints what it prints with git whole, or it does not exit 0
 whole() {
-  echo 0 > "$BASE/n"; w=$(list); read -r calls < "$BASE/n"; k=1; slipped=''
+  echo 0 > "$BASE/n"; w=$(list); read -r calls < "$BASE/n"; k=1; slipped=''; [ "$calls" -gt 0 ] || slipped='; it made none'
   while [ $k -le "$calls" ]; do
     echo 0 > "$BASE/n"; : > "$BASE/who"
     x=$( cd "$P" && STOP_AT=$k PATH="$BASE/stop:$PATH" $SH allostatik/scripts/lanes.sh list 2>/dev/null ) &&

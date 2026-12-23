@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-session-check v0.5.2 sha256:a000e31cd7c3
+# BEGIN allostatik-session-check v0.5.2 sha256:f56bff01ce32
 # session-check.sh -- the open's and the close's mechanical checks, run as one, so their output
 # stays out of the session's context unless one fails. Run from the project root:
 #
@@ -453,7 +453,18 @@ c_lane() {   # NAME: a sitting's close, in its own folder on lane/NAME
   case "$st" in resumed\ *) WHO=${WHO%.*} ;; esac    # resumed as alpha-1.1, it is still alpha-1
   if has_entry "$WHO"; then SEEN="its log entry is written, and lane $1 passed its end check, above"
   else report FAIL entry "no $A/log/$WHO-outcomes.md, or it is empty"; fi
+  # Reopened, it owes the log a new file, as a session without lanes does. Its reopen starts at the commit that wrote that line.
+  re=$(tr -d '\r' < "$A/lanes/$1.md" 2>/dev/null | grep '^claimed ' | tail -n 1)
+  case "$re" in "claimed $WHO "*" reopened")
+    if from=$(g log -n 1 --format=%H -S"$re" -- "$A/lanes/$1.md" 2>/dev/null) && [ -n "$from" ] &&
+      had=$(g -c core.quotePath=false ls-tree -r --name-only "$from" -- "$A/log" 2>/dev/null)
+    then [ -n "$(new_in_log)" ] || no_tail
+    else left "whether the log says what the reopen changed, since git did not say what it held then"; fi ;;
+  esac
 }
+
+new_in_log() { for e in "$A/log/$WHO"-*.md; do [ ! -f "$e" ] || printf '%s\n' "$had" | grep -qxF -- "$e" || echo "$e"; done; }   # its files there that $had, a commit's, does not name
+no_tail() { info "$WHO was reopened, and has written nothing in $A/log/ since: what the reopen changed goes in a new file there, $WHO-tail.md (routines/close.md, step 5)"; }
 
 c_written_once() {   # COMMIT, the one the session started from, or nothing where its ledger line carries none
   before="whether an entry from before this session was changed"
@@ -491,7 +502,7 @@ c_written_once() {   # COMMIT, the one the session started from, or nothing wher
   [ -z "$hid" ] || { report CANNOT written-once "git is told not to look for changes in these. Clear that, git update-index --no-skip-worktree --no-assume-unchanged FILE, and run this again:$NL$hid"; return; }
   unread=$({ printf '%s\n' "$listed"; echo "!disk"; on_disk; } | awk '$0 == "!disk" { d = 1; next } !d { if (/^[^ ] /) s[substr($0, 3)] = 1; next } !($0 in s)')
   [ -z "$unread" ] || left "$(printf '%s\n' "$unread" | wc -l | tr -d ' ') of the entries here, $(printf '%s\n' "$unread" | head -n 1 | tr '\r' ' ') the first, since git here ignores them or finds them in another repository, so no commit here holds them or a change to one"
-  NEW=$(for e in "$A/log/$WHO"-*.md; do [ ! -f "$e" ] || printf '%s\n' "$had" | grep -qxF -- "$e" || echo "$e"; done)
+  NEW=$(new_in_log)
 }
 
 c_close() {
@@ -510,11 +521,13 @@ c_close() {
   case $? in 0) ;; 1) report FAIL record "$out" ;; *) report CANNOT record "$out" ;; esac
   # The session closing now: the one the ledger's last session line opened or reopened. Not the open's `fresh`, which
   # rightly reads a reopen with no CLOSED after it as a skipped close: at a reopened close that is the session running
-  # now (s186). It started at the commit on its REOPENED line, or on its first OPENED line since it last closed: a
-  # conversation that picks it up may write OPENED again. After a CLOSED line nothing says which session is closing.
+  # now (s186). It started at the commit on the first line it wrote since it last closed, OPENED or REOPENED. A later one
+  # is a conversation that picked it up, or a REOPENED with no CLOSED before it, and moves nothing: from its commit, what
+  # the session had changed by then would read as there before it (s188). After a CLOSED line nothing says which session is closing.
   line=$(awk '{ sub(/\r$/, "") }
     $1 == "OPENED" && ($2 in at) { v = $1; s = $2; next }
-    $1 == "OPENED" || $1 == "REOPENED" { v = $1; s = $2; at[s] = $5 }
+    $1 == "REOPENED" && ($2 in at) { v = how[$2]; s = $2; next }
+    $1 == "OPENED" || $1 == "REOPENED" { v = $1; s = $2; at[s] = $5; how[s] = v }
     $1 == "CLOSED" { v = $1; s = $2; delete at[s] }
     END { for (x in at) o = o " " x; print v, s, (at[s] == "" ? "-" : at[s]) o }' "$A/session-ledger.md" 2>/dev/null)
   VERB=${line%% *}; line=${line#* }; sess=${line%% *}; line=${line#* }; since=${line%% *}; open=${line#"$since"}
@@ -530,7 +543,7 @@ c_close() {
     SEEN="its log entry is written$SEEN"
     [ -n "$NEW" ] || case "$VERB${1:+ given}" in
       OPENED) report FAIL entry "$A/log/$WHO-outcomes.md was there before $WHO opened, and nothing of $WHO's in $A/log/ is new: this session's own entry is not written, or its name was used before" ;;
-      REOPENED) info "$WHO was reopened, and has written nothing in $A/log/ since: what the reopen changed goes in a new file there, $WHO-tail.md (routines/close.md, step 5)" ;;
+      REOPENED) no_tail ;;
     esac
   else report FAIL entry "no $A/log/$WHO-outcomes.md, or it is empty"; fi
 }

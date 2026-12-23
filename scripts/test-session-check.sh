@@ -414,8 +414,17 @@ printf 'OPENED Session 1 2026-01-01 10:00 %s\n' "$c" > "$P/$LGc"; run close
 expect "nor one whose ledger line names no session" 2 '^CANNOT CHECK entry:' 'names Session, not a session.s name'
 base2 again; echo changed >> "$P/allostatik/decisions/s0-old.md"; settle "$P"; printf 'OPENED s1 2026-01-02 09:00 %s\n' "$(git -C "$P" rev-parse --short HEAD)" >> "$P/$LGc"; run close
 expect "a session picked up with a second OPENED is read from its first" 1 '^FAIL written-once:' 'changed: allostatik/decisions/s0-old.md'
+# A REOPENED line with no CLOSED before it is no new start (s188): the commit on it already holds what the session changed.
+base2 stray; echo changed >> "$P/allostatik/decisions/s0-old.md"; settle "$P"; printf 'REOPENED s1 2026-01-02 09:00 %s\n' "$(git -C "$P" rev-parse --short HEAD)" >> "$P/$LGc"; run close
+expect "nor does a REOPENED with no CLOSED before it move where the close compares from" 1 '^FAIL written-once:' 'changed: allostatik/decisions/s0-old.md'
+base2 real; echo changed >> "$P/allostatik/decisions/s0-old.md"; settle "$P"; printf 'CLOSED s1 2026-01-02 09:00\nREOPENED s1 2026-01-02 09:05 %s\n' "$(git -C "$P" rev-parse --short HEAD)" >> "$P/$LGc"; run close
+expect "a real reopen, after its CLOSED, starts at its own line" 0 '^close checks: OK; s1: '
+echo again >> "$P/allostatik/log/s0-outcomes.md"; run close
+expect "and what changes from there on is found" 1 '^FAIL written-once:' 'changed: allostatik/log/s0-outcomes.md'
 base2 reused; settle "$P"; c=$(git -C "$P" rev-parse --short HEAD); printf 'OPENED s1 2026-01-02 09:00 %s\n' "$c" > "$P/$LGc"; run close
 expect "a log entry that was there before the session opened is not its own" 1 '^FAIL entry:' 's1-outcomes.md was there before s1 opened'
+printf 'REOPENED s1 2026-01-02 09:30 %s\n' "$c" >> "$P/$LGc"; run close
+expect "nor does a REOPENED with no CLOSED make it so" 1 '^FAIL entry:' 's1-outcomes.md was there before s1 opened'
 printf 'OPENED s1 2026-01-02 09:00 %s\nCLOSED s1 2026-01-02 10:00\nREOPENED s1 2026-01-02 10:05 %s\n' "$c" "$c" > "$P/$LGc"; run close
 expect "at a reopened close it is, and the new file the reopen owes is named" 0 '^  s1 was reopened, and has written nothing in allostatik/log/ since: .*s1-tail.md' '^close checks: OK; s1: '
 echo more > "$P/allostatik/log/s1-tail.md"; run close
@@ -475,6 +484,16 @@ base2 gfhide; git -C "$P" update-index --skip-worktree allostatik/decisions/s0-o
 base2 gflane; cp -R "$LN/." "$P/"; echo .claude/worktrees/ >> "$P/.gitignore"; settle "$P"; ( cd "$P" && sh allostatik/scripts/lanes.sh claim alpha alpha-1 ) >/dev/null 2>&1
 sweep "nor, once a lane is claimed, a close run in the main checkout"
 P=$P/.claude/worktrees/alpha-1; echo entry > "$P/allostatik/log/alpha-1-outcomes.md"; git -C "$P" add -A; git -C "$P" commit -q -m work
+# A lane reopened owes the log a new file, as a session without lanes does, and is told so; the exit is the same (s188).
+( cd "$P" && sh allostatik/scripts/lanes.sh end alpha alpha-1 && sh allostatik/scripts/lanes.sh reopen alpha alpha-1 ) >/dev/null 2>&1; echo work > "$P/work"; git -C "$P" add -A; git -C "$P" commit -q -m more; run close
+expect "a lane reopened that wrote nothing in the log is told so, and passes" 0 '^  alpha-1 was reopened, and has written nothing in allostatik/log/ since: .*alpha-1-tail.md' '^close checks: OK; alpha-1: '
+: > "$BASE/calls"; ( cd "$P" && PATH="$BASE/gitfail:$PATH" GF_LOG=$BASE/calls GF_N=0 GF_HOW=loud sh "$SCx" close ) >/dev/null 2>&1; n=$(grep -n -e ' -Sclaimed ' "$BASE/calls" | cut -d: -f1); : > "$BASE/calls"
+OUT=$(cd "$P" && PATH="$BASE/gitfail:$PATH" GF_LOG=$BASE/calls GF_N=${n:-none} GF_HOW=loud sh "$SCx" close 2>&1); RC=$?
+expect "and where git can't say what the log held then, that is named as not read" 0 '^close checks: OK; alpha-1: .*not read here: whether the log says what the reopen changed'
+( cd "$P" && sh allostatik/scripts/lanes.sh resume alpha alpha-1.1 ) >/dev/null 2>&1; run close
+expect "and so is the conversation that resumes it" 0 '^  alpha-1 was reopened, and has written nothing'
+echo more > "$P/allostatik/log/alpha-1-tail.md"; run close
+printf '%s\n' "$RC $OUT" | grep -q 'was reopened, and has' && bad "a lane's new file in the log goes unseen: $OUT" || ok "once it is written, nothing is said"
 awk 'NR == 2 { print; print "echo \"fatal: made to fail\" >&2; exit 0"; next } { print }' "$P/allostatik/scripts/lanes.sh" > "$BASE/w" && cp "$BASE/w" "$P/allostatik/scripts/lanes.sh"; run close
 expect "nor does a lane's end check that passed while git died" 2 '^CANNOT CHECK lane-check:' 'fatal: made to fail'
 

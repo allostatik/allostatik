@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-state-check v0.5.2 sha256:c72d2791cf59
+# BEGIN allostatik-state-check v0.5.2 sha256:32c58b276735
 # state-check.sh — ask git whether every repository this project lists is as a session
 # should find it. Part 1's open (Start clean) and close (commit, push, confirm) run it, and
 # so does the upgrade routine before it writes anything. It reads; it never writes.
@@ -400,7 +400,7 @@ while IFS='|' read -r repo storage stated; do
   k=$((k + 1))
   if [ -s "$tmp/$k/verdict" ]; then verdict=$(cat "$tmp/$k/verdict"); cat "$tmp/$k/line"
   else verdict=BLOCKED; printf '%-7s %s\n' BLOCKED "$stated: could not read: its check stopped partway"; fi
-  case $verdict in DIRTY) any_dirty=1 ;; BLOCKED) any_blocked=1 ;; esac
+  case $verdict in OK) ;; DIRTY) any_dirty=1 ;; *) any_blocked=1 ;; esac   # an answer nobody knows, as when the cat above died, is never a pass
 done < "$tmp/plan"
 [ $any_dirty -eq 1 ] && exit 1
 [ $any_blocked -eq 1 ] && exit 2

@@ -8,9 +8,12 @@ Written before the modes exist, and run once against nothing to show every case 
 
 Needs git 2.38 or newer, like the worker's close; on an older git it exits 125.
 
-Run from the repo:  python3 scripts/test_tasks_integrate.py     (~10 s)
+The X cases, last but the lanes', stop one git call at a time under every mode, the worker's too: no answer
+turns from a no into a yes, and nothing is written.
+
+Run from the repo:  python3 scripts/test_tasks_integrate.py     (~30 s)
 """
-import atexit, datetime, hashlib, os, re, shutil, subprocess, sys, tempfile
+import atexit, concurrent.futures, datetime, hashlib, os, re, shutil, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # Lifted at 0.4.0 from the suites of the project tasks.py was written in, where the script sat at
@@ -352,6 +355,105 @@ pc = tasks(d, "--close", "a")
 case("B1 a second --close passes and adds a second worker pass under the check",
      pc.returncode == 0 and read(d, TF).count("  - passed ") == 2, out(pc) + read(d, TF))
 
+# ---------- A git that stops: one call at a time, under each mode ----------
+# A git that ran out of threads, memory or files ends with 128, as it does for a file that is not there,
+# and one the system killed ends with no word at all. Neither is an answer. A git put first on PATH stops
+# at its Nth call, and N walks over every call the mode makes. In each state below the mode must say no,
+# or yes. With one call stopped, a no is never a yes, a yes is that same yes or a refusal, a refusal
+# names the git call, and no refusal leaves a file, a ref or a worktree changed.
+STOPS = tempfile.mkdtemp(); atexit.register(shutil.rmtree, STOPS, True)
+write(STOPS, "git", """#!/bin/sh
+read -r n < "$GIT_CALLS"; n=$((n + 1)); echo $n > "$GIT_CALLS"
+if [ $n = "$STOP_AT" ]; then
+  echo "$*" > "$GIT_CALLS.which"
+  [ "$STOP_HOW" = killed ] && kill -9 $$
+  echo "fatal: unable to create thread: Resource temporarily unavailable" >&2; exit 128
+fi
+exec "%s" "$@"
+""" % shutil.which("git")); os.chmod(os.path.join(STOPS, "git"), 0o755)
+
+def files_of(d):
+    """Every file under D and its bytes, .git's too, but for git's store of objects, where a trial merge goes."""
+    return {os.path.join(at, f): open(os.path.join(at, f), "rb").read() for at, _, fs in os.walk(d) if os.path.join(".git", "objects") not in at for f in fs}
+
+def stopped_at(d, mode, at, how="said"):
+    """MODE in a copy of D, with git stopping at call AT, never for 0. Returns (exit code, stdout, stderr,
+    the calls made, the call stopped, whether the copy changed)."""
+    t = tempfile.mkdtemp(dir=STOPS); c, calls = os.path.join(t, "p"), os.path.join(t, "calls"); shutil.copytree(d, c, symlinks=True)
+    write(t, "calls", "0\n"); root = os.path.join(c, "in") if os.path.isdir(os.path.join(c, "in")) else c
+    before = files_of(c)
+    p = subprocess.run([sys.executable, SCRIPT, "--root", root] + mode, cwd=c, capture_output=True, text=True,
+                       env=dict(os.environ, PATH=STOPS + os.pathsep + os.environ["PATH"], GIT_CALLS=calls, STOP_AT=str(at), STOP_HOW=how))
+    which = read(t, "calls.which").strip() if os.path.exists(calls + ".which") else ""
+    got = (p.returncode, p.stdout, p.stderr, int(read(t, "calls")), which.replace(c, "<root>"), files_of(c) != before)
+    shutil.rmtree(t, True); return got
+
+def stops(name, d, mode, no=None, hows=("said",)):
+    """Every single stop of MODE in D. NO is what a no prints, None where the healthy answer is a yes."""
+    code, text, err, n, _, _ = stopped_at(d, mode, 0)
+    if n == 0 or ((no not in text + err) if no else code != 0): return case(name, False, "healthy: exit %d after %d git calls\n%s%s" % (code, n, text, err))
+    bad, jobs = [], [(i, how) for i in range(1, n + 1) for how in hows]
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        for (i, how), (c, o, e, _, which, changed) in zip(jobs, pool.map(lambda j: stopped_at(d, mode, *j), jobs)):
+            named = "REFUSING — un-runnable, not passed: git " in e or "REFUSING — could not " in e
+            same = c == code and o == text                      # an answer that never needed that call
+            if not (same or (c == 2 and named and not changed)):
+                bad.append("%s, call %d of %d, git %s: exit %d%s: %s" % (how, i, n, which[:120], c, ", and it wrote" if changed else "", (o + e).strip().split("\n")[-1][:200]))
+    case("%s: %d calls" % (name, n), not bad, "\n".join(bad))
+
+def on(d, b): git(d, "checkout", "-q", b); return d
+
+OUTSIDE = (("a.txt", "done\n"), ("b.txt", "edited outside touches\n"))
+d = worked(); stops("X1 --verify of good work", d, ["--verify", "a"], hows=("said", "killed"))
+d = worked(OUTSIDE); stops("X2 --verify of an edit outside touches", d, ["--verify", "a"], "outside main's touches: b.txt", ("said", "killed"))
+d = worked(); git(d, "branch", "-q", "task/a", "worktree-a"); stops("X3 --verify where task/a and worktree-a both exist", d, ["--verify", "a"], "both task/a and worktree-a exist")
+d = worked(OUTSIDE); git(d, "update-ref", "refs/remotes/origin/worktree-a", "worktree-a"); git(d, "branch", "-q", "-f", "worktree-a", "worktree-a~1")
+on(d, "worktree-a"); write(d, "a.txt", "done\n"); commit(d, "work, as it stood here"); git(d, "update-ref", "refs/remotes/origin/worktree-a", git(d, "commit-tree", "refs/remotes/origin/worktree-a^{tree}", "-p", "HEAD", "-m", "more"))
+on(d, "main"); stops("X4 --verify where origin's copy holds an edit outside touches that this one lacks", d, ["--verify", "a"], "outside main's touches: b.txt")
+d = worked(); git(d, "checkout", "-q", "-b", "lane/beta"); stops("X5 --verify on another branch than the one the work returns into", d, ["--verify", "a"], "verify there")
+
+d, _ = in_review(); git(d, "merge", "-q", "--no-ff", "-m", "merge", "task/a"); stops("X6 --done after the merge", d, ["--done", "a"])
+write(d, "b.txt", "loose\n"); stops("X7 --done with uncommitted changes", d, ["--done", "a"], "uncommitted changes")
+d, _ = in_review(); git(d, "merge", "-q", "--squash", "task/a"); commit(d, "squash"); stops("X8 --done after a squash merge", d, ["--done", "a"], "is not merged into main")
+
+def at_close(files):
+    """A task claimed and worked, its report written and committed, on task/a, for the worker's close."""
+    d = approved(); tasks(d, "--claim", "a"); commit(d, "claim"); git(d, "checkout", "-q", "-b", "task/a")
+    for rel, text in files: write(d, rel, text)
+    write(d, TF, read(d, TF).rstrip("\n") + "\n\nGoal: Make a.\nSplit: one worker, not split.\n\n"
+          + "\n\n".join("### %s\n\nText." % h for h in ("What changed", "What I did not do", "My doubts")) + "\n")
+    commit(d, "work"); return d
+stops("X9 --close of good work", at_close((("a.txt", "done\n"),)), ["--close", "a"])
+stops("X10 --close of an edit outside touches", at_close(OUTSIDE), ["--close", "a"], "outside touches: b.txt")
+
+stops("X11 --claim of a ready task", approved(), ["--claim", "a"])
+d = approved(); write(d, "a.txt", "moved\n"); commit(d, "moved"); stops("X12 --claim where a file in touches moved since as-of", d, ["--claim", "a"], "changed since as-of")
+d = approved(); write(d, "b.txt", "loose\n"); stops("X13 --claim with uncommitted changes", d, ["--claim", "a"], "uncommitted changes")
+d = approved(); tasks(d, "--claim", "a"); commit(d, "claim"); git(d, "branch", "-q", "task/a"); stops("X14 --start of a claimed task", on(d, "task/a"), ["--start", "a"])
+on(d, "main"); write(d, "a.txt", "moved\n"); commit(d, "moved"); stops("X15 --start where a file in touches moved on main", on(d, "task/a"), ["--start", "a"], "changed on main since as-of")
+
+# A pushed lane, not merged, holds the task: the list says so, and --ready says no.
+d = approved(); git(d, "update-ref", "refs/remotes/origin/main", "main"); git(d, "checkout", "-q", "-b", "lane/beta")
+write(d, TF, read(d, TF).replace("state: queued", "state: claimed")); commit(d, "claimed on the lane"); git(d, "update-ref", "refs/remotes/origin/lane/beta", "lane/beta"); on(d, "main")
+stops("X16 --ready for a task a pushed lane holds", d, ["--ready", "a"], "claimed in lane beta")
+stops("X17 the list, with a task a pushed lane holds", d, [], "**claimed in lane beta**")
+# A project kept in a folder inside its repository: each mode refuses it before it reads a file.
+d = approved(); shutil.rmtree(os.path.join(d, ".git")); u = tempfile.mkdtemp(); atexit.register(shutil.rmtree, u, True)
+shutil.copytree(d, os.path.join(u, "in")); git(u, "init", "-q", "-b", "main"); git(u, "config", "user.email", "t@t"); git(u, "config", "user.name", "t"); commit(u, "all")
+for x, m in (("X18", ["--check"]), ("X19", ["--record", "a"])): stops("%s %s in a project kept in a folder inside its repository" % (x, m[0]), u, m, "sits in a folder inside its repository")
+# No repository at all is an answer, and the modes that need none go on. A .git that git will not read is not.
+p, q = tasks(d, "--check"), tasks(d, "--ready", "a")
+case("X20 no repository: --check and --ready still read the tasks", p.returncode == 0 and "tasks: OK, 1 open" in p.stdout and q.returncode == 0, out(p) + out(q))
+write(d, ".git", "gitdir: /no/such/folder\n"); p = tasks(d, "--ready", "a")
+case("X20 a .git file that points nowhere: --ready refuses, with git's own words",
+     p.returncode == 2 and "un-runnable, not passed: git rev-parse stopped" in p.stderr and "exit 128: fatal: " in p.stderr, out(p))
+# A stop nobody made: git status itself ends with 128 where a submodule's repository is gone, and the
+# uncommitted change beside it went unseen.
+d = approved(); os.makedirs(os.path.join(d, "sub")); git(d, "update-index", "--add", "--cacheinfo", "160000,%s,sub" % git(d, "rev-parse", "HEAD")); git(d, "commit", "-qm", "a submodule")
+write(d, "sub/.git", "gitdir: ../.git/modules/gone\n"); write(d, "b.txt", "loose\n"); before = read(d, TF); p = tasks(d, "--claim", "a")
+case("X21 --claim where git status cannot read a submodule: refused, nothing written",
+     p.returncode == 2 and "un-runnable, not passed: git status stopped" in p.stderr and read(d, TF) == before, out(p))
+
 # ---------- Lanes on: a task whose parent is a lane, and the guard's own step ----------
 # A made-up project placed as LANES.md places it: the boilerplate's allostatik/, lanes.sh, the lane
 # routine, tasks.py and the guard's workflow, pushed to a bare origin. Lane alpha's first sitting claims
@@ -413,12 +515,12 @@ def step_text():
         body.append(l[ind:])
     return "\n".join(body) + "\n"
 
-def pull_request(o, head_ref, base, head_sha=None):
+def pull_request(o, head_ref, base, head_sha=None, first_on_path=None):
     """The guard's step, run as GitHub runs it on a pull request from HEAD_REF into BASE: the pull
     request's merge commit checked out, detached, in a fresh clone that holds every branch under
     origin/ and none of its own, and only the environment the workflow gives it. HEAD_SHA is the head
-    the run was started for, by default the branch's tip. Returns (exit code, output, what the step
-    left in its temp folder)."""
+    the run was started for, by default the branch's tip. FIRST_ON_PATH is a folder whose git stands in
+    for the real one. Returns (exit code, output, what the step left in its temp folder and in .git)."""
     t = tempfile.mkdtemp(); atexit.register(shutil.rmtree, t, True)
     r, tmp, home = os.path.join(t, "runner"), os.path.join(t, "tmp"), os.path.join(t, "home")
     os.makedirs(tmp); os.makedirs(home)
@@ -429,11 +531,11 @@ def pull_request(o, head_ref, base, head_sha=None):
     for b in git(r, "for-each-ref", "--format=%(refname:short)", "refs/heads/").split("\n"):
         if b: git(r, "branch", "-q", "-D", b)
     step = os.path.join(t, "step.sh"); write(t, "step.sh", step_text())
-    env = {"PATH": os.environ["PATH"], "HOME": home, "TMPDIR": tmp, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+    env = {"PATH": (first_on_path + os.pathsep if first_on_path else "") + os.environ["PATH"], "HOME": home, "TMPDIR": tmp, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
            "HEAD_REF": head_ref, "HEAD_SHA": head_sha, "BASE_REF": base, "GITHUB_WORKSPACE": r}
     p = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", step], cwd=r, env=env,
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
-    return p.returncode, p.stdout, sorted(os.listdir(tmp))
+    return p.returncode, p.stdout, sorted(os.listdir(tmp)) + [f for f in os.listdir(os.path.join(r, ".git")) if f.endswith(".tar")]
 
 p, o, L, W, pc = lane_worker(); close = git(L, "rev-parse", "--short", "task/a")
 
@@ -491,6 +593,39 @@ lanes_sh(L, "end", "alpha", "alpha-1"); git(L, "push", "-q", "origin", "lane/alp
 code, text, left = pull_request(o, "lane/alpha", "main")
 case("G3 the guard's step on lane/alpha's pull request into main: its end check passes",
      code == 0 and "allostatik-guard: lane alpha passed its end check" in text and left == [], "left: %s\n%s" % (left, text))
+
+# G4. The same lane, with a git that writes an archive into a pipe as a busy machine can: up to its end
+# mark, two empty blocks, and the padding after it a second later. macOS's tar stops at the mark, so git's
+# last write met a closed pipe, and under pipefail the step ended with 141 and no word before the check ran.
+# GNU tar reads to the end, so on Linux this case passed before the fix too.
+slow = os.path.join(STOPS, "slow"); os.makedirs(slow)
+write(slow, "git", """#!%s
+import os, stat, subprocess, sys, time
+real, a = %r, sys.argv[1:]
+if "archive" not in a or not stat.S_ISFIFO(os.fstat(1).st_mode): os.execv(real, [real] + a)
+p = subprocess.run([real] + a, stdout=subprocess.PIPE); data = p.stdout
+end = (len(data.rstrip(b"\\0")) + 511) // 512 * 512 + 1024
+for part in (data[:end], data[end:] or b"\\0" * 10240):
+    try:
+        while part: part = part[os.write(1, part):]
+    except BrokenPipeError: os._exit(141)          # as bash reads a git the closed pipe stopped
+    time.sleep(1)
+sys.exit(p.returncode)
+""" % (sys.executable, shutil.which("git"))); os.chmod(os.path.join(slow, "git"), 0o755)
+code, text, left = pull_request(o, "lane/alpha", "main", first_on_path=slow)
+case("G4 the scripts arrive whole however slowly git writes them, and the archive is not left behind",
+     code == 0 and "allostatik-guard: lane alpha passed its end check" in text and left == [], "exit %d, left: %s\n%s" % (code, left, text))
+
+# G5. A git that stops while the step asks whether the target holds its scripts is no answer: not a skip,
+# which passes.
+stop = os.path.join(STOPS, "stop"); os.makedirs(stop)
+write(stop, "git", """#!/bin/sh
+case "$*" in *:allostatik/scripts/lanes.sh) echo "fatal: unable to create thread: Resource temporarily unavailable" >&2; exit 128 ;; esac
+exec "%s" "$@"
+""" % shutil.which("git")); os.chmod(os.path.join(stop, "git"), 0o755)
+code, text, left = pull_request(o, "lane/alpha", "main", first_on_path=stop)
+case("G5 a git that stops at the step's own question: not passed, and not skipped",
+     code == 2 and "allostatik-guard: un-runnable, not passed: git " in text and "skipped" not in text, "exit %d\n%s" % (code, text))
 
 print("%d failed" % len(failures) if failures else "all passed")
 sys.exit(1 if failures else 0)

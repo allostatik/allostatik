@@ -66,8 +66,12 @@ jobs:
           base_sha=$(git rev-parse --verify --quiet "refs/remotes/origin/$BASE_REF^{commit}") \
             || { echo "allostatik-guard: origin/$BASE_REF was not fetched, cannot check"; exit 1; }
           for f in $needs; do
-            if ! git cat-file -e "$base_sha:$f" 2>/dev/null; then
-              echo "allostatik-guard: skipped, $BASE_REF has no $f"; exit 0
+            # Git answers with its exit: 0 the file is there, 1 it is not, and any other is no answer at all,
+            # which is never read as a file that is not there.
+            code=0; git rev-parse --verify --quiet "$base_sha:$f" >/dev/null || code=$?
+            if [[ $code -eq 1 ]]; then echo "allostatik-guard: skipped, $BASE_REF has no $f"; exit 0; fi
+            if [[ $code -ne 0 ]]; then
+              echo "allostatik-guard: un-runnable, not passed: git rev-parse stopped before it could answer. Run the step again"; exit 2
             fi
           done
           git cat-file -e "$HEAD_SHA^{commit}" \
@@ -87,7 +91,11 @@ jobs:
             mkdir -p "$(git rev-parse --git-path info)"
             echo '/allostatik/scripts/' >> "$(git rev-parse --git-path info/exclude)"
             rm -rf allostatik/scripts
-            git archive "$base_sha" allostatik/scripts | tar -xf -
+            # Unpacked from a file, never through a pipe: a tar that stops at the archive's end mark, as macOS's
+            # does, can close the pipe before git's last write, and that ends the step before the check runs.
+            scripts=$(git rev-parse --git-path allostatik-guard-scripts.tar)
+            git archive --format=tar --output="$scripts" "$base_sha" allostatik/scripts
+            tar -xf "$scripts"; rm -f "$scripts"
             echo "allostatik-guard: lane $id, branch $HEAD_REF at ${HEAD_SHA:0:7}, $BASE_REF at ${base_sha:0:7}, using $BASE_REF's allostatik/scripts/; $(git --version)"
             code=0; sh allostatik/scripts/lanes.sh check "$id" || code=$?
             if [[ $code -eq 0 ]]; then echo "allostatik-guard: lane $id passed its end check"

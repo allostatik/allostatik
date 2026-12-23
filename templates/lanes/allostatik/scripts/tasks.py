@@ -107,18 +107,19 @@ line says how many commands passed, at which commit, and which files changed.
 
 Exit codes. 0: done as asked. 1: an answer of not, "<id>: not <ready, claimable, started, closed,
 verified or done> — <reasons>", with nothing written. 2: a refusal, one line on stderr that starts
-"tasks: REFUSING —", with nothing written: no allostatik/ folder at the root; a task file that is
-not UTF-8 text, or has no header: a block between a first line that is `---` alone and the next that
-is, with nothing beside either; a header line with no key, or a key given twice; no id, title or
-state; an id that is not the
-file's name; a state that is not one of the six; a depends-on that names no task; an id with no task
-file; a project kept in a folder inside its repository, which every mode refuses before it reads a
+"tasks: REFUSING —", with nothing written: a git that stopped before it could answer, said as
+"un-runnable, not passed" with git's own words, and never read as no branch, no file or nothing
+changed; no allostatik/ folder at the root; a task file that is not UTF-8 text, or has no header: a
+block between a first line that is `---` alone and the next that is, with nothing beside either; a
+header line with no key, or a key given twice; no id, title or state; an id that is not the file's
+name; a state that is not one of the six; a depends-on that names no task; an id with no task file;
+a project kept in a folder inside its repository, which every mode refuses before it reads a
 file; a root that is no git repository, or a branch the mode does not run on; a command that exits
 125, 126 or 127; no OPENED line and no claimed line to date an edit with; a git older than 2.38.
 No input ends in a Python traceback. An error the script did not foresee is a refusal too, exit 2,
 which names the error and the line it stopped at; a mode that writes may by then have written a part.
 """
-import argparse, datetime, glob, hashlib, io, os, re, subprocess, sys
+import argparse, datetime, glob, hashlib, io, os, re, shutil, subprocess, sys
 
 # ---- What a project is likeliest to change. ----
 MAIN = "main"                           # the main branch, as allostatik/scripts/lanes.sh names it
@@ -186,36 +187,57 @@ if not os.path.isdir(os.path.join(root, "allostatik")):
            "this script belongs at allostatik/scripts/tasks.py in a project; from anywhere else, pass --root <project>"))
 TASKS = os.path.join(root, "allostatik", "tasks")
 
-def git(*a):
-    """Run git in the project: (its exit code, what it printed). 127 where there is no git to run.
+def run_git(*a, **env):
+    """Run git in the project: (its exit code, what it printed, its own words on stderr). The code is
+    None where git could not be started.
     A file name or a file's text that is not UTF-8 is kept as it is, and stops nothing. Git names a
     file as it is, never quoted, as lanes.sh reads it; where this script reads a list of names, it asks
     for them with -z, one name to each NUL, so that a name holding a space is still one name."""
     try: p = subprocess.run(["git", "--no-optional-locks", "-c", "core.quotePath=false", "-C", root] + list(a),
-                            capture_output=True, encoding="utf-8", errors="surrogateescape")
-    except OSError: return 127, ""
-    return p.returncode, p.stdout
+                            capture_output=True, encoding="utf-8", errors="surrogateescape", env=dict(os.environ, **env))
+    except OSError as why: return None, "", str(why)
+    return p.returncode, p.stdout, p.stderr
+
+def no_answer(name, code, err):
+    """Git stopped before it could answer. That is a refusal, never a no, an empty list or a clean tree."""
+    refuse("un-runnable, not passed: git %s stopped before it could answer. Run the step again (%s: %s)"
+           % (name, "it did not start" if code is None else "exit %d" % code, err.strip().split("\n")[0] or "it said nothing"))
+
+def git(*a, answers=(0,)):
+    """Ask git: (its exit code, what it printed). ANSWERS are the exits it answers this question with: 0,
+    and 1 too where it says no with it. Any other exit is no answer at all, and is refused."""
+    code, out, err = run_git(*a)
+    if code not in answers: no_answer(a[0], code, err)
+    return code, out
 
 def names(out):
     """The names git printed with -z."""
     return [n for n in out.split("\0") if n]
 
-def merge_tree(ours, theirs):
-    """The trial merge: (git's exit code, the merged tree, the files that clash). It moves no branch."""
-    code, out = git("merge-tree", "--write-tree", "--name-only", "-z", ours, theirs)
+def merge_tree(base, ours, theirs):
+    """The trial merge: (the merged tree, the files that clash, or None where none does). It moves no
+    branch. BASE is the commit the two share, None where they share none, which git will not merge."""
+    code, out, err = run_git("merge-tree", "--write-tree", "--name-only", "-z", ours, theirs)
+    if base is None: refuse("the trial merge could not run: git merge-tree exited %s" % code)
+    if code not in (0, 1): no_answer("merge-tree", code, err)
     fields = out.split("\0")                     # the tree, each clashing file, an empty field, git's messages
     clash = []
     for n in fields[1:]:
         if not n: break
         clash.append(n)
-    return code, fields[0], clash
+    return fields[0], clash if code else None
 
 # The project is its repository's top folder, as the lane steps ask (allostatik/scripts/lanes.sh). Git
 # names every file from the repository's top, and a task's touches and this script's own paths start
 # at the project. In a project kept in a folder inside its repository the two never meet, and each
 # check would read the wrong files without a word. So every mode stops here, before any file is read.
-inside = git("rev-parse", "--show-prefix")
-if inside[0] == 0 and inside[1].strip("\n"):
+# No git on this machine, and git's own word that it searched and found no repository, are answers too:
+# the list, --check, --ready and --record go on without. A repository git will not read is not one: a lane
+# there may hold a task that would read as free.
+code, inside, err = run_git("rev-parse", "--show-prefix", LC_ALL="C")
+IN_GIT = code == 0
+if not IN_GIT and shutil.which("git") and "not a git repository (or any" not in err.lower(): no_answer("rev-parse", code, err)
+if inside.strip("\n"):
     refuse("the project at %s sits in a folder inside its repository, %s. This script needs the project at "
            "its repository's top folder, as the lane steps do. Nothing read, nothing changed"
            % (root, git("rev-parse", "--show-toplevel")[1].strip("\n")))
@@ -264,6 +286,18 @@ def header(path, text=None, where=""):
     """The header of the task file at PATH, or of TEXT, its copy on the branch WHERE names."""
     return strict(parse, os.path.basename(path) + where, read(path) if text is None else text)
 
+def is_commit(rev, typed=False):
+    """Whether REV names a commit here. TYPED is for one a person wrote, as as-of is: to a form such as
+    HEAD@{999} git says no with 128 and not a word."""
+    if not rev: return False
+    code, _, err = run_git("rev-parse", "--verify", "--quiet", rev + "^{commit}")
+    if code not in (0, 1) and not (typed and code == 128 and not err): no_answer("rev-parse", code, err)
+    return code == 0
+
+def holds(a, b):
+    """Whether commit B is A, or one A was built on."""
+    return git("merge-base", "--is-ancestor", b, a, answers=(0, 1))[0] == 0
+
 def in_lanes():
     """{task id: (lane, state)} for each task a pushed lane, not yet merged into MAIN, holds as claimed,
     in review or done, read from the task file's header: a worker started inside a
@@ -272,16 +306,16 @@ def in_lanes():
     its branch, and read as held, in the state its first such line gives, so that no task a lane
     holds reads as free."""
     out = {}
-    code, refs = git("for-each-ref", "--format=%(refname)", "refs/remotes/origin/lane/")
-    for ref in refs.split("\n") if code == 0 else []:
-        if not ref: continue
-        if git("merge-base", "--is-ancestor", ref, "refs/remotes/origin/" + MAIN)[0] == 0: continue
-        _, found = git("grep", "-l", "-z", "-E", "^state: (claimed|review|done)$", ref, "--", "allostatik/tasks/")
+    refs = [r for r in git("for-each-ref", "--format=%(refname)", "refs/remotes/origin/lane/")[1].split("\n") if r]
+    main = "refs/remotes/origin/" + MAIN
+    if not (refs and is_commit(main)): main = None     # no main as pushed, so no lane is merged into it
+    for ref in refs:
+        if main and holds(main, ref): continue
+        found = git("grep", "-l", "-z", "-E", "^state: (claimed|review|done)$", ref, "--", "allostatik/tasks/", answers=(0, 1))[1]
         for f in names(found):
             path = f.split(":", 1)[1]
             if os.path.basename(path) == "README.md": continue
-            code, text = git("show", "%s:%s" % (ref, path))
-            if code: continue
+            text = git("show", "%s:%s" % (ref, path))[1]
             try: st = parse(path, text).get("state", "")
             except Odd as why:
                 held = re.search(r"^state: (claimed|review|done)$", text, re.M)
@@ -305,7 +339,7 @@ for path in sorted(glob.glob(os.path.join(TASKS, "*.md"))):
     tasks[h["id"]] = h
 # What other lanes hold is asked by the list, --ready, --claim and --start, and read for no other mode.
 ASKS = not args.check and all(m is None for m in (args.record, args.close, args.verify, args.done))
-LANES = in_lanes() if ASKS and git("rev-parse", "--git-dir")[0] == 0 else {}
+LANES = in_lanes() if ASKS and IN_GIT else {}
 
 for t in tasks.values():
     deps = [d.strip() for d in t.get("depends-on", "—").split(",") if d.strip() not in ("", "—")]
@@ -476,18 +510,14 @@ LEDGER = os.path.join(root, "allostatik", "session-ledger.md")
 
 def need(tid):
     if tid not in tasks: refuse("no task `%s` (no tasks/%s.md)" % (tid, tid))
-    if git("rev-parse", "--git-dir")[0] != 0: refuse("%s is not a git repository" % root)
+    if not IN_GIT: refuse("%s is not a git repository" % root)
     return tasks[tid]
 
-def branch(): return git("symbolic-ref", "--quiet", "--short", "HEAD")[1].strip()
+def branch(): return git("symbolic-ref", "--quiet", "--short", "HEAD", answers=(0, 1))[1].strip()   # "" on a detached HEAD
 
 def dirty(): return git("status", "--porcelain")[1].strip() != ""
 
 def short(rev): return git("rev-parse", "--short", rev)[1].strip()
-
-def is_commit(rev): return bool(rev) and git("rev-parse", "--verify", "--quiet", rev + "^{commit}")[0] == 0
-
-def holds(a, b): return git("merge-base", "--is-ancestor", b, a)[0] == 0   # b is a, or a commit a was built on
 
 def task_branch(tid):
     """The task's branch: (the ref judged, its name as said, what to say of it, reasons it cannot be).
@@ -531,8 +561,15 @@ def parent_ref(name):
     return None
 
 def file_at(rev, path):
-    code, out = git("show", "%s:%s" % (rev, path))
-    return out if code == 0 else None
+    """The file at PATH in commit REV, or None where it holds none. Git ends with 128 for a file that is
+    not there and for a git that stopped, so after one a second question tells the two apart."""
+    at = "%s:%s" % (rev, path)
+    code, out, err = run_git("show", at)
+    if code == 0: return out
+    if path.startswith(("./", "../")) and os.path.normpath(path).split("/")[0] == "..": return None   # above the repository
+    if git("rev-parse", "--verify", "--quiet", at, answers=(0, 1))[0] == 1: return None
+    if git("ls-tree", rev, "--", path)[1].startswith("160000 "): return None   # a submodule: a commit of another repository
+    no_answer("show", code, err)
 
 def moved(a, b, t):
     """The task's touches entries whose text differs between revisions a and b."""
@@ -614,15 +651,17 @@ def top_reasons(lines):
     return r
 
 def write_verified(path, n, sha, files):
-    """The Verified: line, from --close's own run, right after Goal:, replacing any already on top."""
+    """The Verified: line, from --close's own run, right after Goal:, replacing any already on top. A
+    file name that is not UTF-8 text is written escaped, since the task file is UTF-8."""
     lines, start = body(path)
     # The note's heading as sections() reads it: the last such heading, whatever space follows it.
     at = max(i for i in range(start, len(lines)) if lines[i].startswith("## ") and lines[i][3:].strip() == "Integration note") + 1
     end = at + len(top_of(lines[at:]))
     top = [l for l in lines[at:end] if not l.startswith("Verified:")]
     goal = next(i for i, l in enumerate(top) if l.startswith("Goal:"))
+    shown = ", ".join(files).encode("utf-8", "backslashreplace").decode("utf-8")
     top.insert(goal + 1, "Verified: %d check%s passed at %s; changed %s, all inside touches."
-               % (n, "" if n == 1 else "s", sha, ", ".join(files) or "nothing else"))
+               % (n, "" if n == 1 else "s", sha, shown or "nothing else"))
     io.open(path, "w", encoding="utf-8").write("\n".join(lines[:at] + top + lines[end:]))
 
 def report(tid, word, r):
@@ -634,9 +673,15 @@ def git_version():
 
 TODAY = datetime.date.today().isoformat()
 
+def merge_base(a, b):
+    """The commit A and B share, or None where their histories share none."""
+    code, out = git("merge-base", a, b, answers=(0, 1))
+    return out.strip() if code == 0 else None
+
 def edited_outside(t, rel, base, head):
     """(files changed between base and head, besides the task file; those the task's touches do not allow,
-    with the section named)."""
+    with the section named). Nothing to compare with no BASE, and the trial merge then refuses."""
+    if base is None: return [], []
     whole, parts = set(), {}
     for e in entries(t):
         if e.startswith("repo:"): continue
@@ -691,7 +736,7 @@ if args.claim is not None:
     sess = sitting()
     r = reasons(t)
     if dirty(): r.append("uncommitted changes")
-    if not is_commit(t.get("as-of")): r.append("as-of %s is not a commit here" % t.get("as-of"))
+    if not is_commit(t.get("as-of"), typed=True): r.append("as-of %s is not a commit here" % t.get("as-of"))
     else:
         m = moved(t["as-of"], "HEAD", t)
         if m: r.append("changed since as-of %s: %s" % (t["as-of"], ", ".join(m)))
@@ -716,9 +761,9 @@ if args.start is not None:
     if pref is None: refuse("no %s branch here to check against" % parent_branch(pn))
     r = worker_reasons(t, tid) + reasons(t, any_state=True)
     asof = t.get("as-of")
-    if not is_commit(asof): r.append("as-of %s is not a commit here" % asof)
+    if not is_commit(asof, typed=True): r.append("as-of %s is not a commit here" % asof)
     else:
-        if git("merge-base", "--is-ancestor", asof, "HEAD")[0] != 0: r.append("the branch does not start from as-of %s" % asof)
+        if not holds("HEAD", asof): r.append("the branch does not start from as-of %s" % asof)
         m = moved(asof, pref, t)
         if m: r.append("changed on %s since as-of %s: %s" % (parent_branch(pn), asof, ", ".join(m)))
     if r: report(tid, "started", r)
@@ -734,16 +779,16 @@ if args.close is not None:
     if not any(l.strip() for l in secs.get("Integration note", [])): r.append("empty: Integration note")
     else: r += top_reasons(secs.get("Integration note", [])) + note_reasons(secs.get("Integration note", []))
     if r: report(tid, "closed", r)
-    changed, outside = edited_outside(t, os.path.relpath(t["path"], root), git("merge-base", pref, "HEAD")[1].strip(), "HEAD")
+    base = merge_base(pref, "HEAD")
+    changed, outside = edited_outside(t, os.path.relpath(t["path"], root), base, "HEAD")
     if outside: r.append("edited outside touches: " + ", ".join(outside))
     cs = checks(secs.get(DONE[3:], []))
     if not cs: r.append("no closing checks")
     for i, (cmd, recs) in enumerate(cs, 1):
         if not recs: r.append("check %d not recorded failing" % i)
         elif recs[-1] != fingerprint(cmd): r.append("check %d edited since it was recorded" % i)
-    code, _, clash = merge_tree(pref, "HEAD")
-    if code == 1: r.append("conflicts with %s in: %s" % (pb, ", ".join(clash) or "(unnamed)"))
-    elif code != 0: refuse("the trial merge could not run: git merge-tree exited %d" % code)
+    clash = merge_tree(base, pref, "HEAD")[1]
+    if clash is not None: r.append("conflicts with %s in: %s" % (pb, ", ".join(clash) or "(unnamed)"))
     if r: report(tid, "closed", r)
     fails, broken = run_checks(tid, cs, root)
     if broken: refuse(broken)
@@ -785,28 +830,31 @@ if args.verify is not None:
         for i, (c, recs) in enumerate(mc, 1):
             if not recs: r.append("check %d not recorded failing on %s" % (i, pb))
             elif recs[-1] != fingerprint(c): r.append("check %d edited on %s since it was recorded" % (i, pb))
-    _, out = edited_outside(dict(mh), rel, git("merge-base", mref, bref)[1].strip(), bref)
+    base = merge_base(mref, bref)
+    out = edited_outside(dict(mh), rel, base, bref)[1]
     if out: r.append("edited outside %s's touches: " % pb + ", ".join(out))
-    code, tree, clash = merge_tree(mref, bref)
-    if code == 1: r.append("conflicts with %s in: %s" % (pb, ", ".join(clash) or "(unnamed)"))
-    elif code != 0: refuse("the trial merge could not run: git merge-tree exited %d" % code)
+    tree, clash = merge_tree(base, mref, bref)
+    if clash is not None: r.append("conflicts with %s in: %s" % (pb, ", ".join(clash) or "(unnamed)"))
     if r: report(tid, "verified", r)
-    import shutil, tempfile
-    code, commit = git("commit-tree", tree, "-p", mref, "-p", bref, "-m", "verify %s" % br)
-    if code != 0: refuse("could not build the merge to run the checks on (git commit-tree exited %d)" % code)
+    judged = (br, short(bref), pb, short(mref))   # asked here, so a git that stops does so before the checks run
+    import tempfile
+    code, commit, _ = run_git("commit-tree", tree, "-p", mref, "-p", bref, "-m", "verify %s" % br)
+    if code != 0: refuse("could not build the merge to run the checks on (git commit-tree exited %s)" % code)
     tmp = tempfile.mkdtemp(prefix="tasks-verify-")
     wt = os.path.join(tmp, "merge")
     try:
-        if git("worktree", "add", "--detach", "--quiet", wt, commit.strip())[0] != 0:
+        if run_git("worktree", "add", "--detach", "--quiet", wt, commit.strip())[0] != 0:
             refuse("could not check out the merge in a temporary worktree")
         fails, broken = run_checks(tid, mc, wt, " on the merge")
     finally:
         # Remove the one folder this run made, and never prune: a prune drops every folder git cannot
         # reach from here, and another session's own folder reads exactly so.
-        git("worktree", "remove", "--force", wt)
+        run_git("worktree", "remove", "--force", wt)
         real = os.path.realpath(wt)
-        if any(l.startswith("worktree ") and os.path.realpath(l[9:]) == real
-               for l in git("worktree", "list", "--porcelain", "-z")[1].split("\0")):
+        code, listed, _ = run_git("worktree", "list", "--porcelain", "-z")
+        kept = any(l.startswith("worktree ") and os.path.realpath(l[9:]) == real for l in listed.split("\0"))
+        if code != 0: kept = os.path.isdir(wt)   # no list to read: the folder still on disk says it was not removed
+        if kept:
             # Kept on disk, so the command named below still has a folder to remove.
             sys.stderr.write("tasks: could not remove the temporary folder %s; it is still in git's list. "
                              "Remove it with: git worktree remove --force %s\n" % (wt, wt))
@@ -815,7 +863,7 @@ if args.verify is not None:
     if broken: refuse(broken)
     if fails: report(tid, "verified", fails)
     print("%s: verified — %d check%s passed on the merge of %s (%s) into %s (%s)"
-          % (tid, len(mc), "" if len(mc) == 1 else "s", br, short(bref), pb, short(mref)))
+          % ((tid, len(mc), "" if len(mc) == 1 else "s") + judged))
     sys.exit(0)
 
 if args.done is not None:

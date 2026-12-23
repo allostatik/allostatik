@@ -348,6 +348,18 @@ p = tasks(d, "--close", "a")
 case("K23 a conflict with main in %s: not closed, naming the file as it is" % ACCENT,
      p.returncode == 1 and p.stdout.strip().endswith("conflicts with main in: " + ACCENT), out(p))
 
+# K24. A name that is not UTF-8 text, as a worker on Linux can commit one, under a folder touches names.
+# The Verified: line holds it escaped, and the rest of the task file stays: it was left empty before. The
+# file is in the commit and the index alone, since a disk may refuse such a name.
+d, work = worked(touches="a.txt, docs/", files=(("a.txt", "done\n"),))
+odd, blob = b"docs/caf\xe9.md", git(d, "hash-object", "-w", "a.txt").encode()
+subprocess.run(["git", "update-index", "-z", "--index-info"], cwd=d, input=b"100644 " + blob + b"\t" + odd + b"\0", check=True)
+git(d, "commit", "-qm", "a name that is not UTF-8")
+subprocess.run(["git", "update-index", "-z", "--skip-worktree", "--stdin"], cwd=d, input=odd + b"\0", check=True)
+before = read(d, TF); p = tasks(d, "--close", "a"); s = read(d, TF)
+case("K24 a name that is not UTF-8, under a folder in touches: closed, and Verified: names it, escaped",
+     p.returncode == 0 and "changed a.txt, docs/caf\\udce9.md, all inside touches." in s and len(s) > len(before), out(p) + "the task file: %d characters, then %d" % (len(before), len(s)))
+
 # ---------- Lanes on: --claim, --start and --close for a task whose parent is a lane ----------
 # A made-up project placed as LANES.md places it: the boilerplate's allostatik/, with its scripts,
 # lanes.sh, the lane routine and tasks.py, and task a approved on main, pushed to a bare origin. Lane

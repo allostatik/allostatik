@@ -77,8 +77,7 @@ after=$(size); [ -n "$before" ] && [ -n "$after" ] && [ "$before" != "$after" ] 
 says "so step 7 offers a new figure, by first run's rule" "$(step 7)" "offer the adopter a new figure by the rule in \`$A/routines/first-run.md\`, step 4"
 printf '# Session 2\n' > $A/log/s2-outcomes.md
 out=$(sh $A/scripts/session-check.sh close "$opened"); case $out in *'deleted: '*Why_South*) ok "from the open's commit, the close reads the moved file as a deleted entry" ;; *) bad "from the open's commit the close said: $out" ;; esac
-says "so step 7 says to run it from step 1's commit" "$(step 7)" 'session-check.sh close <commit>'
-says "and to give close step 4 that commit too" "$(step 7)" 'give it the same commit at close step 4'
+says "so step 7 gives close step 4 step 1's commit" "$(step 7)" 'give close step 4 the same commit, `sh allostatik/scripts/session-check.sh close <commit>`'
 out=$(sh $A/scripts/session-check.sh close "$start"); [ $? = 0 ] && ok "and from there it passes" || bad "from step 1's commit the close said: $out"
 
 echo "-- step 8"

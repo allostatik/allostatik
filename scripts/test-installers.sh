@@ -1854,8 +1854,14 @@ done
 lanes1="$(awk '/^[*][*]1[.] Check the project is ready/ { f = 1 } /^[*][*]2[.] / { f = 0 } f' "$ROOT/LANES.md")"
 has "$lanes1" -F 'ask the user whether it is over' && has "$lanes1" -F 'A live one closes first' && ok "LANES.md, step 1, has a way past a session that died, and none past a live one" || bad "LANES.md, step 1, stops for good on a session that died, or lets a live one by"
 has "$lanes1" -F 'A project that holds `allostatik/decisions.md` converts first.' && ok "and it asks for the conversion before it asks for shape, which a project's own decisions/ passes" || bad "LANES.md, step 1, lets a project on the three older files read as ready"
-said="$(sed -n 's/.*`lanes.sh` is about \([0-9]*\) lines.*/\1/p' "$ROOT/LANES.md")"; is="$(wc -l < "$ROOT/templates/lanes/allostatik/scripts/lanes.sh")"
-[ -n "$said" ] && [ $((is - said)) -le 40 ] && [ $((said - is)) -le 40 ] && ok "LANES.md gives the length of lanes.sh within 40 lines" || bad "LANES.md says lanes.sh is about ${said:-no number of} lines, and it is $((is))"
+is="$(wc -l < "$ROOT/templates/lanes/allostatik/scripts/lanes.sh")"
+grep -qF '`lanes.sh` is about a thousand lines' "$ROOT/LANES.md" && [ "$is" -ge 900 ] && [ "$is" -le 1100 ] && ok "LANES.md gives the length of lanes.sh as it is, to a tenth" || bad "LANES.md does not say lanes.sh is about a thousand lines, or it is no longer: $((is))"
+own='`allostatik/scripts/tasks.py` or `.github/workflows/allostatik-guard.yml`, say that this upgrade leaves it as it is'
+has "$(grep '^1[.] [*][*]What the release changes' "$ROOT/UPGRADING.md")" -F "$own" && ok "UPGRADING.md tells a project that holds tasks.py or the workflow that they are left as they are" || bad "UPGRADING.md lets a project think its own tasks.py was mended"
+head1="$(awk '/^## / { n++ } n == 1' "$ROOT/CHANGELOG.md")"
+if has "$head1" -F 'tasks.py' || has "$head1" -F 'allostatik-guard.yml'; then has "$head1" -F 'leaves yours as it is' && ok "a changelog entry that names either file says the upgrade leaves it" || bad "the changelog promises a repair to a file no upgrade replaces"; fi
+last="$(grep '^[*][*]The last steps[.]' "$ROOT/templates/lanes/allostatik/workflow-lanes.md")"
+has "$last" -F 'deletes the files git ignores there without a word: first show the user each one that changed' && ok "the lane routine saves an ignored file the session changed before its folder goes" || bad "the lane routine removes a folder, and an ignored file changed there, without a word"
 runs="$(grep '^[*][*]What this session runs' "$ROOT/UPGRADING.md")"
 has "$runs" -F 'do not run `session-check.sh close`' && has "$runs" -F 'check-entries.sh written-once <commit>`' && ok "UPGRADING.md gives the close's record check to a session that may not run the new script" || bad "UPGRADING.md sends an upgrade from 0.5.0 or earlier to a script it may not run"
 grep -qF 'past or within 5,000 bytes of' "$ROOT/UPGRADING.md" && ok "and offers a new figure before the next entry warns" || bad "UPGRADING.md offers no new figure to a project a few bytes under its own"

@@ -24,13 +24,13 @@ What changed in each release, written for the person deciding whether to do it n
 - Converting an older record also sees a log written as a list, sessions numbered `4.2`, and your own scripts that open the old files.
 - The list of lanes keeps a lane that was merged but never closed.
 - Session `4.10` is newer than `4.9`, and with lanes on the session after `14.2` is `15`.
-- `AGENTS.md` tells a tool that didn't load your project's files to read them.
-- When git stops partway, `tasks.py` says it couldn't run. It could say yes instead, even to work that should go back to its worker.
-- A task that names a whole folder under `touches` can be claimed. It was refused whenever the folder was already there.
+- `AGENTS.md` no longer says that your tool can't load files by itself.
 
-**Why it's worth it.** The checks at the start are only worth having if you don't wait for them. They grew slower as a project grew, so the projects with the most to protect waited longest. And a check that stays quiet when git itself fails is worse than none: one could, and now says it couldn't run.
+**Why it's worth it.** The checks at the start are only worth having if you don't wait for them. They grew slower as a project grew, so the projects with the most to protect waited longest. And a check that stays quiet when git itself fails is worse than none: some could, and now say they couldn't run.
 
 **What it costs.** One upgrade run, and a short one from 0.5.1: no new file arrives, and nothing in your own files changes. One line of yours goes a little out of date: a note near the top of `allostatik/project-instructions.md` says the five drift-checks live in `allostatik/workflow.md`, and three of them are now written out in `allostatik/routines/stamps.md`. It still leads there, since `workflow.md` points at the new place; updating yours is up to you. If what a session reads at its start is past the figure your project records, or within 5,000 bytes of it, your AI offers a new figure, and that change is yours to make. Coming from 0.5.0 or earlier, the entries below apply too.
+
+**If you took either of the two extra files offered with lanes,** `tasks.py` or the GitHub workflow `allostatik-guard.yml`, the upgrade leaves yours as it is, since it is your own. Both are mended in this release. When git stopped partway, the old script could pass work that should go back, and the old workflow could skip its check and still show green. The script also refused a task that names a whole folder already there. To get the repairs, ask your AI once the upgrade is done: *Show me how my `tasks.py` and `allostatik-guard.yml` differ from the ones in Allostatik `v0.5.2`, and change mine only on my yes.*
 
 **To upgrade:** commit and push your project, then paste this to your AI: *Upgrade this project to Allostatik `v0.5.2` — run the upgrade routine under `allostatik/workflow.md` → Upgrade contract, target tag `v0.5.2`.*
 

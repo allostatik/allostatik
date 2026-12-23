@@ -59,7 +59,8 @@ Project reference material lives in `allostatik/knowledge/` (project-scope Layer
     allostatik/project-instructions.md \
     allostatik/plan.md \
     allostatik/workflow.md \
-    allostatik/routines/*.md \
+    allostatik/routines/close.md \
+    allostatik/routines/stamps.md \
     <additional-canonical-files> ; do
     echo "===== FILE: $f ====="
     cat "$f"

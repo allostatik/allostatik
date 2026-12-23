@@ -1782,7 +1782,7 @@ has "$(step 5)" -F "any check step 3's script could not run" && has "$(step 5)" 
 has "$(step 5)" -F 'the two hashes in drift-check 5' && ok "and the two hashes no script can take of itself (S2)" || bad "open step 5 does not send the AI to the two hand hashes"
 has "$(step 4)" -F '120,000 bytes for an index' && has "$(step 4)" 'records a new one' && ok "open step 4 holds what the index and start rules cite it for (N7)" || bad "the index and start rules cite open step 4, which does not hold them"
 has "$(step 2)" -F "is step 3's check" && ok "open step 2 names the step that reads a skipped close (N7)" || bad "open step 2 names the wrong step for a skipped close"
-has "$(step 3)" -F 'yours to backfill (drift-check 4)' && ok "open step 3 gives a skipped close's record to the AI, as drift-check 4 does (N8)" || bad "open step 3 and drift-check 4 give the backfill two owners"
+has "$(step 3)" -F 'yours to backfill, once the user says that session is over (drift-check 4)' && ok "open step 3 gives a skipped close's record to the AI once the user says it is over, as drift-check 4 does (N8)" || bad "open step 3 and drift-check 4 give the backfill two owners"
 J="$WORK/said"; rm -rf "$J"; mkdir -p "$J"; cp -R "$BP/." "$J/"; git -C "$J" init -q
 has "$(step 3)" -F 'STEP-BLOCKED open 3/7 <the check and what is missing, no path>' && ( cd "$J" && sh "$LGS" STEP-BLOCKED open 3/7 clean, no state-check.sh here ) >/dev/null 2>&1 \
   && ok "the blocked line open step 3 asks for is one ledger.sh takes (N7)" || bad "open step 3 asks for a blocked line ledger.sh refuses, or no longer asks for one"
@@ -1867,17 +1867,22 @@ has "$park" -F "Park only what rule 1 of the project's own contract lists." && h
   && ok "an upgrade parks what the installed contract lists, reads the rest at the tag, and asks nothing for it" || bad "UPGRADING.md parks, or asks to park, what the installed contract does not list"
 has "$(grep 'invisible-character tripwire' "$ROOT/UPGRADING.md")" -F 'the region files, parked or not' && ok "and scans a file it did not park as it scans the others" || bad "UPGRADING.md leaves a reference that was not parked unscanned"
 other="$(awk '/^- [*][*]The other session/ { f = 1 } /^- [*][*]The commit/ { f = 0 } f' "$ROOT/UPGRADING.md")"
-printf 'OPENED s1 2026-01-01\nCLOSED s1\nOPENED s2 2026-01-02 a\nCLOSED s2 2026-01-02 10:00\nREOPENED s2 2026-01-02 11:00 a\nOPENED s3 2026-01-03 09:00 a\nSTEP upgrade 1/5 x\nOPENED s4 2026-01-04 09:00 a\nCLOSED s4 2026-01-04 10:00\n' > "$WORK/led.md"
-list="$(sed -n "s/^ *\(awk '.*\) allostatik\/session-ledger.md$/\1/p" <<<"$other")"   # the command as the page gives it, run
-left="$({ [ -z "$list" ] || eval "$list \"\$WORK/led.md\""; } 2>&1 | cut -d' ' -f1-7 | sort | tr '\n' '|')"
-[ "$left" = "s2 has no CLOSED after: REOPENED s2|s3 has no CLOSED after: OPENED s3|" ] && ok "the command it gives lists the sessions left open, a reopened one among them" || bad "the command UPGRADING.md gives for sessions left open prints: $left"
-has "$other" -F 'write nothing in its name' && has "$other" -F "in this session's log entry, handoff and last message" \
+printf 'OPENED s1 2026-01-01\nCLOSED s1\nOPENED s2 2026-01-02 a\nCLOSED s2 2026-01-02 10:00\nREOPENED s2 2026-01-02 11:00 a\nOPENED s3 2026-01-03 09:00 a\nSTEP upgrade 1/5 x\nOPENED s4 2026-01-04 09:00 a\nCLOSED s4 2026-01-04 10:00\nSTEP upgrade 2/5 caf\351\n' > "$WORK/led.md"   # one byte that is no text
+awk '{ printf "%s\r\n", $0 }' <<<$'OPENED s1 2026-01-01\nCLOSED s1\nOPENED s2 2026-01-02\nCLOSED s2\nREOPENED s2 2026-01-02\nOPENED s3 2026-01-03' > "$WORK/led-win.md"   # Windows line ends, and the short forms
+list="$(sed -n "s/^ *\(LC_ALL=C awk '.*\) allostatik\/session-ledger.md$/\1/p" <<<"$other")"   # the command as the page gives it, run
+lefts="s2 has no CLOSED after: REOPENED s2|s3 has no CLOSED after: OPENED s3|"
+for l in led led-win; do
+  left="$({ [ -z "$list" ] || LC_ALL=en_US.UTF-8 eval "$list \"\$WORK/$l.md\""; } 2>&1 | cut -d' ' -f1-7 | sort | tr '\n' '|')"
+  [ "$left" = "$lefts" ] && ok "the command it gives lists the sessions left open, a reopened one among them ($l)" || bad "the command UPGRADING.md gives for sessions left open prints, on $l: $left"
+done
+has "$other" -F 'write nothing in its name' && has "$other" -F "in this session's log entry, handoff and last message" && has "$other" -F "after step 5's commit, never inside the upgrade" \
   && ok "an upgrade names every session left open, and writes nothing in its name unasked" || bad "UPGRADING.md lets a session left open go quiet, or be closed for it"
-has "$(grep '^4[.] [*][*]Session-log' "$BP/allostatik/routines/stamps.md")" -F 'Ask the user whether it is over, and write nothing in its name until they say so' && ok "and so does drift-check 4, at any open" || bad "drift-check 4 backfills a session that may still be working"
+has "$(grep '^Run the project.s drift-check' "$ROOT/UPGRADING.md")" -F 'into the log entry, word for word, whether or not anyone is there to answer' && ok "an upgrade's close moves the plan's old sections with nobody there too, and asks after" || bad "UPGRADING.md holds the plan's old sections back until someone answers"
+has "$(grep '^4[.] [*][*]Session-log' "$BP/allostatik/routines/stamps.md")" -F 'Ask the user whether it is over, in the same turn as the goal (open step 6), and write nothing in its name until they say so' && ok "and so does drift-check 4, at any open" || bad "drift-check 4 backfills a session that may still be working"
 grep -qF 'write `log.md` and `decisions.md` in it for `log/` and `decisions/`' "$ROOT/UPGRADING.md" && ok "the pointer an upgrade offers names the files the project has" || bad "UPGRADING.md offers a files-shape project a pointer to folders it lacks"
-grep -qF 'allostatik/routines/*.md' "$BP/allostatik/project-instructions.md" && grep -qF 'allostatik/routines/*.md' "$BP/$P1" && ok "both paste commands bring the routine files" || bad "a paste command leaves the close out"
+grep -q '^ *allostatik/routines/close.md ' "$BP/allostatik/project-instructions.md" && grep -q '^ *allostatik/routines/stamps.md ' "$BP/allostatik/project-instructions.md" && grep -qF 'allostatik/routines/*.md' "$BP/$P1" && ok "both paste commands bring the close and the checks" || bad "a paste command leaves the close out"
 entries="$(grep '^    - [*][*]The entries shape:' "$BP/allostatik/routines/close.md")"
-has "$entries" -F "Write nothing in that session's name" && has "$entries" -F 'check-entries.sh written-once <commit>` with the commit on this session' \
+has "$entries" -F "write nothing in that session's name" && has "$entries" -F 'If that is this one, put right what it fails' && has "$entries" -F 'line since it last closed' \
   && ok "a close whose check read another session leaves that one's record alone, and checks its own" || bad "close step 4 sends a session to put right another one's missing entry"
 runs="$(grep '^[*][*]What this session runs' "$ROOT/UPGRADING.md")"
 has "$runs" -F 'do not run `session-check.sh close`' && has "$runs" -F 'check-entries.sh written-once <commit>`' && ok "UPGRADING.md gives the close's record check to a session that may not run the new script" || bad "UPGRADING.md sends an upgrade from 0.5.0 or earlier to a script it may not run"

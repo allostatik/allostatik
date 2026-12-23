@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-check-entries v0.5.2 sha256:424f0dab0208
+# BEGIN allostatik-check-entries v0.5.2 sha256:f95312739f1f
 # check-entries.sh -- checks on a record kept as one file per entry (D367, D372, D373).
 # Run from the project root:  sh allostatik/scripts/check-entries.sh MODE [ARGS]
 #
@@ -201,7 +201,7 @@ fresh() {
     CLOSED*) echo "skipped close: the ledger closed $n, and there is no $A/log/$n-outcomes.md"; exit 1 ;;
     REOPENED*) echo "skipped close: the ledger reopened $n and has no CLOSED after it (unless $n is the session running now, between its reopen and its second close)"; exit 1 ;;
     *1) # its entry is written, so nothing of the record is lost, and it may be the session running now: said, never a failure
-      echo "note: the ledger opened $n and has no CLOSED after it, though its entry is written. Unless $n is the session running now, finish its close (routines/close.md, from step 3), then run sh $A/scripts/ledger.sh CLOSED $n"; exit 0 ;;
+      echo "note: the ledger opened $n and has no CLOSED after it, though its entry is written. Unless $n is the session running now, ask the user whether it is over, and once they say so finish its close (routines/close.md, from step 3), then run sh $A/scripts/ledger.sh CLOSED $n"; exit 0 ;;
     *) echo "skipped close: the ledger opened $n and has no CLOSED after it, and no entry of its own, and the newest log entry is $shown (unless $n is the session running now and has not written its entry yet)"; exit 1 ;;
   esac
 }

@@ -1,4 +1,4 @@
-<!-- BEGIN allostatik-lanes-routine v0.5.2 sha256:2cb0671f6074 -->
+<!-- BEGIN allostatik-lanes-routine v0.5.2 sha256:628228d2a780 -->
 # The lane routine
 
 Read only by a project that has lanes on: one that holds `allostatik/scripts/lanes.sh`. Part 1 of `workflow.md` points here, a paragraph at a time, from each place a lane changes a step. Its last two sections are for a worker, and for the sitting that merges a worker's work.
@@ -23,7 +23,7 @@ Read only by a project that has lanes on: one that holds `allostatik/scripts/lan
 
 **The push.** In a project with lanes no session pushes the main branch: the lane close above runs the close's *Commit, push, confirm*. When that step resolves a refused push by pulling first, a lane sitting then checks again. A sitting that must end with a push still owed runs `sh allostatik/scripts/ledger.sh PUSH-OWED <repo> <branch>` in its folder, which writes the line to its lane file, and the open's list shows the line until the lane's next claim.
 
-**The wait for the merge.** The lane reaches the main branch only through the project's review, never through its own close. The session lane's close hands its branch to that review and waits for the user's merge, as a close without lanes waits for its push: until the merge, the next open reads a main branch without this sitting's work. If the user puts the merge off, the close runs `sh allostatik/scripts/ledger.sh MERGE-OWED <sitting>` in the sitting's folder, which writes the line to the lane file with the clock read, commits and pushes it, and the next open brings it to them first.
+**The wait for the merge.** The lane reaches the main branch only through the project's review, never through its own close. The session lane's close hands its branch to that review and waits for the user's merge, as a close without lanes waits for its push: until the merge, the next open reads a main branch without this sitting's work. If the user puts the merge off, the close runs `sh allostatik/scripts/ledger.sh MERGE-OWED <sitting>` in the sitting's folder, which writes the line to the lane file with the clock read. The close then commits and pushes that file, and the next open brings the merge to them first.
 
 **The last steps.** Last, once the merge is made or put off, in the main checkout, the session fetches, fast-forwards the main branch where it is only behind, removes its own folder (`git worktree remove`), runs `state-check.sh`, and writes the handoff there. Removing a folder, a worker's too, deletes the files git ignores there without a word: first show the user each one that changed, and copy back what they keep. The folder goes before the check, because a folder whose lane has ended reads as dirt. A re-paste owed for a file this sitting edited is handed over here, once the merge has brought the file to the main checkout.
 

@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-session-check v0.5.1 sha256:9702de2d30cb
+# BEGIN allostatik-session-check v0.5.1 sha256:a6849f4d4bc8
 # session-check.sh -- the open's and the close's mechanical checks, run as one, so their output
 # stays out of the session's context unless one fails. Run from the project root:
 #
@@ -403,6 +403,8 @@ on_disk() { for d in $RECORD; do [ ! -d "$d" ] || find -H "$d" -type f -name '*.
 others() { LC_ALL=C awk -v own="$WHO-" '{ b = $0; sub(/.*\//, "", b) } b ~ /\.md"?$/ && b !~ /^README\.md/ && index(b, own) != 1 { n++ } END { print n + 0 }'; }   # how many paths are not named for this session
 has_entry() { for f in "$A/log/$1"-outcomes*.md; do [ -f "$f" ] && [ ! -L "$f" ] && LC_ALL=C grep -q '[^[:space:]]' "$f" && return 0; done; return 1; }   # an empty file, or a link, is no entry
 
+git_died() { printf '%s\n' "$1" | grep -Eq '^(fatal|error): '; }   # a check that passed while git said this read only part: scripts from before 0.5.2 let it by
+
 unclaimed() {   # 0: no lane is claimed yet; 1: one is; 2: git did not say, and its words are in WHY. lane_claimed reads a
                 # git that failed as no claim, so each branch it reads is read here too, and then it is asked again.
   ! lane_claimed || return 1
@@ -417,7 +419,8 @@ unclaimed() {   # 0: no lane is claimed yet; 1: one is; 2: git did not say, and 
 
 c_lane() {   # NAME: a sitting's close, in its own folder on lane/NAME
   out=$(sh "$S/lanes.sh" check "$1" 2>&1)
-  case $? in 0) info "$out" ;; 1) report FAIL lane-check "$out" ;; *) report CANNOT lane-check "$out" ;; esac   # what it lists on a pass is the sitting's to read
+  rc=$?; [ $rc != 0 ] || ! git_died "$out" || rc=2
+  case $rc in 0) info "$out" ;; 1) report FAIL lane-check "$out" ;; *) report CANNOT lane-check "$out" ;; esac   # what it lists on a pass is the sitting's to read
   st=$(tr -d '\r' < "$A/lanes/$1.md" 2>/dev/null | grep -E '^(claimed|resumed|ended|released) ' | tail -n 1)
   case "$st" in
     claimed\ *|resumed\ *) ;;
@@ -447,7 +450,7 @@ c_written_once() {   # COMMIT, the one the session started from, or nothing wher
   fi
   out=$(sh "$S/check-entries.sh" written-once "$1" 2>&1)
   case $? in
-    0) case "$out" in *fatal:*|*error:*) report CANNOT written-once "$out"; return ;; esac ;;   # it says nothing when it passes
+    0) ! git_died "$out" || { report CANNOT written-once "$out"; return; } ;;
     1) report FAIL written-once "$out"; return ;;
     *) report CANNOT written-once "$out"; return ;;
   esac

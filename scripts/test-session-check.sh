@@ -474,6 +474,9 @@ base2 gfold; printf 'OPENED s1 2026-01-01 10:00\n' > "$P/$LGc"; git -C "$P" rm -
 base2 gfhide; git -C "$P" update-index --skip-worktree allostatik/decisions/s0-old.md; echo changed >> "$P/allostatik/decisions/s0-old.md"; sweep "nor one under a hide bit"
 base2 gflane; cp -R "$LN/." "$P/"; echo .claude/worktrees/ >> "$P/.gitignore"; settle "$P"; ( cd "$P" && sh allostatik/scripts/lanes.sh claim alpha alpha-1 ) >/dev/null 2>&1
 sweep "nor, once a lane is claimed, a close run in the main checkout"
+P=$P/.claude/worktrees/alpha-1; echo entry > "$P/allostatik/log/alpha-1-outcomes.md"; git -C "$P" add -A; git -C "$P" commit -q -m work
+awk 'NR == 2 { print; print "echo \"fatal: made to fail\" >&2; exit 0"; next } { print }' "$P/allostatik/scripts/lanes.sh" > "$BASE/w" && cp "$BASE/w" "$P/allostatik/scripts/lanes.sh"; run close
+expect "nor does a lane's end check that passed while git died" 2 '^CANNOT CHECK lane-check:' 'fatal: made to fail'
 
 echo "-- text that is someone else's: a file or a branch can come from anyone (0.5.1)"
 lay hname; cp -R "$LN/." "$P/"; printf 'OPENED s4;touch${IFS}MARKER;echo 2026-01-01 10:00 abc1234\n' > "$P/allostatik/session-ledger.md"; settle "$P"; run open

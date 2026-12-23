@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-build-index v0.5.2 sha256:bb8e8b9b5552
+# BEGIN allostatik-build-index v0.5.2 sha256:dd6b5642c431
 # build-index.sh -- the record's index, built at the start of every session and never saved (D374).
 #
 # Why built and not saved: when every entry is its own file, a saved index goes stale the
@@ -51,7 +51,8 @@ fail() { echo "build-index: a step failed, so this index is not whole. Do not re
 
 # One byte that is no text where this runs, an e-acute from an old editor in a UTF-8 shell say, stops macOS's awk and
 # its sort. Such a record is read again by bytes, and only such a one: read so, a line's place, a letter's case and
-# what 40 characters are can differ, and a record that reads here must keep the index it has (s188).
+# what 40 characters are can differ, and a record that reads here must keep the index it has (s188). Each call
+# names its files: given a pipe, the second reading would find only what the first left.
 awk() { if o=$(command awk "$@" 2>/dev/null); then echo "$o"; else LC_ALL=C command awk "$@"; fi; }   # whole or not at all: half a reading is never printed
 
 # How a step is handed a folder's files. Adding each name to "$@" copies the whole list every time, and on a

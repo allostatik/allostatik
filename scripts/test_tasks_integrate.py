@@ -464,6 +464,9 @@ d = approved(); git(d, "update-ref", "refs/remotes/origin/main", "main"); git(d,
 write(d, TF, read(d, TF).replace("state: queued", "state: claimed")); commit(d, "claimed on the lane"); git(d, "update-ref", "refs/remotes/origin/lane/beta", "lane/beta"); on(d, "main")
 stops("X16 --ready for a task a pushed lane holds", d, ["--ready", "a"], "claimed in lane beta")
 stops("X17 the list, with a task a pushed lane holds", d, [], "**claimed in lane beta**")
+# A submodule in touches, added since as-of, whose commit this repository happens to hold, so that git shows it.
+d = approved(touches="a.txt, sub"); git(d, "update-index", "--add", "--cacheinfo", "160000,%s,sub" % git(d, "rev-parse", "HEAD")); git(d, "commit", "-qm", "a submodule"); os.makedirs(os.path.join(d, "sub"))
+stops("X22 --claim where a submodule in touches was added since as-of", d, ["--claim", "a"], "changed since as-of")
 # A project kept in a folder inside its repository: each mode refuses it before it reads a file.
 d = approved(); shutil.rmtree(os.path.join(d, ".git")); u = tempfile.mkdtemp(); atexit.register(shutil.rmtree, u, True)
 shutil.copytree(d, os.path.join(u, "in")); git(u, "init", "-q", "-b", "main"); git(u, "config", "user.email", "t@t"); git(u, "config", "user.name", "t"); commit(u, "all")

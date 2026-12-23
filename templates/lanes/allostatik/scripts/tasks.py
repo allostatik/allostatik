@@ -575,7 +575,8 @@ def file_at(rev, path):
     if code == 0: return out
     if path.startswith(("./", "../")) and os.path.normpath(path).split("/")[0] == "..": return None   # above the repository
     if git("rev-parse", "--verify", "--quiet", at, answers=(0, 1))[0] == 1: return None
-    if git("ls-tree", rev, "--", path)[1].startswith("160000 "): return None   # a submodule: a commit of another repository
+    sub = git("ls-tree", rev, "--", path)[1].split()
+    if sub[:1] == ["160000"] and not is_commit(sub[2]): return None   # a submodule: a commit of another repository
     no_answer("show", code, err)
 
 def moved(a, b, t):

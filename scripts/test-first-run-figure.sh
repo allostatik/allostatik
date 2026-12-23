@@ -2,7 +2,8 @@
 # test-first-run-figure.sh — a new project records its own start figure at first run (first-run.md, step 4), and a
 # project that did so is not warned while its first ten entries are written. The room is read from the page, so the
 # page and this test cannot part. Each project is made up, laid by init.sh with a bare remote of its own, and its
-# slots are filled as first run fills them; each of the ten entries is a session, opened, logged and closed.
+# slots are filled as first run fills them; each of the ten entries is a session, opened, logged and closed. One project
+# runs the open after each entry; the others run it after the last, when the start is longest, to keep this short.
 # POSIX sh; needs git and a sha256 tool. Run: sh scripts/test-first-run-figure.sh
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -64,11 +65,13 @@ entry() {
     *) printf '| **Choice %s: the hives by the wall are weighed on Sunday after ten, and the number goes in the same place each time** | Sunday | Someone is always there then |\n' "$1" > "$P/allostatik/decisions/s$2-the-hives-by-the-wall-are-weighed-on-sundays-$1.md" ;;
   esac
 }
-ten() {
-  close 1; WARNS=''; ODD=''; from=$(count); i=1
-  while [ $i -le 10 ]; do
+ten() {   # each | last [HOW-MANY]
+  many=${2:-10}; close 1; WARNS=''; ODD=''; from=$(count); i=1
+  while [ $i -le "$many" ]; do
     s=$((i + 1)); ( cd "$P" && sh allostatik/scripts/ledger.sh OPENED "s$s" ) >/dev/null
-    entry $i $s; close $s; open
+    entry $i $s; close $s
+    [ "$1" = each ] || [ $i = "$many" ] || { i=$((i + 1)); continue; }
+    open
     ! printf '%s\n' "$OUT" | grep -q '^WARN start' || WARNS="$WARNS $i"
     [ "$RC" = 0 ] && ! printf '%s\n' "$OUT" | grep -v '^WARN start' | grep -qE '^(WARN|FAIL|CANNOT)' || ODD="$ODD $i: $OUT"
     i=$((i + 1))
@@ -81,19 +84,19 @@ quiet_ten() {   # CASE
 
 echo "-- ten entries, one a session, and the open run after each"
 lay ordinary ordinary; record; case $(start) in *'at or under'*) ok "the figure written, the script says at or under" ;; *) bad "the figure written, the script says: $(start)" ;; esac
-ten; quiet_ten "an ordinary project is not warned while its first ten entries are written"
-lay exact ordinary; write_figure "$(count)"; ten
-[ "$WARNS" = " 1 2 3 4 5 6 7 8 9 10" ] && ok "with no room added it would be warned from the first, so this test can fail" || bad "with no room added, the open warned after:${WARNS:- none}"
-lay short short; record; ten; quiet_ten "nor is a project whose filled files are short"
+ten each; quiet_ten "an ordinary project is not warned while its first ten entries are written"
+lay exact ordinary; write_figure "$(count)"; ten each 1
+[ "$WARNS" = " 1" ] && ok "with no room added it would be warned at the first, so this test can fail" || bad "with no room added, the open warned after:${WARNS:- none}"
+lay short short; record; ten last; quiet_ten "nor is a project whose filled files are short"
 lay long long; case $(start) in *'grown past'*) ok "a project whose filled files are long is past the template's figure at once" ;; *) bad "the long fixture is not past the template's figure: $(start)" ;; esac
-record; ten; quiet_ten "and is not warned either, once it records its own"
+record; ten last; quiet_ten "and is not warned either, once it records its own"
 
 echo "-- a project that had a CLAUDE.md of its own"
 lay own ordinary own
 case $(start) in *' and the 0 files it loads '*) ok "until the block is in, the script counts no file the pointer loads, and says so" ;; *) bad "before the block is in: $(start)" ;; esac
 early=$(count); sed -n '/^<!-- BEGIN allostatik/,/^<!-- END allostatik/p' "$P/allostatik/CLAUDE.md.allostatik-block" >> "$P/CLAUDE.md"
 [ $(( (early + room + 999) / 1000 * 1000 )) -lt "$(count)" ] && ok "so a figure taken then would warn at every open" || bad "the count before the block ($early) is not short of the one after"
-record; ten; quiet_ten "taken after the block, it is not warned while ten entries are written"
+record; ten last; quiet_ten "taken after the block, it is not warned while ten entries are written"
 
 echo "-- growth nobody meant is still caught"
 lay import ordinary; record; close 1; printf '\n@allostatik/routines/close.md\n' >> "$P/CLAUDE.md"; settle import; open

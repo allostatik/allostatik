@@ -8,23 +8,24 @@ What changed in each release, written for the person deciding whether to do it n
 
 **What's new**
 
-- **A long record no longer slows the start.** Building the list of your decisions and observations took longer with every session you had closed. On a project with about 2,000 small files of history it went from about half a minute to about a second.
+- **A long record no longer slows the start.** Building the list of your decisions and observations took longer with every session you had closed. On a project with about 2,000 small files of history it now takes less than a tenth of the time.
 - **The end of a session is checked by the script too.** One command looks for the session's log entry, and for any earlier entry that was changed by mistake. Before, your AI ran those checks one by one.
 - **A check that broke halfway never says OK.** If git or one of the small tools a check uses stopped in the middle, some checks could still pass. One odd character in your `CLAUDE.md` was enough to hide a broken line after it. They now say the check couldn't run.
 - **The start reads a little less.** How to check by hand what the script already checks now sits in a file your AI opens only when a check fails.
 - **A folder of your own stays yours.** A project on the three older record files can keep a folder of its own named `decisions/`. It used to read as a conversion left half done, and stopped every session.
 - **Your AI reads what a pull brought.** When the start of a session pulls newer instructions, your AI reads the new ones before it goes on, not the ones it had loaded.
 - **A session that can't reach your files asks for them.** The block you paste into your project's instructions could lead your AI to take unreadable files for missing ones, and offer to set your project up again. If you pasted the old block, the upgrade offers you the new one.
-- **Room to grow.** A new project records its own figure for how much is read at the start, with space for its first entries, so it isn't warned after the first decision.
+- **A new project starts without false alarms.** Setup notes when your project is kept only on your computer, which used to fail its first check. It saves its work before the test conversation, and tells you what that conversation will say. It records how much is read at the start with room to grow, so your first decision sets off no warning.
 - **An upgrade looks for old names in your own files.** When a step moves or gets a new name, your AI shows you each line of yours that still uses the old one. You decide what to do with it.
 - **Converting an older record misses less.** The page now sees a log written as a list and sessions numbered `4.2`. It asks about a script of yours that still opens the old files, and a folder of yours moves out of the way first.
 - **A lane's folder says what it lacks.** It holds only committed files, so your AI now offers to copy in what your project needs and git ignores, such as `.env`.
 - **The list of lanes shows one that was never closed.** A lane whose work was merged while a session still held it dropped off the list. It now stays there until its close.
+- **One dead session no longer blocks lanes.** Turning lanes on used to stop for good where an old session had never closed. Your AI now asks you whether it is over.
 - **Session numbers with a dot count right.** Session `4.10` is newer than `4.9`, and with lanes on the session after `14.2` is `15`.
 
 **Why it's worth it.** The checks at the start are only worth having if you don't wait for them. They grew slower as a project grew, so the projects with the most to protect waited longest. And a check that stays quiet when git itself fails is worse than none: one could, and now says it couldn't run.
 
-**What it costs.** One upgrade run, and a short one from 0.5.1: no new file arrives, and nothing in your own files changes. If the figure your project records for its start has no room left, your AI offers a new one, and that change is yours to make. Coming from 0.5.0 or earlier, the entries below apply too.
+**What it costs.** One upgrade run, and a short one from 0.5.1: no new file arrives, and nothing in your own files changes. One line of yours goes a little out of date: a note near the top of `allostatik/project-instructions.md` says the five drift-checks live in `allostatik/workflow.md`, and three of them are now written out in `allostatik/routines/stamps.md`. It still leads there, since `workflow.md` points at the new place; updating yours is up to you. If what a session reads at its start is past the figure your project records, or within 5,000 bytes of it, your AI offers a new figure, and that change is yours to make. Coming from 0.5.0 or earlier, the entries below apply too.
 
 **To upgrade:** commit and push your project, then paste this to your AI: *Upgrade this project to Allostatik `v0.5.2` — run the upgrade routine under `allostatik/workflow.md` → Upgrade contract, target tag `v0.5.2`.*
 

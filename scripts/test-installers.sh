@@ -1851,6 +1851,23 @@ done
 lanes1="$(awk '/^[*][*]1[.] Check the project is ready/ { f = 1 } /^[*][*]2[.] / { f = 0 } f' "$ROOT/LANES.md")"
 has "$lanes1" -F 'ask the user whether it is over' && has "$lanes1" -F 'A live one closes first' && ok "LANES.md, step 1, has a way past a session that died, and none past a live one" || bad "LANES.md, step 1, stops for good on a session that died, or lets a live one by"
 
+# Case 43 (0.5.2, s188): the suites the release brings, and what holds only once its parts are together.
+say ""
+say "case 43: a long record, a first figure, a conversion, and a folder of the project's own (0.5.2)"
+for t in test-long-record.sh test-first-run-figure.sh test-converting.sh; do
+  if out="$(sh "$ROOT/scripts/$t" 2>&1)" && has "$(tail -1 <<<"$out")" 'failed: 0$'; then ok "$t: $(tail -1 <<<"$out")"; else bad "$t failed"; grep -E 'FAIL|passed:' <<<"$out" | tail -8; fi
+done
+grep -qF 'plus 5,000, rounded up to a thousand' "$ROOT/UPGRADING.md" && grep -qF 'add 5,000 to the total it prints, round that up to the next thousand' "$BP/allostatik/routines/first-run.md" \
+  && ok "a first run and an upgrade give the start the same room" || bad "first-run.md and UPGRADING.md give the start's figure by two rules"
+J="$WORK/own"; rm -rf "$J"; mkdir -p "$J"; cp -R "$BP/." "$J/"; git -C "$J" init -q
+rm -rf "$J/allostatik/decisions" "$J/allostatik/observations" "$J/allostatik/changes" "$J/allostatik/log"; mkdir "$J/allostatik/decisions"
+printf '# Why\n' > "$J/allostatik/decisions/2026-01-02_Why_South.md"; for f in decisions observations log; do printf '# %s\n' "$f" > "$J/allostatik/$f.md"; done
+( cd "$J" && sh allostatik/scripts/check-entries.sh shape ) >/dev/null 2>&1 && ok "a decisions/ folder of the project's own passes check-entries.sh shape" || bad "a project's own decisions/ folder reads as a half-done conversion"
+has "$( ( cd "$J" && sh allostatik/scripts/session-check.sh open ) 2>&1 )" '^FAIL record' && bad "and stops the open" || ok "and does not stop the open"
+cp "$BP/allostatik/decisions/README.md" "$J/allostatik/decisions/README.md"
+( cd "$J" && sh allostatik/scripts/check-entries.sh shape ) >/dev/null 2>&1 && bad "a folder with the placed rules passes beside the old files" || ok "one with the placed rules beside the old files is still refused"
+grep -qF 'run `sh allostatik/scripts/session-check.sh close`' "$BP/allostatik/routines/close.md" && ok "close step 4 runs the script Part 1 says it does" || bad "close step 4 and Part 1's Checking bullet name different checks"
+
 SUMMARY=yes
 say "passed: $PASS  failed: $FAIL"
 [ "$FAIL" -eq 0 ]

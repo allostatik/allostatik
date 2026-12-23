@@ -10,6 +10,7 @@ What changed in each release, written for the person deciding whether to do it n
 
 - **A long record no longer slows the start.** Building the list of your decisions and observations took longer with every session you had closed. On a project with about 2,000 small files of history it went from about half a minute to about a second.
 - **The end of a session is checked by the script too.** One command looks for the session's log entry, and for any earlier entry that was changed by mistake. Before, your AI ran those checks one by one.
+- **A check that broke halfway never says OK.** If git or one of the small tools a check uses stopped in the middle, some checks could still pass. One odd character in your `CLAUDE.md` was enough to hide a broken line after it. They now say the check couldn't run.
 - **A folder of your own stays yours.** A project on the three older record files can keep a folder of its own named `decisions/`. It used to read as a conversion left half done, and stopped every session.
 - **Your AI reads what a pull brought.** When the start of a session pulls newer instructions, your AI reads the new ones before it goes on, not the ones it had loaded.
 - **A session that can't reach your files asks for them.** The block you paste into your project's instructions could lead your AI to take unreadable files for missing ones, and offer to set your project up again. If you pasted the old block, the upgrade offers you the new one.

@@ -294,6 +294,12 @@ p = tasks(d, "--verify", "a")
 case("O9 task/a here and worktree-a only on origin: not verified, naming both",
      p.returncode == 1 and "both task/a and worktree-a exist" in p.stdout, out(p))
 
+# V14. A task's branch that shares no commit with main: git will not merge the two, and that is said.
+d = worked(); git(d, "checkout", "-q", "--orphan", "alone", "worktree-a"); commit(d, "alone"); git(d, "branch", "-q", "-M", "worktree-a"); git(d, "checkout", "-q", "main")
+p = tasks(d, "--verify", "a")
+case("V14 a branch that shares no commit with main: refused, saying the trial merge could not run",
+     p.returncode == 2 and "the trial merge could not run" in p.stderr, out(p))
+
 # O7. A refusal after the judging line comes after it in one log, as the guard's is: the worker's copy
 # names a parent lane this copy has no branch for.
 d = approved(); c = with_origin(d)
@@ -340,6 +346,11 @@ case("D4 a check failing on main: not done, nothing written", p.returncode == 1 
 d, _ = in_review(); git(d, "merge", "-q", "--no-ff", "-m", "m", "task/a"); git(d, "checkout", "-q", "-b", "elsewhere")
 p = tasks(d, "--done", "a")
 case("D5 --done off main refuses", p.returncode == 2 and "main" in p.stderr, out(p))
+
+# D6. An unsaved new file, where the user's settings hide new files from git status.
+d, _ = in_review(); git(d, "merge", "-q", "--no-ff", "-m", "m", "task/a"); git(d, "config", "status.showUntrackedFiles", "no"); write(d, "new.txt", "loose\n")
+p = tasks(d, "--done", "a")
+case("D6 an unsaved new file, and status.showUntrackedFiles=no: not done", p.returncode == 1 and "uncommitted changes" in p.stdout, out(p))
 
 # ---------- A worker started by `claude -w`: no claim, no close (s143, parallel-promote) ----------
 

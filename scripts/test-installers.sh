@@ -1862,6 +1862,16 @@ head1="$(awk '/^## / { n++ } n == 1' "$ROOT/CHANGELOG.md")"
 if has "$head1" -F 'tasks.py' || has "$head1" -F 'allostatik-guard.yml'; then has "$head1" -F 'leaves yours as it is' && ok "a changelog entry that names either file says the upgrade leaves it" || bad "the changelog promises a repair to a file no upgrade replaces"; fi
 last="$(grep '^[*][*]The last steps[.]' "$ROOT/templates/lanes/allostatik/workflow-lanes.md")"
 has "$last" -F 'deletes the files git ignores there without a word: first show the user each one that changed' && ok "the lane routine saves an ignored file the session changed before its folder goes" || bad "the lane routine removes a folder, and an ignored file changed there, without a word"
+park="$(grep '^[*][*]Park[*][*] the references' "$ROOT/UPGRADING.md")"
+has "$park" -F "Park only what rule 1 of the project's own contract lists." && has "$park" -F 'needs no yes and no question' && ! has "$park" -F 'ask once' \
+  && ok "an upgrade parks what the installed contract lists, reads the rest at the tag, and asks nothing for it" || bad "UPGRADING.md parks, or asks to park, what the installed contract does not list"
+has "$(grep 'invisible-character tripwire' "$ROOT/UPGRADING.md")" -F 'the region files, parked or not' && ok "and scans a file it did not park as it scans the others" || bad "UPGRADING.md leaves a reference that was not parked unscanned"
+other="$(grep '^- [*][*]The other session' "$ROOT/UPGRADING.md")"
+has "$other" -F 'whose last line there is `OPENED` or `REOPENED`' && has "$other" -F 'write nothing in its name' && has "$other" -F "in this session's log entry, handoff and last message" \
+  && ok "an upgrade names every session left open, and writes nothing in its name unasked" || bad "UPGRADING.md lets a session left open go quiet, or be closed for it"
+has "$(grep '^4[.] [*][*]Session-log' "$BP/allostatik/routines/stamps.md")" -F 'Ask the user whether it is over, and write nothing in its name until they say so' && ok "and so does drift-check 4, at any open" || bad "drift-check 4 backfills a session that may still be working"
+grep -qF 'write `log.md` and `decisions.md` in it for `log/` and `decisions/`' "$ROOT/UPGRADING.md" && ok "the pointer an upgrade offers names the files the project has" || bad "UPGRADING.md offers a files-shape project a pointer to folders it lacks"
+grep -qF 'allostatik/routines/*.md' "$BP/allostatik/project-instructions.md" && grep -qF 'allostatik/routines/*.md' "$BP/$P1" && ok "both paste commands bring the routine files" || bad "a paste command leaves the close out"
 runs="$(grep '^[*][*]What this session runs' "$ROOT/UPGRADING.md")"
 has "$runs" -F 'do not run `session-check.sh close`' && has "$runs" -F 'check-entries.sh written-once <commit>`' && ok "UPGRADING.md gives the close's record check to a session that may not run the new script" || bad "UPGRADING.md sends an upgrade from 0.5.0 or earlier to a script it may not run"
 grep -qF 'past or within 5,000 bytes of' "$ROOT/UPGRADING.md" && ok "and offers a new figure before the next entry warns" || bad "UPGRADING.md offers no new figure to a project a few bytes under its own"

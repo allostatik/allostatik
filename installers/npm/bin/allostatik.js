@@ -36,6 +36,17 @@ const BUNDLED_BOILERPLATE = path.join(__dirname, '..', 'templates', 'project-boi
 const REPO_TARBALL = 'https://github.com/allostatik/allostatik/archive/refs/heads/main.tar.gz';
 const FETCH_TIMEOUT_MS = 8000;
 
+// Is anything at this path, a link included, wherever it leads? existsSync follows a link, so it
+// reads one to a missing file as nothing there, and a copy would then write through it.
+function present(p) {
+  try {
+    fs.lstatSync(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Try to fetch the current templates from GitHub main. Returns the path to a
  * project-boilerplate dir on success, or null on ANY failure (offline, HTTP
@@ -163,7 +174,7 @@ async function main() {
   // the TOOL's repo (has templates/ or concepts.md), the adopter cloned the
   // tool into the project — the #1 observed setup mistake. Refuse loudly.
   const targetAllostatik = path.join(targetAbs, 'allostatik');
-  if (fs.existsSync(targetAllostatik)) {
+  if (present(targetAllostatik)) {
     const looksLikeToolRepo =
       fs.existsSync(path.join(targetAllostatik, 'templates')) ||
       fs.existsSync(path.join(targetAllostatik, 'concepts.md'));
@@ -228,7 +239,7 @@ async function main() {
   let claudeNote;
   let claudePlaced;
   const targetClaudeMd = path.join(targetAbs, 'CLAUDE.md');
-  if (fs.existsSync(targetClaudeMd)) {
+  if (present(targetClaudeMd)) {
     fs.copyFileSync(
       path.join(boilerplate, 'CLAUDE.md'),
       path.join(targetAllostatik, 'CLAUDE.md.allostatik-block')
@@ -247,7 +258,7 @@ async function main() {
   let agentsNote;
   let agentsPlaced;
   const targetAgentsMd = path.join(targetAbs, 'AGENTS.md');
-  if (fs.existsSync(targetAgentsMd)) {
+  if (present(targetAgentsMd)) {
     fs.copyFileSync(
       path.join(boilerplate, 'AGENTS.md'),
       path.join(targetAllostatik, 'AGENTS.md.allostatik-block')

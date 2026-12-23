@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-lanes v0.5.0 sha256:b5352be2eb33
+# BEGIN allostatik-lanes v0.5.0 sha256:f4ec4e70b57d
 # lanes.sh — the lane steps. Several sessions work one
 # project at once, each in its own lane, and none waits on another's close. A lane is a branch,
 # lane/NAME, and a file, allostatik/lanes/NAME.md, that only that lane writes.
@@ -76,6 +76,7 @@ MAIN=main
 SL=session                         # the session lane, the everyday sessions' lane
 TAB=$(printf '\t')
 g() { git --no-optional-locks -c core.quotePath=false "$@"; }
+echo() { printf '%s\n' "$*"; }   # sh's own turns a \n in a file's text into a new line, which would read as this script's
 usage() { echo "usage: sh $A/scripts/lanes.sh claim LANE SITTING | next LANE | resume LANE SITTING.N | end LANE SITTING | reopen LANE SITTING | release LANE WHO REASON | list | check LANE | child PARENT CHILD SITTING | merge CHILD" >&2; exit 2; }
 die() { echo "$*" >&2; exit 1; }
 now() { date '+%Y-%m-%d %H:%M'; }
@@ -205,14 +206,18 @@ to_lane() {
 }
 
 # Append line $2 to lane $1's file and commit that file alone, with message $3.
+own_file() {   # git carries links: one at a lane's file, or its folder, would have a step write outside the project
+  [ ! -L "$1" ] && [ ! -L "$A/lanes" ] || die "lanes: $1 is a link, or its folder is, and a lane file is the project's own. Nothing written"
+}
 trail() {
-  f=$(lf "$1")
+  f=$(lf "$1"); own_file "$f"
   if [ -s "$f" ] && [ -n "$(tail -c 1 "$f")" ]; then echo >> "$f"; fi
   printf '%s\n' "$2" >> "$f"
   g add -- "$f" && g commit -q -m "$3" -- "$f" || die "lanes: could not commit $f"
 }
 
 new_file() {   # $1 lane, $2 parent
+  own_file "$(lf "$1")"
   mkdir -p "$A/lanes" && printf 'name: %s\nparent: %s\n\n' "$1" "$2" > "$(lf "$1")"
 }
 

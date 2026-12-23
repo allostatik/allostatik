@@ -3,8 +3,8 @@
 Allostatik ships files, not a service. Nothing runs in the background on your machine, and there is no server to attack. Three surfaces are worth reporting on:
 
 1. **The installers.** `init.sh`, `npx allostatik`, and `pip install allostatik` run on your machine and write into a directory you name.
-2. **The templates they place.** Those files are instructions an AI reads and acts on inside your project, so a flaw in them can become an action taken on your behalf.
-3. **What a project adds when it turns lanes on.** A shell script its sessions run. And, if you take them, a Python script and a GitHub workflow that runs on each pull request.
+2. **The templates they place.** Those files are instructions an AI reads and acts on inside your project, so a flaw in them can become an action taken on your behalf. Among them are five shell scripts your sessions run. They read your project and the repositories you list, and write one file, the session ledger. One asks each remote your listed repositories push to what it holds, and two keep a count of their runs inside `.git`.
+3. **What a project adds when it turns lanes on.** One more shell script its sessions run, which makes branches, folders and commits. And, if you take them, a Python script and a GitHub workflow that runs on each pull request.
 
 ## Reporting a vulnerability
 

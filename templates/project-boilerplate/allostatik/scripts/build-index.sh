@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-build-index v0.5.0 sha256:346bbbda7e6f
+# BEGIN allostatik-build-index v0.5.0 sha256:38805d2e6be1
 # build-index.sh -- the record's index, built at the start of every session and never saved (D374).
 #
 # Why built and not saved: when every entry is its own file, a saved index goes stale the
@@ -19,7 +19,8 @@
 #     prose says it was superseded, retired, reversed, replaced or is no longer so. Any other entry
 #     was written once and never marks itself, so a flag in its text is a quote (s152).
 #     A flag means the title alone is not safe to act on: read the entry first.
-#     An empty file prints "name · [empty file]", as awk would otherwise skip it (s152).
+#     An empty file prints "name · [empty file]", as awk would otherwise skip it (s152), and a link
+#     "name · [a link, not read]": it can point outside the project, and an entry is a file.
 #     An entry whose latest status is archived or merged is left out: archiving takes it out of
 #     what every session loads (s131, s148), and a line that holds only its name is still loaded.
 #     Its file stays in its folder, and its change files say why (s171).
@@ -40,6 +41,7 @@
 # Exit: 0 with the index printed; 2 when ROOT is not here; 1 when an awk run failed, with a line
 # on stderr, because an index cut short reads like a whole one (s170).
 
+echo() { printf '%s\n' "$*"; }   # sh's own turns a \n in a file's text into a new line, which would read as this script's
 r="${1:-allostatik}"
 [ -d "$r" ] || { echo "no $r/ here: run this from the project root, or name the record's folder" >&2; exit 2; }
 tab=$(printf '\t')
@@ -114,16 +116,18 @@ if [ -d "$r/changes" ]; then MARKED=$(marked) || fail; fi
 export MARKED
 
 entries() {   # $1: decisions or observations
-  set --; EMPTY=""
+  set --; EMPTY=""; LINKS=""
   for f in "$r/$kind"/*.md; do
-    [ -f "$f" ] || continue
+    [ -f "$f" ] || [ -L "$f" ] || continue
     case "$f" in */README.md) continue ;; esac
-    if [ -s "$f" ]; then set -- "$@" "$f"; else b=${f##*/}; EMPTY="$EMPTY${b%.md}
+    if [ -L "$f" ]; then b=${f##*/}; LINKS="$LINKS${b%.md}
+"
+    elif [ -s "$f" ]; then set -- "$@" "$f"; else b=${f##*/}; EMPTY="$EMPTY${b%.md}
 "; fi                                                 # awk never sees an empty file, so it is listed by name (s152)
   done
-  [ $# -gt 0 ] || [ -n "$EMPTY" ] || return 0
+  [ $# -gt 0 ] || [ -n "$EMPTY$LINKS" ] || return 0
   [ $# -gt 0 ] || set -- /dev/null
-  export EMPTY
+  export EMPTY LINKS
   lines=$(awk '
   BEGIN { m = split(ENVIRON["SETTLED"], z, "\n"); for (j = 1; j <= m; j++) { k = index(z[j], "\t"); if (k) ST[substr(z[j], 1, k - 1)] = substr(z[j], k + 1) } }
   BEGIN { m = split(ENVIRON["MARKED"], z, "\n"); for (j = 1; j <= m; j++) { k = index(z[j], "\t"); if (k) MK[substr(z[j], 1, k - 1)] = substr(z[j], k + 1) } }
@@ -193,6 +197,7 @@ entries() {   # $1: decisions or observations
   END {
     if (stem != "") emit()
     m = split(ENVIRON["EMPTY"], z, "\n"); for (j = 1; j <= m; j++) if (z[j] != "" && !(z[j] in ST)) line(z[j], "**[empty file]**")
+    m = split(ENVIRON["LINKS"], z, "\n"); for (j = 1; j <= m; j++) if (z[j] != "" && !(z[j] in ST)) line(z[j], "**[a link, not read]**")
   }
   ' "$@") || return 1
   [ -z "$lines" ] || printf '%s\n' "$lines" | sort -t "$tab" -k1,1 -k2,2n -k3,3 | cut -f4-

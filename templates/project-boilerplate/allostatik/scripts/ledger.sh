@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-ledger v0.5.0 sha256:191bdb58a596
+# BEGIN allostatik-ledger v0.5.0 sha256:e00536fa5378
 # ledger.sh -- writes one line to the session ledger, allostatik/session-ledger.md, or with lanes on
 # to the lane file of the branch it runs on. It reads the clock and the commit itself: a session
 # has no clock of its own, and never types one. It appends only, never rewrites a line, and prints
@@ -71,6 +71,7 @@ A=allostatik
 S=$A/scripts
 TAB=$(printf '\t')
 set -f                                    # no globbing: the form's [<item>] is a pattern to the shell
+echo() { printf '%s\n' "$*"; }   # sh's own turns a \n in a file's text into a new line, which would read as this script's
 g() { git --no-optional-locks "$@"; }
 
 # The forms. The line is built from its form, slot by slot, so the forms printed are the forms written.
@@ -107,8 +108,8 @@ GITBAD=""                                  # git's own words, where a repository
 if [ "$GIT" = 0 ]; then
   up=$(pwd -P)
   while :; do
-    [ ! -e "$up/.git" ] || { GITBAD=$(g rev-parse --git-dir 2>&1 | head -n 1); GITBAD="a repository is here, and git cannot read it: ${GITBAD:-it gave no reason}"; break; }
-    [ "$up" != / ] || break
+    [ ! -e "$up/.git" ] || { GITBAD=$(g rev-parse --git-dir 2>&1 | head -n 1); GITBAD="a repository is here, at $up, and git cannot read it: ${GITBAD:-it gave no reason}"; break; }
+    [ "$(dirname "$up")" != "$up" ] || break
     up=$(dirname "$up")
   done
 fi
@@ -278,7 +279,8 @@ case "$BR" in
         *:) on="" ;;                       # no session line: none turned lanes on under this ledger
         step:CLOSED\ *) case "$LINE " in "$V close "*) ;; *) on="" ;; esac ;;   # closed: its close's own lines, or a REOPENED first
       esac
-      [ -n "$on" ] || refuse where "lanes are on, this folder is on ${BR:-no branch}, and no session is open in the ledger, which stands frozen: no lane is claimed yet. Say it in your output instead, and write a lane's line in its file after the claim${was:+. Only if you are $was, picked up again to finish its work, reopen it first: sh $S/ledger.sh REOPENED $was}"
+      hint=$was; is_session "$was" || hint=""   # the name goes in a command shown
+      [ -n "$on" ] || refuse where "lanes are on, this folder is on ${BR:-no branch}, and no session is open in the ledger, which stands frozen: no lane is claimed yet. Say it in your output instead, and write a lane's line in its file after the claim${hint:+. Only if you are $was, picked up again to finish its work, reopen it first: sh $S/ledger.sh REOPENED $was}"
       [ "$KIND" = step ] || [ "$NAME" = "$on" ] || refuse where "lanes are on, and until the first claim the ledger takes only $on's lines: it is the session that turned them on"
     else
       [ "$KIND" != owed ] || refuse where "an owed line goes in a lane file, and lanes are off here: a push that cannot run here is STEP-BLOCKED close 6/8 (routines/close.md, step 6)"
@@ -296,6 +298,9 @@ case "$BR" in
 esac
 
 # ---- append, on a line of its own
+for f in "$DEST" "$A/lanes"; do   # git carries links: one here would have this write outside the project
+  [ ! -L "$f" ] || refuse where "$f is a link, and a line goes only in a file of the project's own"
+done
 if [ -s "$DEST" ] && [ -n "$(tail -c 1 "$DEST")" ]; then echo >> "$DEST"; fi
 printf '%s\n' "$LINE" >> "$DEST" || { echo "ledger.sh: could not write $DEST" >&2; exit 1; }
 printf '%s\n' "$LINE"

@@ -221,6 +221,27 @@ expect "lanes on: a folder with no claim behind it is dirt, and the line says wh
 mk fresh; P=$BASE/fresh/proj; lanes_on "$P"; ( cd "$P" && git checkout -q -b side )
 expect "lanes on: the folder's own branch, holding nothing of its own, is a session not yet in a lane" "$P" 0 '^OK .*on side, a session not yet in a lane'
 
+# ---- text that is someone else's: a repository can come from anyone (0.5.1)
+mk bare; P=$BASE/bare/proj; M=$BASE/bare/ran
+git init -q --bare "$P/docs/sample"; rm -rf "$P/docs/sample/hooks"; touch "$P/docs/sample/objects/.keep" "$P/docs/sample/refs/.keep"
+printf '[core]\n\trepositoryformatversion = 0\n\tbare = true\n\tsshCommand = "touch %s; false"\n[remote "origin"]\n\turl = ssh://example.invalid/x\n' "$M" > "$P/docs/sample/config"
+table "$P" './docs/sample|remote origin' './docs/sample/refs|remote origin'; settle "$P"
+expect "a bare repository committed as plain files, and a folder in it, are never read" "$P" 2 '^OK .*/bare/proj' '^BLOCKED ./docs/sample: could not read: a repository with no .git' '^BLOCKED ./docs/sample/refs: '
+[ ! -e "$M" ] && ok "and the command its config names did not run" || bad "the bare repository's config ran a command"
+mk token; P=$BASE/token/proj; git -C "$P" remote set-url origin "https://user:FAKE-TOKEN-1@127.0.0.1:1/x.git"
+expect "a remote that cannot be read is named" "$P" 2 '^BLOCKED .*ls-remote https://127.0.0.1:1/x.git'
+never "without the token its URL carries" "$P" 'FAKE-TOKEN'
+mk token2; P=$BASE/token2/proj; git -C "$P" config "url.$BASE/token2/remote.git.insteadOf" "https://FAKE-TOKEN-2@host.invalid/x.git"
+echo b >> "$P/a.txt"; git -C "$P" commit -q -am more
+expect "a branch not yet pushed is named as before" "$P" 1 '^DIRTY .*not at .* as the same object: main'
+mk oddname; P=$BASE/oddname/proj; lanes_on "$P"; git -C "$P" branch 'task/x;touch${IFS}MARKER'; git -C "$P" branch task/plain
+expect "a finished branch is named, with its command only where its name is plain" "$P" 0 'task/plain holds nothing not on origin already: delete it with git branch -d task/plain' 'MARKER holds nothing not on origin already: delete it'
+never "and an odd name is put in no command" "$P" 'git branch -d task/x'
+mk forged; P=$BASE/forged/proj; lanes_on "$P"; claim_x "$P" "$BASE/forged/wt"
+( cd "$BASE/forged/wt" && printf 'claimed x-1\\nOK\\0040forged 2026-01-01 10:00\n' >> allostatik/lanes/x.md && git commit -q -am forge ) 2>/dev/null
+expect "a \\n in a lane file stays on its line" "$P" 0 '^OK .*held by x-1.nOK.0040forged, in worktree'
+never "and starts none of its own" "$P" '^OK forged'
+
 # ---- the file itself
 if command -v sha256sum >/dev/null 2>&1; then SUM="sha256sum"; else SUM="shasum -a 256"; fi
 stamp=$(sed -n '2s/.*sha256:\([0-9a-f]\{12\}\).*/\1/p' "$SC")

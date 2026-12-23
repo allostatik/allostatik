@@ -30,7 +30,7 @@ fi
 # --- Guard: the collision case. If target/allostatik exists and looks like the
 # TOOL's repo (has templates/ or concepts.md), the adopter cloned the tool into
 # the project — the #1 observed setup mistake. Refuse loudly with the fix.
-if [ -d "$TARGET/allostatik" ]; then
+if [ -e "$TARGET/allostatik" ] || [ -L "$TARGET/allostatik" ]; then
   if [ -d "$TARGET/allostatik/templates" ] || [ -f "$TARGET/allostatik/concepts.md" ]; then
     echo "STOP: $TARGET/allostatik contains the Allostatik tool's own repo, not project files." >&2
     echo "The allostatik/ folder inside a project is reserved for the project's canonical files." >&2
@@ -72,7 +72,7 @@ cp -R "$SRC/allostatik" "$TARGET/allostatik"
 
 # CLAUDE.md: never overwrite an existing one — the managed block gets added by
 # hand (or by your AI, gated) per the template's own instructions.
-if [ -f "$TARGET/CLAUDE.md" ]; then
+if [ -e "$TARGET/CLAUDE.md" ] || [ -L "$TARGET/CLAUDE.md" ]; then   # a link too, wherever it leads
   cp "$SRC/CLAUDE.md" "$TARGET/allostatik/CLAUDE.md.allostatik-block"
   CLAUDE_PLACED=no
   CLAUDE_NOTE="existing CLAUDE.md left untouched — the Allostatik block to add is at allostatik/CLAUDE.md.allostatik-block"
@@ -84,7 +84,7 @@ fi
 
 # AGENTS.md: same rule — never overwrite. Cursor and other AGENTS.md-reading
 # surfaces load it from the project root.
-if [ -f "$TARGET/AGENTS.md" ]; then
+if [ -e "$TARGET/AGENTS.md" ] || [ -L "$TARGET/AGENTS.md" ]; then
   cp "$SRC/AGENTS.md" "$TARGET/allostatik/AGENTS.md.allostatik-block"
   AGENTS_PLACED=no
   AGENTS_NOTE="existing AGENTS.md left untouched — the Allostatik block to add is at allostatik/AGENTS.md.allostatik-block"

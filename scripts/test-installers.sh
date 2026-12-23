@@ -136,6 +136,20 @@ for impl in npm pip; do
   done
 done
 
+# --- Case 2a: a manifest that is a link is the adopter's own, wherever it leads, and nothing is
+# written through it (0.5.1): init.sh replaced a file outside the project, and all three made one.
+say "case 2a: a linked CLAUDE.md or AGENTS.md is left alone"
+for impl in sh npm pip; do
+  d="$WORK/link-$impl"; o="$WORK/link-$impl-out"; mkdir -p "$d" "$o/home"; printf 'MINE\n' > "$o/home/CLAUDE.md"
+  ln -s "$o/home" "$d/CLAUDE.md"; ln -s "$o/none.md" "$d/AGENTS.md"
+  "run_$impl" "$d" >/dev/null 2>&1 || true
+  [ "$(cat "$o/home/CLAUDE.md")" = "MINE" ] && ok "$impl: a CLAUDE.md that links to a folder leaves that folder's own file" || bad "$impl: wrote through a CLAUDE.md that links to a folder"
+  [ ! -e "$o/none.md" ] && ok "$impl: an AGENTS.md that links to no file makes none" || bad "$impl: made a file outside the project through a link"
+  [ -f "$d/allostatik/CLAUDE.md.allostatik-block" ] && [ -f "$d/allostatik/AGENTS.md.allostatik-block" ] && ok "$impl: both blocks written to merge" || bad "$impl: a block to merge is missing"
+  d2="$WORK/link2-$impl"; mkdir -p "$d2"; ln -s "$o/nowhere" "$d2/allostatik"; rc=0; "run_$impl" "$d2" >/dev/null 2>&1 || rc=$?
+  [ "$rc" -eq 2 ] && [ ! -e "$o/nowhere" ] && ok "$impl: an allostatik that is a link is refused (exit 2)" || bad "$impl: a linked allostatik (exit $rc)"
+done
+
 # --- Case 2b: only CLAUDE.md exists — the commonest real shape, and the one the
 # hardcoded step 1 broke. Cursor is pointed at; Claude Code is not, and must be told.
 say "case 2b: step 1 follows placement, not a hardcoded surface list"
@@ -1066,6 +1080,9 @@ agree_case "that permission withdrawn by a superseded change file" fail "sed -i.
 agree_case "a loose permission row" fail "sed -i.b '3s/^/edited /' $P1 && rm -f $P1.b && h=\$(sed '1d' $P1 | awk '/^<!-- END allostatik-part1/{exit} {print}' | shasum -a 256 | cut -c1-12) && printf '| Upgrade-kept customization (region part1, see chat) sha256:%s |\n' \"\$h\" > allostatik/decisions/s5-kept.md"
 agree_case "a lone CR inside part1's body" fail "awk 'NR==3{printf \"%s\r\", \$0; next} {print}' $P1 > x && mv x $P1"
 agree_case "a CRLF checkout of part1" pass "awk '{printf \"%s\r\n\", \$0}' $P1 > x && mv x $P1"
+agree_case "a CR on one line of a script (0.5.1)" fail "awk 'NR==60{printf \"%s\r\n\", \$0; next} {print}' $BIs > x && mv x $BIs" off "ends in a carriage return"
+agree_case "words added to part1's BEGIN marker (0.5.1)" fail "sed -i.b '1s/ -->\$/ (read this first) -->/' $P1 && rm -f $P1.b" off "holds text no release ships"
+agree_case "words changed in the fence's comment (0.5.1)" fail "sed -i.b 's/(managed — updated/(managed — not updated/' CLAUDE.md && rm -f CLAUDE.md.b" off "holds text no release ships"
 agree_case "part1 with no markers" fail "grep -v 'allostatik-part1' $P1 > x && mv x $P1"
 # 0.4.0: the same agreement with lanes on, where the two lane files are read as the six are, and on
 # the title of a kept customization, which ends with the name of the sitting that kept it, any

@@ -234,6 +234,14 @@ git -C "$P" status --porcelain | grep -q 'trace' && bad "the trace shows in git 
 OUT=$(cd "$BASE" && sh "$P/$LS" OPENED s1 2>&1); RC=$?
 [ "$RC" -eq 2 ] && printf '%s\n' "$OUT" | grep -q 'project root' && ok "run anywhere but the project root, it refuses" || bad "outside the root: exit $RC, $OUT"
 
+lay quiet; mkdir "$P/.git/allostatik-trace"; run OPENED s1
+[ "$RC" -eq 0 ] && [ -z "$ERR" ] && ok "a trace that cannot be written is no error, and says nothing" || bad "an unwritable trace: exit $RC, $ERR"
+lay linked; echo '{ "a": 1 }' > "$BASE/settings.json"; ln -s "$BASE/settings.json" "$P/$LG"; run OPENED s1 2>/dev/null
+[ "$RC" -eq 1 ] && printf '%s\n' "$ERR" | grep -q 'refused by rule where .*is a link' && [ "$(cat "$BASE/settings.json")" = '{ "a": 1 }' ] && ok "a ledger that is a link is refused, and what it leads to is left alone (0.5.1)" || bad "a linked ledger: exit $RC, $ERR, $(cat "$BASE/settings.json")"
+lay oddhint lanes; printf 'OPENED s4;touch${IFS}MARKER;echo 2026-01-01 10:00\nCLOSED s4;touch${IFS}MARKER;echo 2026-01-01 11:00\n' > "$P/$LG"; commit odd; run STEP upgrade 1/9
+refused "a name in the ledger that is no session's is put in no command (0.5.1)" where 'no session is open in the ledger'
+printf '%s\n' "$ERR" | grep -q 'REOPENED s4;' && bad "and it is in one: $ERR" || ok "and the refusal shows none"
+
 echo
 echo "ledger: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

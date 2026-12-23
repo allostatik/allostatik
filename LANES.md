@@ -93,7 +93,7 @@ Every step is shell and git.
 
 ```
 sed '1d;$d' workflow-lanes.md | awk '{ sub(/\r$/, ""); print }' | shasum -a 256 | cut -c1-12
-sed '1,2d;$d' lanes.sh | awk '{ sub(/\r$/, ""); print }' | shasum -a 256 | cut -c1-12
+sed '1,2d;$d' lanes.sh | shasum -a 256 | cut -c1-12
 ```
 
 *Check:* each of the three pairs is the same bytes, and each hash is the one on its file's BEGIN line. If not, stop and show both. If the registry cannot be reached or lacks the version, say the copies are unverified, and let the user decide.

@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-state-check v0.5.0 sha256:d869f30ccaac
+# BEGIN allostatik-state-check v0.5.0 sha256:c37b0c450389
 # state-check.sh — ask git whether every repository this project lists is as a session
 # should find it. Part 1's open (Start clean) and close (commit, push, confirm) run it, and
 # so does the upgrade routine before it writes anything. It reads; it never writes.
@@ -57,14 +57,18 @@
 
 set -u
 export GIT_OPTIONAL_LOCKS=0 GIT_TERMINAL_PROMPT=0
+echo() { printf '%s\n' "$*"; }   # sh's own turns a \n in a file's text into a new line, which would read as this script's
+# A bare repository can be committed as plain files, its config among them, and git runs what a config names.
+# So git is told to read none it was not pointed at (2.38 and newer), and no_bare, below, refuses a row that is one.
+git() { command git -c safe.bareRepository=explicit "$@"; }
 
 case ${1:-} in
   -h|--help) sed -n '3,/^$/p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 esac
 if [ $# -gt 1 ]; then echo "usage: state-check.sh [project-root]" >&2; exit 2; fi
 
-here=$(cd "$(dirname "$0")" && pwd) || exit 2
-root=$(cd "${1:-$here/../..}" 2>/dev/null && pwd) || { echo "state-check: no such directory: ${1:-$here/../..}" >&2; exit 2; }
+here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd) || exit 2
+root=$(CDPATH='' cd -- "${1:-$here/../..}" 2>/dev/null && pwd) || { echo "state-check: no such directory: ${1:-$here/../..}" >&2; exit 2; }
 rootp=$(cd "$root" && pwd -P)
 wf=$root/allostatik/workflow.md
 
@@ -117,7 +121,16 @@ fi
 # ---- one repository
 g() {  # git in $repo: stdout to $tmp/out, first stderr line to $err, status to $rc
   git -C "$repo" "$@" >"$tmp/out" 2>"$tmp/err" </dev/null; rc=$?
-  err=$(head -n 1 "$tmp/err")
+  err=$(head -n 1 "$tmp/err" | no_secret)
+}
+no_secret() { sed 's#://[^/ ]*@#://#g'; }   # a URL as printed: without the user name or token it may carry
+no_bare() {  # the folder, or one above it, is a repository with no .git of its own: git's own test, met before git runs there
+  up=$(cd "$repo" 2>/dev/null && pwd -P) || return 0
+  while [ ! -e "$up/.git" ]; do
+    [ ! -e "$up/HEAD" ] || return 1
+    [ "$(dirname "$up")" != "$up" ] || return 0
+    up=$(dirname "$up")
+  done
 }
 run() {  # run LABEL GIT-ARGS... — 0 if git ran the read (rule 1), 1 if BLOCKED
   label=$1; shift
@@ -154,6 +167,8 @@ claimed() {  # claimed REF — names the lane when a live claim stands behind th
   return 1
 }
 
+plain() { case $1 in *[!A-Za-z0-9._/-]*) return 1 ;; esac; }   # a name that is safe in a command shown: git allows ; and $ in one
+
 # held_nothing REF — every commit on REF is already on a branch of the remote, as last fetched
 held_nothing() {
   [ -n "$(git -C "$repo" for-each-ref --contains "$1" --format=x "refs/remotes/${name:-origin}" 2>/dev/null | head -n 1)" ]
@@ -166,7 +181,7 @@ excused() {  # excused REF — prints why REF is not dirt, else fails; without l
   [ "$lanes" -eq 1 ] || return 1
   case $1 in
     refs/heads/lane/*|refs/heads/task/*|refs/heads/worktree-*)
-      held_nothing "$1" && { echo "${1#refs/heads/} holds nothing not on ${name:-origin} already: delete it with git branch -d ${1#refs/heads/}"; return 0; } ;;
+      held_nothing "$1" && { b=${1#refs/heads/}; echo "$b holds nothing not on ${name:-origin} already: delete it$(plain "$b" && echo " with git branch -d $b")"; return 0; } ;;
   esac
   [ "$1" = "${cur_ref:-}" ] || return 1
   case $1 in refs/heads/main|refs/heads/master) return 1 ;; esac
@@ -176,6 +191,7 @@ excused() {  # excused REF — prints why REF is not dirt, else fails; without l
 
 check_repo() {
   dirty=''; blocked=''; notes=''; name=''
+  if ! no_bare; then verdict=BLOCKED; detail="could not read: a repository with no .git folder of its own, whose config could run a command here, so git was not run in it"; return; fi
   cur_ref=$(git -C "$repo" symbolic-ref -q HEAD 2>/dev/null)
   lanes=0; [ -f "$repo/allostatik/scripts/lanes.sh" ] && lanes=1   # lanes are on where lanes.sh is (Part 1; s172)
   if ! run remote remote; then verdict=BLOCKED; detail="could not read: $blocked"; return; fi
@@ -278,7 +294,8 @@ check_repo() {
         cp "$tmp/out" "$tmp/local"
         while read -r url; do
           [ -n "$url" ] || continue
-          if run "ls-remote $url" ls-remote --heads --tags "$url"; then
+          su=$(printf '%s\n' "$url" | no_secret)
+          if run "ls-remote $su" ls-remote --heads --tags "$url"; then
             missing=$(awk -v R="$tmp/out" '
               FILENAME == R { if ($2 !~ /\^\{\}$/) have[$2] = $1; next }
               have[$2] != $1 { print $2 }' "$tmp/out" "$tmp/local")
@@ -291,18 +308,18 @@ check_repo() {
                 n=$(git -C "$repo" rev-list --count "$ref..$ro" 2>/dev/null)
                 if [ "$ref" = "${cur_ref:-}" ]; then behind="$behind${ref#refs/*/} by $n
 "
-                else note_add "${ref#refs/*/} is behind $url by $n, unused here"; fi
+                else note_add "${ref#refs/*/} is behind $su by $n, unused here"; fi
                 continue
               fi
               l=$(claimed "$ref"); lc=$?
-              if [ $lc -eq 0 ]; then note_add "$l, not at $url yet"
+              if [ $lc -eq 0 ]; then note_add "$l, not at $su yet"
               elif [ $lc -eq 2 ]; then dirty_add "$l"
               elif l=$(excused "$ref"); then note_add "$l"
               else left="$left$ref
 "; fi
             done
-            [ -n "$behind" ] && dirty_add "behind $url: $(printf '%s' "$behind" | commas)"
-            [ -n "$left" ] && dirty_add "not at $url as the same object: $(printf '%s' "$left" | sed 's#^refs/[^/]*/##' | commas)"
+            [ -n "$behind" ] && dirty_add "behind $su: $(printf '%s' "$behind" | commas)"
+            [ -n "$left" ] && dirty_add "not at $su as the same object: $(printf '%s' "$left" | sed 's#^refs/[^/]*/##' | commas)"
           fi
         done < "$tmp/urls"
       fi

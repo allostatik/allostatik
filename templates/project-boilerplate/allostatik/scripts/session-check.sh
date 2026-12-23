@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-session-check v0.5.0 sha256:a4c46a3330a8
+# BEGIN allostatik-session-check v0.5.0 sha256:82fdbd6720bf
 # session-check.sh -- the open's and the close's mechanical checks, run as one, so their output
 # stays out of the session's context unless one fails. Run from the project root:
 #
@@ -24,12 +24,13 @@
 #
 # Not checked here, and still the AI's: each pasted copy against its file (drift-check 1), and this
 # script's own region and check-entries.sh's, since an edited copy can report anything about itself.
-# An unfilled slot is looked for only by the template's own names, and an import only under allostatik/.
+# An unfilled slot is looked for only by the template's own names, in four files, and a broken import only
+# where it is plainly one: on a line of its own, for a file of allostatik/ or a .md file.
 # Nor, in the files shape (decisions.md, observations.md and log.md, no entry folders), the record:
 # its state, the log's freshness and the close's look at what was written are judged, not scripted,
 # and Part 1 sends the AI to routines/files-shape.md (open step 4), to log.md (open step 5) and to
 # git status for them. No line of its own says so, since a line shown at every open is a line people
-# learn to pass by; the open's last line does, where it says OK.
+# learn to pass by; the open's last line does.
 #
 # Each run, and each failure, warning, check not run and override, is appended to a trace file in
 # git's common folder: every folder of the clone shares it, no commit carries it, and no session
@@ -42,6 +43,7 @@
 A=allostatik
 S=$A/scripts
 g() { git --no-optional-locks "$@"; }
+echo() { printf '%s\n' "$*"; }   # sh's own turns a \n in a file's text into a new line, which would read as this script's
 usage() { echo "usage: sh $S/session-check.sh open | close [COMMIT] | override CHECK REASON... | list" >&2; exit 2; }
 [ -d "$A" ] || { echo "no $A/ here: run this from the project root" >&2; exit 2; }   # else every check passes on nothing
 
@@ -50,8 +52,8 @@ GITBAD=""                                  # git's own words, where a repository
 if [ "$GIT" = 0 ]; then
   up=$(pwd -P)
   while :; do
-    [ ! -e "$up/.git" ] || { GITBAD=$(g rev-parse --git-dir 2>&1 | head -n 1); GITBAD="a repository is here, and git cannot read it: ${GITBAD:-it gave no reason}"; break; }
-    [ "$up" != / ] || break
+    [ ! -e "$up/.git" ] || { GITBAD=$(g rev-parse --git-dir 2>&1); GITBAD="a repository is here, at $up, and git cannot read it: ${GITBAD:-it gave no reason}"; break; }
+    [ "$(dirname "$up")" != "$up" ] || break
     up=$(dirname "$up")
   done
 fi
@@ -68,12 +70,12 @@ CHECKS_LEDGER="form text where pair"                 # ledger.sh's, which traces
 rule() {
   case "$1" in
     clean) echo "every repository starts clean and pushed, so the session can tell its own work from what it found; the user tidies, and a branch only behind is fast-forwarded by the session (workflow.md Part 1, open step 3)" ;;
-    lanes) echo "a merge a close left owed goes to the user before anything else, the claim included (workflow-lanes.md, The clean start)" ;;
+    lanes) echo "a merge a close left owed goes to the user before anything else, the claim included, and so does a push of another repository, where it is still owed (workflow-lanes.md, The clean start)" ;;
     record) echo "the record is in one shape, not both: an entry written into an old file beside the folders is missing from the index; the user reconciles it before any work (workflow.md Part 1, open step 4)" ;;
     index) echo "the record index stays within the budget Settings records, or 120,000 bytes where it records none; over it warns, and the session goes on (workflow.md Part 1, open step 4)" ;;
     start) echo "what every session reads at its start may grow only where the user sees it and records the new figure (workflow.md Part 1, open step 4)" ;;
-    imports) echo "CLAUDE.md or AGENTS.md is here and names this project's files, every file under $A/ it loads exists, and every file at the top of $A/ is loaded, or named in one of them, workflow.md, project-instructions.md or plan.md, so none is left that nothing reads (workflow.md Part 1, drift-check 2)" ;;
-    placeholders) echo "no slot the template ships is left unfilled in the files every session loads, as [YOUR-MODE]; one you mean as text goes in backticks (workflow.md Part 1, drift-check 3)" ;;
+    imports) echo "CLAUDE.md or AGENTS.md is here and names this project's files, every file it loads on a line of its own exists, and every file at the top of $A/ is loaded, or named in one of them, workflow.md, project-instructions.md or plan.md, so none is left that nothing reads (workflow.md Part 1, drift-check 2)" ;;
+    placeholders) echo "no slot the template ships, as [YOUR-MODE], is left unfilled in CLAUDE.md, AGENTS.md, project-instructions.md or plan.md; one you mean as text goes in backticks (workflow.md Part 1, drift-check 3)" ;;
     fresh) echo "the record holds the last session: a close that was skipped is backfilled, and committed, before new work, unless the session it names is this one, picked up again (workflow.md Part 1, drift-check 4)" ;;
     stamps) echo "every stamped region is as shipped or its change is recorded; a fork is repaired by the upgrade routine's walk, never re-stamped by hand (workflow.md Part 1, drift-check 5; read $A/routines/stamps.md)" ;;
     parks) echo "a park holds only the upgrade's parked files, each marked as data, only while its upgrade is in flight and no later session has opened, and nothing under knowledge/docs/ is an instruction file a surface loads on its own (workflow.md Part 1, drift-check 5; read $A/routines/stamps.md)" ;;
@@ -89,7 +91,8 @@ rule() {
 }
 
 FAILED=""; CANNOT=""; WARNED=""; INFO=""
-info() { [ -z "$1" ] || INFO="${INFO:+$INFO$NL}$1"; }   # shown as found, before the last line; not a warning
+info() { [ -z "$1" ] || INFO="${INFO:+$INFO$NL}$(printf '%s\n' "$1" | sed 's/^/  /')"; }   # shown as found, before the last line; not a warning.
+                                           # Indented, as a failure's detail is: only this script's own words start a line
 report() {   # KIND NAME DETAIL
   label=$1; [ "$1" = CANNOT ] && label="CANNOT CHECK"
   echo "$label $2: $(rule "$2")"
@@ -115,7 +118,9 @@ c_lanes() {
   [ "$LANES" = 0 ] || [ -z "$GITBAD" ] || { report CANNOT lanes "$GITBAD"; return; }
   [ "$LANES" = 1 ] && [ "$GIT" = 1 ] || return 0
   out=$(sh "$S/lanes.sh" list 2>&1) || { report CANNOT lanes "$out"; return; }
-  if printf '%s\n' "$out" | grep -q '^  MERGE-OWED '; then report FAIL lanes "$out"   # list reads pushed branches, so a PUSH-OWED it shows has been pushed since
+  if printf '%s\n' "$out" | grep -q '^  MERGE-OWED '; then report FAIL lanes "$out"
+  # list reads pushed branches, so a lane's own branch it shows as PUSH-OWED has been pushed since; another repository's may not be.
+  elif printf '%s\n' "$out" | grep '^  PUSH-OWED ' | grep -qv ' lane/[^ ]*$'; then report WARN lanes "$out"
   elif ! printf '%s\n' "$out" | grep -qx '  none'; then info "$out"; fi
 }
 
@@ -130,7 +135,7 @@ c_index() {
   # Settings' row for the index, if Part 2 has one: its first cell names the index, its value holds
   # one or more figures, each "N words" or "N bytes"; a figure with no unit takes the one before it.
   val=$(awk -F'|' '/^<!-- END allostatik-part1/ { p = 1 } p && /^## / { s = ($0 ~ /^## Settings/) }
-    s && NF > 3 { c = $2; gsub(/[` ]/, "", c); if (tolower(c) ~ /index$/) { v = $3; gsub(/^ +| +$/, "", v); print v; exit } }' "$A/workflow.md" 2>/dev/null)
+    s && NF > 3 { c = $2; gsub(/[` ]/, "", c); if (tolower(c) ~ /^(the)?(record)?index$/) { v = $3; gsub(/^ +| +$/, "", v); print v; exit } }' "$A/workflow.md" 2>/dev/null)
   figs=$(printf '%s\n' "${val:-120,000 bytes}" | tr -d ',' | awk '{ for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+$/) {
       u = ($(i + 1) ~ /^(words?|bytes?)[;.,)]*$/) ? $(i + 1) : last; sub(/[;.,)]+$/, "", u); sub(/s$/, "", u); if (u == "") u = "byte"; last = u
       print $i, u } }')
@@ -159,18 +164,54 @@ c_start() {
 
 manifests() { for m in CLAUDE.md .claude/CLAUDE.md AGENTS.md; do [ -f "$m" ] && echo "$m"; done; }
 
-manifest_list() {   # the files under allostatik/ the manifests load: CLAUDE.md's @ imports, wherever they stand on a
-                    # line outside code, and AGENTS.md's fenced bullets. An import from anywhere else is the user's own.
+# What a reader of markdown sees in a line: no HTML comment, and no code span, each of which may run onto the next line.
+READ='
+  function fenced(l,   m) {   # 2: a line that opens or closes a code block; 1: one inside it; 0: neither
+    sub(/^[ \t]*/, "", l); m = substr(l, 1, 3)
+    if (fence != "") { if (m != fence) return 1; fence = ""; return 2 }
+    if (m != "~~~" && (m != "```" || index(substr(l, 4), "`"))) return 0
+    fence = m; insp = 0; return 2
+  }
+  function visible(line,   i, j, rest) {
+    if (line ~ /^[ \t]*$/) insp = 0                  # a code span ends with its paragraph
+    while (1) {                                      # HTML comments, across lines
+      if (inc) { i = index(line, "-->"); if (!i) { line = ""; break } line = substr(line, i + 3); inc = 0 }
+      i = index(line, "<!--"); if (!i) break
+      rest = substr(line, i + 4); j = index(rest, "-->")
+      if (j) line = substr(line, 1, i - 1) substr(rest, j + 3)
+      else { line = substr(line, 1, i - 1); inc = 1; break }
+    }
+    if (insp) line = "`" line                        # a span left open on the line before
+    gsub(/``([^`]|`[^`])*``/, "", line)              # double-backtick spans, which may hold one backtick
+    gsub(/`[^`]*`/, "", line)
+    insp = 0; i = index(line, "`"); if (i) { line = substr(line, 1, i - 1); insp = 1 }
+    return line
+  }
+  { sub(/\r$/, "") }
+  inc && !index($0, "-->") { next }                  # inside an HTML comment that runs on, a code block included
+'
+
+manifest_list() {   # MANIFEST KIND FILE, one a line: what the manifests load, as Claude Code 2.1.337 was seen to read an
+                    # import (s187): anywhere on a line, up to a space or a "#", from the folder of the file that holds it,
+                    # never in code or a comment. KIND is "own" where the line is plainly an import and nothing else.
   for m in CLAUDE.md .claude/CLAUDE.md; do
-    [ -f "$m" ] && tr -d '\r' < "$m" | awk -v M="$m" '
-      /^[ \t]*(```|~~~)/ { fence = !fence; next } fence { next }
-      { line = $0; gsub(/`[^`]*`/, "", line)
-        while (match(line, /(^|[ \t(])@(\.\.?\/)?allostatik\/[^ \t)]*/)) {
+    [ -f "$m" ] && awk -v M="$m" -v D="${m%CLAUDE.md}" "$READ"'
+      function norm(p,   a, i, k, n, o) {            # the path with its "./" and "../" worked out
+        n = split(p, a, "/"); k = 0
+        for (i = 1; i <= n; i++) if (a[i] == ".." && k && o[k] != "..") k--; else if (a[i] != "." && a[i] != "") o[++k] = a[i]
+        p = o[1]; for (i = 2; i <= k; i++) p = p "/" o[i]
+        return p
+      }
+      fenced($0) { next }
+      { line = visible($0); alone = (line ~ /^[ \t]*@[^ \t]+[ \t]*$/); bullet = (line ~ /^[ \t]*[-*+][ \t]+@[^ \t]+[ \t]*$/)
+        while (match(line, /(^|[ \t])@[^ \t]+/)) {
           p = substr(line, RSTART, RLENGTH); line = substr(line, RSTART + RLENGTH)
-          sub(/^[^@]*@(\.\.?\/)?/, "", p); sub(/[.,;:]+$/, "", p); print M, p } }'
+          sub(/^[ \t]*@/, "", p); sub(/#.*/, "", p); if (p == "" || p ~ /^[~\/]/) continue
+          p = norm(D p); ours = (p ~ /(^|\/)allostatik\//)
+          print M, ((ours && (alone || bullet)) || (alone && p ~ /\.md$/)) ? "own" : "named", p } }' "$m"
   done
   [ -f AGENTS.md ] && tr -d '\r' < AGENTS.md | awk '/^<!-- BEGIN allostatik/ { f = 1 } /^<!-- END allostatik/ { f = 0 } f' |
-    sed -n 's/^- `\([^`]*\)`$/AGENTS.md \1/p'
+    sed -n 's/^- `\([^`]*\)`$/AGENTS.md own \1/p'
 }
 
 named() {   # NAME: a manifest, workflow.md, project-instructions.md or plan.md names it, as allostatik/NAME, ./NAME or standing alone, never as the end of another name or path
@@ -186,22 +227,23 @@ c_imports() {
     report FAIL imports "neither CLAUDE.md nor AGENTS.md is here, so no session loads these files: put back the one the tool in use reads, with the block the template ships"; return; }
   found=""; loaded=$(manifest_list)
   cat $(manifests) | grep -q "$A/" || found="${NL}$(manifests | tr '\n' ' ')names no file under $A/, so no session loads these files: put back the block the template ships"
-  while read -r m p; do
-    [ -n "$p" ] || continue
-    [ -e "$p" ] || found="$found${NL}broken import: $m loads $p, which is not here"
+  while read -r m k p; do
+    [ "$k" = own ] && [ ! -e "$p" ] || continue
+    from=""; [ "$m" = CLAUDE.md ] || [ "$m" = AGENTS.md ] || from=" (an import is read from the folder of the file that holds it)"
+    found="$found${NL}broken import: $m loads $p, which is not here$from: put it right or take it out, or in backticks if you only name it"
   done <<EOF
 $loaded
 EOF
   for f in "$A"/*.md; do
     [ -f "$f" ] || continue
-    printf '%s\n' "$loaded" | awk -v f="$f" '$2 == f { x = 1 } END { exit !x }' && continue
+    printf '%s\n' "$loaded" | awk -v f="$f" '$3 == f { x = 1 } END { exit !x }' && continue
     named "${f##*/}" && continue
     found="$found${NL}orphan: $f is not loaded, and no manifest, workflow.md, project-instructions.md or plan.md names it: name it where a session will meet it, or remove it"
   done
   [ -z "$found" ] || report FAIL imports "${found#$NL}"
 }
 
-# Only what is certain fails: the template's own slots, by name, in the files every session loads. A
+# Only what is certain fails: the template's own slots, by name, in the files first run fills. A
 # <word>, a [TICKET-12] or any other bracket is the user's own text (0.5.1's readers: the wider scan
 # stopped healthy projects at every open). A stamped region is read past, since its stamp says it is
 # as shipped; so are backtick spans, which name a slot and may run onto the next line, and HTML
@@ -215,28 +257,12 @@ c_placeholders() {
   done
   out=$(printf '%s\n' "$files" | while IFS= read -r f; do
     [ -n "$f" ] || continue
-    awk -v F="$f" -v slots="$SLOTS" '
+    awk -v F="$f" -v slots="$SLOTS" "$READ"'
       BEGIN { n = split(slots, slot, " ") }
-      { sub(/\r$/, "") }
       /^<!-- BEGIN allostatik/ { region = 1 } region { if ($0 ~ /^<!-- END allostatik/) region = 0; next }
-      inc && !index($0, "-->") { next }               # inside an HTML comment that runs on, a fence included
-      /^ *```/ { fence = !fence; insp = 0; next }
-      /^[ \t]*$/ { insp = 0 }                         # a code span ends with its paragraph
       {
-        line = $0
-        if (!fence) {
-          while (1) {                                    # HTML comments, across lines
-            if (inc) { i = index(line, "-->"); if (!i) { line = ""; break } line = substr(line, i + 3); inc = 0 }
-            i = index(line, "<!--"); if (!i) break
-            rest = substr(line, i + 4); j = index(rest, "-->")
-            if (j) line = substr(line, 1, i - 1) substr(rest, j + 3)
-            else { line = substr(line, 1, i - 1); inc = 1; break }
-          }
-          if (insp) line = "`" line                      # a span left open on the line before
-          gsub(/``([^`]|`[^`])*``/, "", line)            # double-backtick spans, which may hold one backtick
-          gsub(/`[^`]*`/, "", line)
-          insp = 0; i = index(line, "`"); if (i) { line = substr(line, 1, i - 1); insp = 1 }
-        }
+        k = fenced($0); if (k == 2) next
+        line = k ? $0 : visible($0)
         for (k = 1; k <= n; k++) if (index(line, "[" slot[k] "]")) print F ":" NR ": [" slot[k] "]"
       }' "$f"
   done)
@@ -259,11 +285,14 @@ c_fresh() {
   out=$(sh "$S/check-entries.sh" fresh 2>&1); rc=$?
   NEWEST=$(printf '%s\n' "$out" | sed -n 's/^newest: //p' | head -n 1)
   if [ "$LANES" = 1 ] && [ -d "$A/log" ]; then
+    [ -z "$GITBAD" ] || { report CANNOT fresh "$GITBAD"; return; }   # a lane's claim may be on its own branch alone
     # Frozen, the ledger takes no line, so what it says would fail every open for good: lanes.sh end and claim
     # guard a lane's close (workflow-lanes.md, The drift-check). Until the first claim it holds the close of the
     # session that turned lanes on, which no lane's check covers, and any session on main can still write it.
     lane_claimed && return 0
     s=$(awk '{ sub(/\r$/, "") } $1 == "OPENED" || $1 == "REOPENED" || $1 == "CLOSED" { v = $1; s = $2 } END { if (v != "CLOSED") print s }' "$A/session-ledger.md" 2>/dev/null)
+    [ -z "$s" ] || printf '%s\n' "$s" | LC_ALL=C grep -Eqx '[a-z][a-z0-9]*([.-][a-z0-9]+)*' ||   # it goes in a command, below
+      { report CANNOT fresh "the ledger's last session line names $s, not a session's name as ledger.sh writes one: read the ledger's end yourself (Part 1, drift-check 4)"; return; }
     half=$(awk '{ sub(/\r$/, "") } $2 == "lanes-on" { h = ($1 == "STEP") ? $3 : "" } END { print h }' "$A/session-ledger.md" 2>/dev/null)
     [ -z "$half" ] || half=" It left lanes-on unfinished at $half, so resume it as $s first (LANES.md, It is resumable), and close after that."
     [ -z "$s" ] || { report FAIL fresh "$s turned lanes on, and its close was skipped: the ledger holds no CLOSED $s after its last open.$half Unless this session is $s, picked up again, repair it here before any claim, since the first claim freezes the ledger: write $A/log/$s-outcomes.md, from that session's own account, where it is missing; run sh $S/ledger.sh CLOSED $s; commit both, and push"; return; }
@@ -280,12 +309,14 @@ c_stamps() {
   case $rc in 0) ;; 2) report CANNOT stamps "$out" ;; *) report FAIL stamps "$out" ;; esac
 }
 
-upgrade_state() {   # "flight": an upgrade begun and not ended, in the ledger or a lane's file; "stale": a later session has opened
-                    # since, or a lane's has claimed, resumed or let go; else "none". As stamp-regions.py's park_state reads it.
-  for f in "$A/session-ledger.md" "$A"/lanes/*.md; do
+upgrade_state() {   # "flight": an upgrade begun and not ended; "stale": and a later session has opened since; else "none". Read
+                    # from the ledger, or with lanes on from the lanes' files, where the later session is that lane's next
+                    # claim (the lane routine, The park in a lane), as stamp-regions.py's park_state reads it.
+  set -- "$A"/lanes/*.md; [ "$LANES" = 1 ] && [ -f "$1" ] || set -- "$A/session-ledger.md"   # no lane yet: still the ledger's
+  for f in "$@"; do
     [ -f "$f" ] && awk '{ sub(/\r$/, "") } $2 == "upgrade" && ($1 == "STEP" || $1 == "STEP-BLOCKED") { s = "flight" }
       $2 == "upgrade" && ($1 == "STEP-DONE" || $1 == "STEP-DECLINED") { s = "" }
-      s != "" && $1 ~ /^(OPENED|claimed|resumed|ended|released)$/ { s = "stale" } END { print s }' "$f"
+      s != "" && ($1 == "OPENED" || $1 == "claimed" || $1 == "resumed") { s = "stale" } END { print s }' "$f"
   done | awk '$1 == "flight" { f = 1 } $1 == "stale" { t = 1 } END { print f ? "flight" : t ? "stale" : "none" }'
 }
 
@@ -297,8 +328,8 @@ kept_park() {   # DIR: a decision keeps this park on purpose, by its version (ro
 c_parks() {
   D=$A/knowledge/docs
   [ -d "$D" ] || return 0
-  found=$(find "$D" \( -name CLAUDE.md -o -name CLAUDE.local.md -o -name AGENTS.md -o -name GEMINI.md \
-    -o -name .cursorrules -o -name .clinerules -o -name '*.mdc' \) 2>/dev/null | sed 's/^/an instruction file a surface loads on its own: /')
+  found=$(find "$D" \( -iname CLAUDE.md -o -iname CLAUDE.local.md -o -iname AGENTS.md -o -iname GEMINI.md \
+    -o -iname .cursorrules -o -iname .clinerules -o -iname '*.mdc' \) 2>/dev/null | sed 's/^/an instruction file a surface loads on its own: /')
   parked=""
   for p in "$D"/upgrade-v*; do
     [ -d "$p" ] || continue
@@ -306,6 +337,7 @@ c_parks() {
     while IFS= read -r f; do                        # a line each, so a name may hold a space or a "*"
       [ -n "$f" ] || continue
       r=${f#"$p"/}
+      case "$r" in */*/*) r=no ;; tmp/*.next.md|backup/*.before.md) ;; */*) r=no ;; esac; [ ! -L "$f" ] || r=no   # a "*" below matches a "/" too
       case "$LANES $r" in "1 lanes.ref.md"|"1 lanes-routine.ref.md") r=part1.ref.md ;; esac   # a region's too, with lanes on
       case "$r" in
         part1.ref.md|claude-md.ref.md|agents-md.ref.md|state-check.ref.md|build-index.ref.md|check-entries.ref.md|session-check.ref.md|ledger.ref.md|routine-*.ref.md|*.base.md|backup/*.before.md)
@@ -315,7 +347,7 @@ c_parks() {
         *) found="$found${NL}not a file a park may hold: $f" ;;
       esac
     done <<EOF
-$(find "$p" -type f)
+$(find "$p" ! -type d)
 EOF
   done
   if [ -n "$parked" ]; then
@@ -332,6 +364,7 @@ EOF
 # ---- the close's checks
 
 c_close() {
+  [ "$LANES" = 0 ] || [ -z "$GITBAD" ] || { report CANNOT lane-check "$GITBAD"; return; }
   if [ "$LANES" = 1 ] && [ "$GIT" = 1 ]; then
     br=$(g branch --show-current)
     case "$br" in
@@ -352,7 +385,8 @@ c_close() {
     # CLOSED after it as a skipped close: at a reopened close that is the session running now (s186).
     line=$(awk '{ sub(/\r$/, "") } $1 == "OPENED" || $1 == "REOPENED" { l = $2 " " $5 } END { print l }' "$A/session-ledger.md" 2>/dev/null)
     sess=${line%% *}; since=${1:-${line#* }}
-    if [ "$GIT" = 0 ]; then :
+    if [ -n "$GITBAD" ]; then report CANNOT written-once "$GITBAD"
+    elif [ "$GIT" = 0 ]; then :
     elif [ -z "$since" ] && [ -n "$sess" ] && [ -z "$(for d in decisions observations changes log record-conversion; do
         [ -d "$A/$d" ] && find "$A/$d" -type f -name '*.md' ! -name README.md ! -name "$sess-*"; done)" ]; then
       info "written-once skipped: $sess's OPENED line carries no commit, as in a repository's first session, and every entry here is its own"
@@ -408,17 +442,18 @@ esac
 
 [ -z "$INFO" ] || printf '%s\n' "$INFO"
 count() { set -- $1; echo $#; }
+ours=""; [ "$MODE" = open ] && [ ! -d "$A/decisions" ] && [ -f "$A/log.md" ] &&
+  ours="not read here: the record, and whether the log holds the last session, which are yours (open steps 4 and 5)"
 if [ -n "$FAILED" ]; then
-  echo "$MODE checks: $(count "$FAILED") failed ($(echo $FAILED | tr ' ' ','))${CANNOT:+, and $(count "$CANNOT") could not run here ($(echo $CANNOT | tr ' ' ','))}: show the user, and ask; if they choose to go on, record it: sh $S/session-check.sh override CHECK REASON"
+  echo "$MODE checks: $(count "$FAILED") failed ($(echo $FAILED | tr ' ' ','))${CANNOT:+, and $(count "$CANNOT") could not run here ($(echo $CANNOT | tr ' ' ','))}: show the user, and ask; if they choose to go on, record it: sh $S/session-check.sh override CHECK REASON${ours:+; $ours}"
   exit 1
 fi
 if [ -n "$CANNOT" ]; then
-  echo "$MODE checks: none failed; $(count "$CANNOT") could not run here ($(echo $CANNOT | tr ' ' ',')): do those by hand, and say so"
+  echo "$MODE checks: none failed; $(count "$CANNOT") could not run here ($(echo $CANNOT | tr ' ' ',')): do those by hand, and say so${ours:+; $ours}"
   exit 2
 fi
 tail=""; [ -n "$NEWEST" ] && tail="; newest log entry $NEWEST"
 [ -n "$WARNED" ] && tail="$tail; $(count "$WARNED") warning(s), above"
-[ "$MODE" = open ] && [ ! -d "$A/decisions" ] && [ -f "$A/log.md" ] && tail="$tail; not read here: the record, and whether the log holds the last session, which are yours (open steps 4 and 5)"
-echo "$MODE checks: OK$tail"
+echo "$MODE checks: OK$tail${ours:+; $ours}"
 exit 0
 # END allostatik-session-check

@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-check-entries v0.5.0 sha256:a87f086920c1
+# BEGIN allostatik-check-entries v0.5.0 sha256:d4297d7c2d82
 # check-entries.sh -- checks on a record kept as one file per entry (D367, D372, D373).
 # Run from the project root:  sh allostatik/scripts/check-entries.sh MODE [ARGS]
 #
@@ -18,9 +18,12 @@
 #                            among the log's sN-outcomes files compared as numbers. In the files
 #                            shape it exits 2, un-runnable: an old log.md names its entries freely,
 #                            so the AI reads it instead (Part 1, drift-check 4). Fails with "skipped close" when
-#                            the ledger closed a later session (a close that wrote no entry), when
-#                            its last session line opened a later one, or when that line is a
-#                            REOPENED with no CLOSED after it. Run at the open before OPENED is
+#                            the ledger closed a later session (a close that wrote no entry), and when
+#                            its last session line is a REOPENED, or an OPENED whose session has no
+#                            entry. An OPENED whose entry is there prints a "note:" and exits 0, since
+#                            that session may be the one running. A last session whose name is not s
+#                            and a number, as s32b or s050.1, is looked for by its name; one that is
+#                            no name exits 2. Run at the open before OPENED is
 #                            written, and at the close after the entry is, it names no running
 #                            session; run between, it names this one, and says so (s150).
 #   stamps                   Every stamped region hashes to its stamp, or to a permission entry
@@ -71,6 +74,7 @@
 
 A=allostatik
 FOLDERS="$A/decisions $A/observations $A/changes $A/log $A/record-conversion"
+echo() { printf '%s\n' "$*"; }   # sh's own turns a \n in a file's text into a new line, which would read as this script's
 g() { git --no-optional-locks "$@"; }
 h12() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | cut -c1-12; }
 usage() { echo "usage: sh $A/scripts/check-entries.sh shape | written-once COMMIT | arrived COMMIT SITTING | fresh | stamps | start | converted COMMIT" >&2; exit 2; }
@@ -114,15 +118,13 @@ arrived() {
   exit 0
 }
 
-unclosed() {   # its entry is written, so nothing of the record is lost, and it may be the session running now: said, never a failure
-  echo "note: the ledger opened $1 and has no CLOSED after it, though its entry is written. Unless $1 is the session running now, finish its close (routines/close.md, from step 3), then run sh $A/scripts/ledger.sh CLOSED $1"
-}
 fresh() {
   if [ -d "$A/log" ]; then
-    newest=$(for f in "$A"/log/s*-outcomes*.md; do
+    nums=$(for f in "$A"/log/s*-outcomes*.md; do
       [ -f "$f" ] || continue
       b=${f##*/s}; printf '%s\n' "$b" | sed -n 's/^\([0-9][0-9.]*\)-outcomes.*/\1/p; s/^\([0-9][0-9]*\)-[0-9][0-9]*-outcomes.*/\1/p'
-    done | sort -n | tail -1)
+    done | sort -n)
+    newest=$(printf '%s\n' "$nums" | tail -n 1)
   elif [ -f "$A/log.md" ]; then   # the files shape names entries freely (by number, date or milestone): read it, never guess (s153)
     echo "files shape: this check reads only the entries shape; read log.md's newest entry yourself (Part 1, drift-check 4)"; exit 2
   else
@@ -131,49 +133,42 @@ fresh() {
   shown=${newest:+s$newest}; shown=${shown:-none yet}   # a new project's log has no entry before its first close
   echo "newest: $shown"
   [ -f "$A/session-ledger.md" ] || exit 0
-  # The ledger's session lines, read by field so `CLOSED s3` with nothing after it counts too.
-  # Prints the newest session closed, then the last line's session if that line opened or reopened one.
-  set -- $(awk '{ sub(/\r$/, "") }
-    ($1 == "OPENED" || $1 == "REOPENED" || $1 == "CLOSED") && $2 ~ /^s[0-9]+$/ {
-      n = substr($2, 2) + 0; last = $1; at = n; if ($1 == "CLOSED" && n > c) c = n }
-    END { print c + 0, (last == "OPENED" || last == "REOPENED") ? at : 0, (last == "REOPENED") ? at : 0 }' "$A/session-ledger.md")
-  closed=$1; open=$2; reopened=$3
+  # The ledger's session lines, read by field so `CLOSED s3` with nothing after it counts too: the
+  # highest number closed, and the last line, as "VERB SESSION".
+  closed=$(awk '{ sub(/\r$/, "") } $1 == "CLOSED" && $2 ~ /^s[0-9]+$/ { n = substr($2, 2) + 0; if (n > c) c = n } END { print c + 0 }' "$A/session-ledger.md")
+  last=$(awk '{ sub(/\r$/, "") } $1 == "OPENED" || $1 == "REOPENED" || $1 == "CLOSED" { l = $1 " " $2 } END { print l }' "$A/session-ledger.md")
   if awk -v c="$closed" -v n="${newest:-0}" 'BEGIN { exit !(c + 0 > n + 0) }'; then
     echo "skipped close: the ledger closed s$closed, and the newest log entry is $shown"
     exit 1
   fi
-  if awk -v o="$open" -v n="${newest:-0}" 'BEGIN { exit !(o + 0 > n + 0) }'; then
-    echo "skipped close: the ledger opened s$open and has no CLOSED after it, and the newest log entry is $shown (unless s$open is the session running now and has not written its entry yet)"
-    exit 1
-  fi
-  if [ "$reopened" != 0 ]; then
-    echo "skipped close: the ledger reopened s$reopened and has no CLOSED after it (unless s$reopened is the session running now, between its reopen and its second close)"
-    exit 1
-  fi
-  if [ "$open" != 0 ]; then
-    unclosed "s$open"; exit 0
-  fi
-  # A name that is not s and a number, as s32b or s050.1, has no place in that count: its entry is looked for by name.
-  odd=$(awk '{ sub(/\r$/, "") } $1 == "OPENED" || $1 == "REOPENED" || $1 == "CLOSED" { v = $1; n = $2 } END { if (v != "" && n !~ /^s[0-9]+$/) print v, n }' "$A/session-ledger.md")
-  [ -n "$odd" ] || exit 0
-  n=${odd#* }
-  if ls "$A/log/$n"-outcomes*.md >/dev/null 2>&1; then
-    case "$odd" in CLOSED\ *) exit 0 ;; esac
-    unclosed "$n"; exit 0
-  fi
+  [ -n "$last" ] || exit 0
+  # The last line's session, and whether it wrote an entry: by number where its name is s and a number, else by name.
+  v=${last%% *}; n=${last#* }; has=0; num=""
+  case "$n" in s*[!0-9]*|s|[!s]*) ;; s*) num=${n#s} ;; esac
+  if [ -n "$num" ]; then printf '%s\n' "$nums" | awk -v n="$num" 'NF && $1 + 0 == n + 0 { f = 1 } END { exit !f }' && has=1
+  elif ls "$A/log/$n"-outcomes*.md >/dev/null 2>&1 || [ -f "$A/log/$n.md" ]; then has=1; fi
+  case "$v $has $num" in "CLOSED 1 "*|"CLOSED 0 "?*) exit 0 ;; esac   # a number closed was counted above
+  # The name goes in a command below, so its shape first.
   printf '%s\n' "$n" | LC_ALL=C grep -Eqx '[a-z0-9][a-z0-9.-]*' ||
-    { echo "the ledger's last session line is $odd, a name no log entry carries: compare it with the newest entry yourself (Part 1, drift-check 4)"; exit 2; }
-  echo "skipped close: the ledger's last session line is $odd, and there is no $A/log/$n-outcomes.md (unless $n is the session running now and has not written its entry yet)"
-  exit 1
+    { echo "the ledger's last session line is $last, not a session's name as this reads one: compare it with the newest entry yourself (Part 1, drift-check 4)"; exit 2; }
+  case "$v $has" in
+    CLOSED*) echo "skipped close: the ledger closed $n, and there is no $A/log/$n-outcomes.md"; exit 1 ;;
+    REOPENED*) echo "skipped close: the ledger reopened $n and has no CLOSED after it (unless $n is the session running now, between its reopen and its second close)"; exit 1 ;;
+    *1) # its entry is written, so nothing of the record is lost, and it may be the session running now: said, never a failure
+      echo "note: the ledger opened $n and has no CLOSED after it, though its entry is written. Unless $n is the session running now, finish its close (routines/close.md, from step 3), then run sh $A/scripts/ledger.sh CLOSED $n"; exit 0 ;;
+    *) echo "skipped close: the ledger opened $n and has no CLOSED after it, and no entry of its own, and the newest log entry is $shown (unless $n is the session running now and has not written its entry yet)"; exit 1 ;;
+  esac
 }
 
 # The stamp contract, read the way the Python reference (stamp-regions.py) reads it, so the open's
 # check and the upgrade's never split (s153; test-installers case 24 holds them together). A marker
 # line is the whole line: BEGIN, the region's tag, an optional stamp " vX.Y.Z sha256:" and 12 hex,
 # an optional " (comment)" holding no "--", then " -->" in markdown; END is the tag alone, or in
-# markdown the tag, an optional " (managed)" and " -->". A region has exactly one of each.
+# markdown the tag, an optional " (managed)" and " -->". A region has exactly one of each. No hash
+# covers a marker line, so its comment is the one the two fences ship with, and no other region has one.
+FENCE_NOTE="(managed — updated by the upgrade routine, gated on a verbatim diff; your edits belong outside it. Project additions — an extra canonical file to load, say — go below the END marker, outside the fence)"
 markers() {   # FILE TAG STYLE: prints "BEGIN-LINE END-LINE STAMP", "none", or "bad: why"
-  awk -v kind="$2" -v st="$3" '
+  awk -v kind="$2" -v st="$3" -v note="$FENCE_NOTE" '
     BEGIN {
       x = "[0-9a-f]"; x12 = x x x x x x x x x x x x
       stamp = " v[0-9]+[.][0-9]+[.][0-9]+([-+][0-9A-Za-z.-]+)? sha256:" x12
@@ -191,6 +186,7 @@ markers() {   # FILE TAG STYLE: prints "BEGIN-LINE END-LINE STAMP", "none", or "
       if (nb != 1 || ne != 1) { printf "bad: %d BEGIN and %d END markers\n", nb, ne; exit }
       if (e < b) { print "bad: END before BEGIN"; exit }
       s = ""; if (line ~ stamped) { i = index(line, " sha256:"); s = substr(line, i + 8, 12) }
+      i = index(line, " ("); if (i && !(kind == "allostatik" && substr(line, i + 1) == note post)) { print "bad: its BEGIN marker holds text no release ships"; exit }
       print b, e, s
     }' "$1"
 }
@@ -202,11 +198,10 @@ permitted() {   # NAME HASH FILE: a line of FILE grants NAME this hash, unmarked
 }
 
 withdrawn() {   # STEM: a change file says the decision is superseded, retired or corrected
-  for c in $(grep -lF "entry: $1" "$A"/changes/*.md 2>/dev/null); do
+  grep -lF "entry: $1" "$A"/changes/*.md 2>/dev/null | while IFS= read -r c; do   # a line each: a name may hold a space
     awk -v s="$1" '{ sub(/\r$/, "") } $0 == "entry: " s { e = 1 }
-      $1 == "what:" && ($2 == "superseded" || $2 == "retired" || $2 == "corrected") { w = 1 } END { exit !(e && w) }' "$c" && return 0
-  done
-  return 1
+      $1 == "what:" && ($2 == "superseded" || $2 == "retired" || $2 == "corrected") { w = 1 } END { exit !(e && w) }' "$c" && echo gone
+  done | grep -q gone
 }
 
 stamps() {
@@ -254,6 +249,9 @@ stamps() {
     if [ "$style" = sh ]; then                     # a script runs whole, so nothing but its #! line may sit outside the region (s152)
       x=$(awk -v b="$b" -v e="$e" '{ sub(/\r$/, "") } (NR < b && !(NR == 1 && /^#!/)) || (NR > e && NF) { print NR; exit }' "$file")
       [ -z "$x" ] || { echo "region $name ($file): line $x is outside its markers, so not the script as shipped"; bad=1; continue; }
+      # The hash reads CRLF as LF, and a shell does not: a carriage return on some lines alone changes what the script does.
+      x=$(awk '/\r$/ { n++; if (!l) l = NR } END { if (n && n < NR) print l }' "$file")
+      [ -z "$x" ] || { echo "region $name ($file): line $x ends in a carriage return and others do not, so not the script as shipped"; bad=1; continue; }
     fi
     case "$name" in lanes-routine|routine-*)      # the lane routine and each routine file are their whole file, BEGIN on its first line and END on its last: a line outside them is read, and no stamp covers it
       x=$(awk -v b="$b" -v e="$e" '{ sub(/\r$/, "") } NR < b || (NR > e && NF) { print NR; exit }' "$file")
@@ -337,6 +335,7 @@ converted() {
     : > "$T/new"; expect=1; lookup=0
     while read -r start path || [ -n "$start" ]; do   # a last line with no newline is still read (s153)
       [ -n "$start" ] || continue
+      case "$start" in *[!0-9]*) echo "$name.md: '$start' is not a line number"; bad=1; lookup=1; continue ;; esac
       path=$(printf '%s' "$path" | tr -d '\r')
       case "$path" in                               # a piece is a file in the record's folders, named plainly (s153)
         *//*|*/./*|*..*) echo "$name.md: $path is not a plain path"; bad=1; lookup=1; continue ;;

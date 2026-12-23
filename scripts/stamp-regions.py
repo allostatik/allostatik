@@ -221,6 +221,19 @@ def read_text_strict(path: Path) -> str:
     return path.read_bytes().decode("utf-8").replace("\r\n", "\n")
 
 
+FENCE_NOTE = " (managed — updated by the upgrade routine, gated on a verbatim diff; your edits belong outside it. Project additions — an extra canonical file to load, say — go below the END marker, outside the fence)"
+
+
+def mixed_cr(path: Path) -> int | None:
+    """The first line of a script that ends in a carriage return where others do not. The hash reads
+    CRLF as LF, and a shell does not: one such line changes what the script does (0.5.1)."""
+    lines = path.read_bytes().split(b"\n")
+    if lines and lines[-1] == b"":
+        lines.pop()
+    cr = [i for i, l in enumerate(lines, 1) if l.endswith(b"\r")]
+    return cr[0] if cr and len(cr) < len(lines) else None
+
+
 class Region:
     """One parsed region: markers, stamp, body. `error` set when malformed or unmarked."""
 
@@ -255,6 +268,13 @@ class Region:
         (bi, bm), (ei, _) = begins[0], ends[0]
         if ei <= bi:
             self.error = "malformed: END before BEGIN"
+            return
+        # no hash covers a marker line, so its comment is the one the two fences ship with (0.5.1)
+        if bm.group("rest") and not (self.kind == "allostatik" and bm.group("rest") == FENCE_NOTE):
+            self.error = "malformed: its BEGIN marker holds text no release ships"
+            return
+        if self.is_script and mixed_cr(self.path):
+            self.error = f"malformed: line {mixed_cr(self.path)} ends in a carriage return and others do not"
             return
         self.begin_idx, self.end_idx = bi, ei
         self.version, self.stamp = bm.group("ver"), bm.group("hash")
@@ -376,9 +396,9 @@ def _upgrade_state(f: Path, next_session) -> str:
         return "none"
     state = "none"
     for line in f.read_text(encoding="utf-8", errors="replace").split("\n"):
-        if line.startswith("STEP upgrade "):
+        if line.startswith(("STEP upgrade ", "STEP-BLOCKED upgrade ")):
             state = "in-flight"
-        elif line.startswith("STEP-DONE upgrade"):
+        elif line.startswith(("STEP-DONE upgrade", "STEP-DECLINED upgrade")):
             state = "none"
         elif line.startswith(next_session) and state == "in-flight":
             state = "stale"
@@ -394,10 +414,11 @@ def park_state(project: Path) -> str:
     routine, *The park in a lane*). An upgrade is its lane's, and this tool cannot know which
     lane is asking, so one lane's upgrade in flight reads in-flight for the project, and stale
     only once no lane's is."""
-    if not (project / LANES_ON).is_file():
-        return _upgrade_state(project / LEDGER, "OPENED ")
     d = project / LANE_FILES
-    states = {_upgrade_state(f, ("claimed ", "resumed ")) for f in sorted(d.glob("*.md"))} if d.is_dir() else set()
+    lanes = sorted(d.glob("*.md")) if (project / LANES_ON).is_file() and d.is_dir() else []
+    if not lanes:  # lanes off, or on with none claimed yet: the session that turned them on still writes the ledger
+        return _upgrade_state(project / LEDGER, "OPENED ")
+    states = {_upgrade_state(f, ("claimed ", "resumed ")) for f in lanes}
     return next((s for s in ("in-flight", "stale") if s in states), "none")
 
 

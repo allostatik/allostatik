@@ -84,6 +84,12 @@ def _fail(msg: str, code: int) -> "NoReturn":  # noqa: F821 (py39-compatible)
     sys.exit(code)
 
 
+def _present(p: Path) -> bool:
+    """Is anything at this path, a link included, wherever it leads? exists() follows a link, so it
+    reads one to a missing file as nothing there, and a copy would then write through it."""
+    return p.exists() or p.is_symlink()
+
+
 def _bundled_boilerplate_dir() -> Path:
     """Locate the bundled real template files inside the installed package."""
     return Path(str(resources.files("allostatik"))) / "templates" / "project-boilerplate"
@@ -155,7 +161,7 @@ def main(argv: "list[str] | None" = None) -> None:
     # the TOOL's repo (has templates/ or concepts.md), the adopter cloned the
     # tool into the project — the #1 observed setup mistake. Refuse loudly.
     target_allostatik = target_abs / "allostatik"
-    if target_allostatik.exists():
+    if _present(target_allostatik):
         looks_like_tool_repo = (target_allostatik / "templates").is_dir() or (
             target_allostatik / "concepts.md"
         ).is_file()
@@ -210,7 +216,7 @@ def main(argv: "list[str] | None" = None) -> None:
         # CLAUDE.md: never overwrite an existing one — the managed block gets
         # added by hand (or by your AI, gated) per the template's instructions.
         target_claude_md = target_abs / "CLAUDE.md"
-        if target_claude_md.exists():
+        if _present(target_claude_md):
             shutil.copyfile(
                 boilerplate / "CLAUDE.md", target_allostatik / "CLAUDE.md.allostatik-block"
             )
@@ -227,7 +233,7 @@ def main(argv: "list[str] | None" = None) -> None:
         # AGENTS.md: same rule — never overwrite. Cursor and other
         # AGENTS.md-reading surfaces load it from the project root.
         target_agents_md = target_abs / "AGENTS.md"
-        if target_agents_md.exists():
+        if _present(target_agents_md):
             shutil.copyfile(
                 boilerplate / "AGENTS.md", target_allostatik / "AGENTS.md.allostatik-block"
             )

@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-session-check v0.5.1 sha256:b87611764ed0
+# BEGIN allostatik-session-check v0.5.1 sha256:9702de2d30cb
 # session-check.sh -- the open's and the close's mechanical checks, run as one, so their output
 # stays out of the session's context unless one fails. Run from the project root:
 #
@@ -84,7 +84,7 @@ rule() {
   case "$1" in
     clean) echo "every repository starts clean and pushed, so the session can tell its own work from what it found; the user tidies, and a branch only behind is fast-forwarded by the session (workflow.md Part 1, open step 3)" ;;
     lanes) echo "a merge a close left owed goes to the user before anything else, the claim included, and so does a push of another repository, where it is still owed (workflow-lanes.md, The clean start)" ;;
-    record) echo "the record is in one shape, not both: an entry written into an old file beside the folders is missing from the index; the user reconciles it before the session goes on (workflow.md Part 1, The record's two shapes)" ;;
+    record) echo "the record is in one shape, not both: an entry written into an old file beside the folders is missing from the index; the user reconciles it before the session goes on (workflow.md Part 1, The record's two shapes, and open step 4)" ;;
     index) echo "the record index stays within the budget Settings records, or 120,000 bytes where it records none; over it warns, and the session goes on (workflow.md Part 1, open step 4)" ;;
     start) echo "what every session reads at its start may grow only where the user sees it and records the new figure (workflow.md Part 1, open step 4)" ;;
     imports) echo "CLAUDE.md or AGENTS.md is here and names this project's files, every .md file it loads on a line of its own exists, and every file at the top of $A/ is loaded, or named in one of them, workflow.md, project-instructions.md or plan.md, so none is left that nothing reads (workflow.md Part 1, drift-check 2)" ;;

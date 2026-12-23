@@ -1850,6 +1850,14 @@ for f in UPGRADING.md LANES.md; do
 done
 lanes1="$(awk '/^[*][*]1[.] Check the project is ready/ { f = 1 } /^[*][*]2[.] / { f = 0 } f' "$ROOT/LANES.md")"
 has "$lanes1" -F 'ask the user whether it is over' && has "$lanes1" -F 'A live one closes first' && ok "LANES.md, step 1, has a way past a session that died, and none past a live one" || bad "LANES.md, step 1, stops for good on a session that died, or lets a live one by"
+has "$lanes1" -F 'A project that holds `allostatik/decisions.md` converts first.' && ok "and it asks for the conversion before it asks for shape, which a project's own decisions/ passes" || bad "LANES.md, step 1, lets a project on the three older files read as ready"
+said="$(sed -n 's/.*`lanes.sh` is about \([0-9]*\) lines.*/\1/p' "$ROOT/LANES.md")"; is="$(wc -l < "$ROOT/templates/lanes/allostatik/scripts/lanes.sh")"
+[ -n "$said" ] && [ $((is - said)) -le 40 ] && [ $((said - is)) -le 40 ] && ok "LANES.md gives the length of lanes.sh within 40 lines" || bad "LANES.md says lanes.sh is about ${said:-no number of} lines, and it is $((is))"
+runs="$(grep '^[*][*]What this session runs' "$ROOT/UPGRADING.md")"
+has "$runs" -F 'do not run `session-check.sh close`' && has "$runs" -F 'check-entries.sh written-once <commit>`' && ok "UPGRADING.md gives the close's record check to a session that may not run the new script" || bad "UPGRADING.md sends an upgrade from 0.5.0 or earlier to a script it may not run"
+grep -qF 'past or within 5,000 bytes of' "$ROOT/UPGRADING.md" && ok "and offers a new figure before the next entry warns" || bad "UPGRADING.md offers no new figure to a project a few bytes under its own"
+grep -qF 'or, after a migration, warns that it has no `CLOSED`' "$BP/allostatik/routines/first-run.md" && ok "first-run.md tells the fresh conversation what a migration's open says" || bad "first-run.md names only the open a first run gets"
+! grep -rn 'five drift-checks\|Offering lanes[*], above' "$BP/allostatik/project-instructions.md" "$BP/allostatik/routines/stamps.md" && ok "no shipped pointer says drift-checks 2 to 4 are where they were" || bad "a shipped pointer still says drift-checks 2 to 4 are in workflow.md"
 
 # Case 43 (0.5.2, s188): the suites the release brings, and what holds only once its parts are together.
 say ""

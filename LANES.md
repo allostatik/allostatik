@@ -30,7 +30,7 @@ Your AI offers lanes when you ask to work on two things at once, or when its ope
 - **More to read.** A session with lanes on reads the lane routine as well as Part 1: about 2,000 words, and about 1,300 more in its two sections on workers, which a session reads only when it starts or merges one.
 - **A merge for each lane.** Where `review` is `pull-request`, each lane's close waits for you to merge its pull request, with a merge commit.
 - **A folder for each session:** a full checkout of the project under `.claude/worktrees/`, from its claim to its close.
-- **One script to read.** `lanes.sh` is about 850 lines of shell, shown to you whole before it is placed.
+- **One script to read.** `lanes.sh` is about 960 lines of shell, shown to you whole before it is placed.
 
 Turning lanes on takes part of one session. Your part: close any other session first, read the two files, say yes, and pick three settings.
 
@@ -84,7 +84,7 @@ Every step is shell and git.
 - `grep -m1 '^<!-- BEGIN allostatik-part1' allostatik/workflow.md` names 0.4.0 or later. An older project upgrades first.
 - `git remote` prints `origin`, and `git rev-parse -q --verify origin/main` prints a commit. With any other name, stop, tell the user, and record it (*Declining*, above).
 - `git rev-parse --show-prefix`, run in the folder that holds `allostatik/`, prints an empty line. A path means the project sits in a folder inside its repository: stop, tell the user, and record it.
-- `allostatik/decisions/` is a folder, and `sh allostatik/scripts/check-entries.sh shape` passes. A project that holds `decisions.md` converts first.
+- A project that holds `allostatik/decisions.md` converts first. In any other, `allostatik/decisions/` is a folder, and `sh allostatik/scripts/check-entries.sh shape` passes.
 - `git --version` prints 2.38 or newer.
 - This session's `OPENED` line names it `s<N>`, the letter and a number: the session lane's sittings count on from it. With any other form, stop and tell the user.
 - No other session is still running. For each `OPENED` or `REOPENED` of another session with no `CLOSED` of its own after it, name the session and its date, and ask the user whether it is over. Where they say it is, go on, and leave its line as it is: a conversation that is gone cannot close. A live one closes first, under the rules it opened with. With no answer, stop here.

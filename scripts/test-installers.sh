@@ -1820,6 +1820,23 @@ for s in 'write the offer as owed in this close' 'STEP-DECLINED upgrade <n>/5 <r
 done
 ! grep -n '^ *`allostatik/scripts/[a-z-]*\.sh \|run *`allostatik/scripts/' "$ROOT"/skills/*/SKILL.md && ok "each command the skills give runs as given: the scripts carry no execute bit" || bad "a skill gives a script without sh"
 
+# Case 42 (0.5.2): a session goes by the text that is there now, whole. Four sentences sent it wrong. A pull that
+# brings a new Part 1 or plan leaves the old one loaded, since the open re-read only what step 2 read. AGENTS.md
+# said its surface has no imports, which is untrue where Claude Code reads it. A long index comes back cut, with
+# the rest in a file. And a folder of the project's own, by a record folder's name, read as a half-done conversion.
+say ""
+say "case 42: what a session reads is what is there now, whole (0.5.2)"
+has "$(step 3)" -F 're-read any file the merge changed that this session loaded or read' && ! has "$(step 3)" -F 'any file step 2 read' \
+  && ok "open step 3 re-reads what the pull changed, the loaded files among it" || bad "open step 3 does not have a session re-read a loaded file the pull changed"
+has "$(step 4)" -F 'if the output was cut, read the file it was saved to' && ok "open step 4 reads an index that arrives cut from the file it was saved to" || bad "open step 4 lets a cut index pass for the whole"
+fence="$(sed -n '/^<!-- BEGIN allostatik /,/^<!-- END allostatik /p' "$BP/AGENTS.md")"
+has "$fence" -F 'If your tool did not load these files for you, read them now' && ! has "$fence" -F 'This surface has no' \
+  && ok "AGENTS.md says when to read the files, and nothing of what the surface can do" || bad "AGENTS.md says what a surface cannot do, or not when to read the files"
+shapes="$(awk '/^## The record/ { f = 1; next } /^## / { f = 0 } f' "$BP/$P1")"
+has "$shapes" -F "holds neither those rules nor an entry is the project's own" && ok "Part 1 judges a record folder by what it holds" || bad "Part 1 takes any folder by a record folder's name for the record"
+grep -qF 'judges such a folder by what it holds, never by its name' "$ROOT/UPGRADING.md" && grep -qF 'before step 3 writes anything' "$ROOT/UPGRADING.md" \
+  && ok "UPGRADING.md looks for the project's own folders under those names before it writes" || bad "UPGRADING.md does not look for the project's own folders under the record folders' names"
+
 SUMMARY=yes
 say "passed: $PASS  failed: $FAIL"
 [ "$FAIL" -eq 0 ]

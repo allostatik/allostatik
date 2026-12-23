@@ -1,4 +1,4 @@
-<!-- BEGIN allostatik-lanes-routine v0.5.2 sha256:86560669455c -->
+<!-- BEGIN allostatik-lanes-routine v0.5.2 sha256:aa263fb342d3 -->
 # The lane routine
 
 Read only by a project that has lanes on: one that holds `allostatik/scripts/lanes.sh`. Part 1 of `workflow.md` points here, a paragraph at a time, from each place a lane changes a step. Its last two sections are for a worker, and for the sitting that merges a worker's work.
@@ -62,7 +62,7 @@ A sitting of the worker's parent lane merges its work, and takes nothing on the 
     - **The finish line passes on the merged result.** `git worktree add --detach <tmp> <parent>` makes a throwaway folder outside the project, at the parent's commit, and `git -C <tmp> merge --no-ff --no-edit task/<id>` merges the branch there, where no branch moves. Run each check the parent's copy names, from `<tmp>`; each exits 0. Then `git worktree remove --force <tmp>`, pass or fail.
 
     Where the project placed `tasks.py`, `python3 allostatik/scripts/tasks.py --verify <id>` runs these three checks, and asks that each check carry its record line (`allostatik/tasks/README.md`). *If a check fails, or the trial merge clashes:* the task goes back. The reasons go to the worker in words, in the message that resumes it, never into its task file, which only the worker writes. A clash is never settled here.
-2. **Merge.** `git merge --no-ff task/<id>`, at once, so that what merges is what was checked. The merge commit keeps the worker's commits. A worker has no review of its own: the user sees its work in the lane's.
+2. **Merge.** `git merge --no-ff task/<id>`, at once, so that what merges is what was checked. Where `tasks.py --verify` ran, merge the commit its last line gives for the task's branch, `git merge --no-ff <commit>`: that branch can be `origin/task/<id>`, with `task/<id>` here older, or not here at all. The merge commit keeps the worker's commits. A worker has no review of its own: the user sees its work in the lane's.
 3. **Done.** In the task's header set `state: done`, and commit. Until it reads `done`, the lane's end check refuses the lane and names the worker. Then `git worktree remove ../<id>` removes the worker's folder; its branch stays.
 
 **A release.** Giving up a worker's work is the user's call, as releasing a held lane is. On their yes, set `state: released` in the parent's copy of the header, write the reason under `## Where it stands`, and commit. The branch stays, unmerged, and no longer holds the lane.

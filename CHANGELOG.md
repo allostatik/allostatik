@@ -25,6 +25,8 @@ What changed in each release, written for the person deciding whether to do it n
 - The list of lanes keeps a lane that was merged but never closed.
 - Session `4.10` is newer than `4.9`, and with lanes on the session after `14.2` is `15`.
 - `AGENTS.md` tells a tool that didn't load your project's files to read them.
+- When git stops partway, `tasks.py` says it couldn't run. It could say yes instead, even to work that should go back to its worker.
+- A task that names a whole folder under `touches` can be claimed. It was refused whenever the folder was already there.
 
 **Why it's worth it.** The checks at the start are only worth having if you don't wait for them. They grew slower as a project grew, so the projects with the most to protect waited longest. And a check that stays quiet when git itself fails is worse than none: one could, and now says it couldn't run.
 

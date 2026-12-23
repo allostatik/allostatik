@@ -1840,6 +1840,9 @@ grep -qF 'judges such a folder by what it holds, never by its name' "$ROOT/UPGRA
 has "$(awk '/^## The first claim/ { f = 1; next } /^## / { f = 0 } f' "$ROOT/LANES.md")" -F 'The folder holds committed files only' && ok "LANES.md says, at the first claim, that a lane's folder lacks what git ignores" || bad "LANES.md lets a lane's session meet a missing .env on its first run"
 grep -qF "search the project's own text for each name that leaves" "$ROOT/UPGRADING.md" && grep -qF 'A step whose number moved counts too' "$ROOT/UPGRADING.md" \
   && ok "UPGRADING.md looks in the project's own text for names and step numbers the release moves" || bad "UPGRADING.md lets a renamed step strand the project's own text"
+for f in UPGRADING.md LANES.md; do
+  grep -qF 'plus 5,000, rounded up to a thousand' "$ROOT/$f" && ok "$f gives a new start figure room for the next entries" || bad "$f records a start figure that warns at the next entry"
+done
 
 SUMMARY=yes
 say "passed: $PASS  failed: $FAIL"

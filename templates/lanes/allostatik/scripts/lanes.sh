@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-lanes v0.5.2 sha256:e832924b1ad0
+# BEGIN allostatik-lanes v0.5.2 sha256:2a8c17bd18fd
 # lanes.sh — the lane steps. Several sessions work one
 # project at once, each in its own lane, and none waits on another's close. A lane is a branch,
 # lane/NAME, and a file, allostatik/lanes/NAME.md, that only that lane writes.
@@ -91,6 +91,21 @@ asks() {   # a question git answers with its exit: 0 yes, 1 no, and any other is
   return $gx
 }
 now() { date '+%Y-%m-%d %H:%M'; }
+# One byte that is no text where this runs, an e-acute from an old editor in a UTF-8 shell say, stops macOS's awk, sed,
+# grep and cut partway, and half a reading passed for a whole one: the end check missed plan.md text a merge had lost,
+# and next named a sitting already used. So they read by bytes. What they look for is ASCII, and is the same read so.
+awk() { LC_ALL=C command awk "$@"; }
+sed() { LC_ALL=C command sed "$@"; }
+grep() { LC_ALL=C command grep "$@"; }
+tr() { LC_ALL=C command tr "$@"; }
+cut() { LC_ALL=C command cut "$@"; }
+# as_here PROGRAM ARGUMENT... < INPUT: for the few that count characters, order lines, or look for a blank, which some
+# places hold a no-break space to be. It reads as this shell's locale does, and by bytes only where that stopped.
+as_here() (
+  i=$(cat)
+  o=$(echo "$i" | command "$@" 2>/dev/null) || o=$(echo "$i" | LC_ALL=C command "$@") || exit
+  [ -z "$o" ] || echo "$o"
+)
 
 top=$(g rev-parse --show-toplevel 2>/dev/null) || { echo "lanes: not inside a git repository" >&2; exit 2; }
 cd "$top" || exit 2
@@ -314,8 +329,8 @@ key() {   # the first 12 hex characters of $1's sha256, by whichever tool this m
   printf '%s\n' "$k" | grep -Eqx '[0-9a-f]{12}' || k=$(printf '%s' "$1" | shasum -a 256 2>/dev/null | cut -c1-12)
   printf '%s\n' "$k"
 }
-flat() { tr '\n' ' ' < "$1" | cut -c1-120; }
-lines() { grep -v '^[[:space:]]*$' "$1"; }                            # the file's non-blank lines
+flat() { tr '\n' ' ' < "$1" | as_here cut -c1-120; }
+lines() { as_here sed '/^[[:space:]]*$/d' < "$1"; }                    # the file's non-blank lines
 
 # Compares the branch's plan.md, $2, with $3, git's merge or the parent's copy, and adds to $out
 # each differing part whose text the user has not approved, keyed by the branch's lines there, or by
@@ -329,7 +344,7 @@ judge_plan() {
       side = substr($0, 1, 1); t = substr($0, 2)
       if (t ~ /^(<<<<<<<|=======|>>>>>>>)( |$)/ || t ~ /^[ \t]*$/) next
       if (side == "-") print t > (D "." n ".h"); else if (side == "+") print t > (D "." n ".r")
-    } END { print n + 0 }')
+    } END { print n + 0 }') || un_run "check: un-runnable, not passed: awk could not read how plan.md differs"
   i=0
   while [ "$i" -lt "$hn" ]; do
     i=$((i + 1)); hf="$d/hk.$i.h"; rf="$d/hk.$i.r"; ks=""
@@ -376,7 +391,7 @@ judge_one_sided() {
       }
       side == 1 && $0 !~ /^[ \t]*$/ { A[++na] = $0; next }
       side == 2 && $0 !~ /^[ \t]*$/ { B[++nb] = $0; next }
-      END { print k + 0 }' "$3")
+      END { print k + 0 }' "$3") || un_run "check: un-runnable, not passed: awk could not read git's merge of plan.md"
   i=0
   while [ "$i" -lt "$on" ]; do
     i=$((i + 1)); of="$d/os.$i"; ks=""; all=1
@@ -407,7 +422,7 @@ guard_plan() {
   trap 'rm -rf "$d"' EXIT
   # The two lines dropped first: a name, then words, still in angle brackets.
   lg=$(g log --format=%B HEAD --not "$2") && ms=$(g rev-list --merges HEAD --not "$2") || dead log
-  approved=$(printf '%s\n' "$lg" | sed -n \
+  approved=$(printf '%s\n' "$lg" | as_here sed -n \
     -e '/^Plan-approved: [0-9a-f]\{12\} <[^<>:]*>[[:space:]]*: "/d' \
     -e '/^Plan-approved: [0-9a-f]\{12\} [^:]*: "[[:space:]]*<[^<>]*>[[:space:]]*"[[:space:]]*$/d' \
     -e 's/^Plan-approved: \([0-9a-f]\{12\}\) [^:[:space:]][^:]*: ".*[^ ].*"[[:space:]]*$/\1/p')
@@ -762,7 +777,7 @@ behind its parent $p: pull ${pr#refs/remotes/} and check again"
   if [ -n "$scp" ] && [ "$scp" != "$mb" ]; then
     wo2=$(sh "$CE" written-once "$scp"); c2=$?
     [ $c2 -le 1 ] || un_run "check: un-runnable, not passed: $CE written-once could not run, above"
-    [ $c2 -eq 0 ] || { wo=$(printf '%s\n%s\n' "$wo" "$wo2" | sed '/^$/d' | sort -u); c=1; }
+    [ $c2 -eq 0 ] || { wo=$(printf '%s\n%s\n' "$wo" "$wo2" | sed '/^$/d' | as_here sort -u); c=1; }
   fi
   [ $c -eq 0 ] || out="$out
 $wo"
@@ -879,6 +894,11 @@ held_and_merged() {
       printf "%s: held by %s since %s %s; the work it pushed is merged into %s\n%s", name[j], w[2], w[3], w[4], M, q[name[j]] } }'
 }
 
+questions() {   # the lines of $1, a lane's or a task's file, that ask the user something
+  case "$1" in *"Question for "*) ;; *) return 0 ;; esac
+  printf '%s\n' "$1" | as_here sed -n '/^[[:space:]>*-]*Question for /{ s/^[[:space:]>*-]*/  /; p; }'
+}
+
 list() {
   [ $# -eq 0 ] || usage
   lrefs=$(unmerged refs/remotes/origin/lane/) && wrefs=$(unmerged refs/remotes/origin/) || exit
@@ -893,7 +913,7 @@ list() {
     st=$(printf '%s\n' "$text" | state_of); h=$(held_by "$st")
     if [ "$p" != "$MAIN" ] && has "$pr" && anc "$ref" "$pr"; then   # merged into its parent
       [ -z "$h" ] || { echo "$name: held by $h since $(echo "$st" | cut -d' ' -f3,4); the work it pushed is merged into $p"; n=$((n + 1))
-        printf '%s\n' "$text" | grep -E '^[[:space:]>*-]*Question for ' | sed 's/^[[:space:]>*-]*/  /'; }
+        questions "$text"; }
       continue
     fi
     if [ -n "$h" ]; then
@@ -904,14 +924,14 @@ list() {
     [ "$p" = "$MAIN" ] || desc="$desc; a child of $p"
     if squashed "$name" "$ref"; then   # its work is in main: no files to show, and no merge owed
       echo "$name: $desc; merged by squash or rebase, so $MAIN holds its work without its commits: its next claim repairs it"
-      printf '%s\n' "$text" | grep -E '^[[:space:]>*-]*Question for ' | sed 's/^[[:space:]>*-]*/  /'
+      questions "$text"
       n=$((n + 1)); continue
     fi
     # ended, pushed and not merged: it waits on its merge. Read from the lane's state, so no line
     # says it and none needs clearing after the merge.
     case "$st" in "ended "*) desc="$desc; waits on its merge into $p" ;; esac
     echo "$name: $desc"
-    printf '%s\n' "$text" | grep -E '^[[:space:]>*-]*Question for ' | sed 's/^[[:space:]>*-]*/  /'
+    questions "$text"
     # a merge or push its last sitting's close left owed, which the next open brings to the user first
     printf '%s\n' "$text" | awk '/^(claimed|resumed) / { o = "" } /^(MERGE|PUSH)-OWED / { o = o "  " $0 "\n" } END { printf "%s", o }'
     has "$pr" || pr="refs/remotes/origin/$MAIN"
@@ -937,7 +957,7 @@ list() {
     desc="a worker on ${ref#refs/remotes/origin/}, ${st:-no state}"
     [ "$p" = "$MAIN" ] || desc="$desc; a child of $p"
     echo "$id: $desc"
-    printf '%s\n' "$text" | grep -E '^[[:space:]>*-]*Question for ' | sed 's/^[[:space:]>*-]*/  /'
+    questions "$text"
     has "$pr" || pr="refs/remotes/origin/$MAIN"
     changed_files "$pr" "$ref"
     n=$((n + 1))

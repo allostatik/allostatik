@@ -76,10 +76,10 @@ This costs one message. It writes nothing except, where the project has no ledge
 - **The other session.** Ask whether another session is open on this project, and quote what this prints. Run it even if you have read the ledger, since by eye a session that was reopened and never closed again is missed:
 
   ```
-  awk '/^(RE)?OPENED /{o[$2]=$0} /^CLOSED /{delete o[$2]} END{for(s in o)print o[s]}' allostatik/session-ledger.md
+  awk '/^(RE)?OPENED /{o[$2]=$0} /^CLOSED /{delete o[$2]} END{for(s in o)print s" has no CLOSED after: "o[s]}' allostatik/session-ledger.md
   ```
 
-  It prints the last open of each session with no `CLOSED` after it, whether or not that session has a log entry; with no shell, read the whole file for them. Each line but this session's own is a session that ended without its close, or is still working. Until the adopter says that session is over, write nothing in its name, neither a log entry nor a `CLOSED`; *nobody else is working here* does not say it. Quote each line still unanswered in this session's log entry, handoff and last message: once this session closes, the freshness check names none of them.
+  With no shell, read the whole file for them. Each session it names but this one ended without its close, or is still working, whether or not it has a log entry. Until the adopter says that session is over, write nothing in its name, neither a log entry nor a `CLOSED`; *nobody else is working here* does not say it. Quote each line still unanswered, every one, in this session's log entry, handoff and last message: once this session closes, the freshness check names none of them.
 
   Without lanes, two sessions at once take the same `s<N>`, commit across each other's writes, and — the one that started earlier having loaded the routines before you changed them — go on obeying the version you are replacing. If one is open, wait for it.
 

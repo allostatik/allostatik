@@ -1869,8 +1869,8 @@ has "$(grep 'invisible-character tripwire' "$ROOT/UPGRADING.md")" -F 'the region
 other="$(awk '/^- [*][*]The other session/ { f = 1 } /^- [*][*]The commit/ { f = 0 } f' "$ROOT/UPGRADING.md")"
 printf 'OPENED s1 2026-01-01\nCLOSED s1\nOPENED s2 2026-01-02 a\nCLOSED s2 2026-01-02 10:00\nREOPENED s2 2026-01-02 11:00 a\nOPENED s3 2026-01-03 09:00 a\nSTEP upgrade 1/5 x\nOPENED s4 2026-01-04 09:00 a\nCLOSED s4 2026-01-04 10:00\n' > "$WORK/led.md"
 list="$(sed -n "s/^ *\(awk '.*\) allostatik\/session-ledger.md$/\1/p" <<<"$other")"   # the command as the page gives it, run
-left="$(eval "$list \"\$WORK/led.md\"" 2>&1 | cut -d' ' -f1,2 | sort | tr '\n' ' ')"
-[ "$left" = "OPENED s3 REOPENED s2 " ] && ok "the command it gives lists the sessions left open, a reopened one among them" || bad "the command UPGRADING.md gives for sessions left open prints: $left"
+left="$(eval "$list \"\$WORK/led.md\"" 2>&1 | cut -d' ' -f1-7 | sort | tr '\n' '|')"
+[ "$left" = "s2 has no CLOSED after: REOPENED s2|s3 has no CLOSED after: OPENED s3|" ] && ok "the command it gives lists the sessions left open, a reopened one among them" || bad "the command UPGRADING.md gives for sessions left open prints: $left"
 has "$other" -F 'write nothing in its name' && has "$other" -F "in this session's log entry, handoff and last message" \
   && ok "an upgrade names every session left open, and writes nothing in its name unasked" || bad "UPGRADING.md lets a session left open go quiet, or be closed for it"
 has "$(grep '^4[.] [*][*]Session-log' "$BP/allostatik/routines/stamps.md")" -F 'Ask the user whether it is over, and write nothing in its name until they say so' && ok "and so does drift-check 4, at any open" || bad "drift-check 4 backfills a session that may still be working"

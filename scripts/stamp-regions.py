@@ -269,8 +269,9 @@ class Region:
         if ei <= bi:
             self.error = "malformed: END before BEGIN"
             return
-        # no hash covers a marker line, so its comment is the one the two fences ship with (0.5.1)
-        if bm.group("rest") and not (self.kind == "allostatik" and bm.group("rest") == FENCE_NOTE):
+        # no hash covers a marker line, so a stamped one's comment is the one the two fences ship with (0.5.1);
+        # one from before fences were stamped had other words, and is classified as unstamped
+        if bm.group("rest") and bm.group("hash") and not (self.kind == "allostatik" and bm.group("rest") == FENCE_NOTE):
             self.error = "malformed: its BEGIN marker holds text no release ships"
             return
         if self.is_script and mixed_cr(self.path):

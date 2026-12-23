@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-check-entries v0.5.0 sha256:d4297d7c2d82
+# BEGIN allostatik-check-entries v0.5.0 sha256:be8103c43a38
 # check-entries.sh -- checks on a record kept as one file per entry (D367, D372, D373).
 # Run from the project root:  sh allostatik/scripts/check-entries.sh MODE [ARGS]
 #
@@ -165,7 +165,8 @@ fresh() {
 # line is the whole line: BEGIN, the region's tag, an optional stamp " vX.Y.Z sha256:" and 12 hex,
 # an optional " (comment)" holding no "--", then " -->" in markdown; END is the tag alone, or in
 # markdown the tag, an optional " (managed)" and " -->". A region has exactly one of each. No hash
-# covers a marker line, so its comment is the one the two fences ship with, and no other region has one.
+# covers a marker line, so a stamped one's comment is the one the two fences ship with, and no other region
+# has one. A fence from before fences were stamped had other words, and fails for the stamp it lacks.
 FENCE_NOTE="(managed — updated by the upgrade routine, gated on a verbatim diff; your edits belong outside it. Project additions — an extra canonical file to load, say — go below the END marker, outside the fence)"
 markers() {   # FILE TAG STYLE: prints "BEGIN-LINE END-LINE STAMP", "none", or "bad: why"
   awk -v kind="$2" -v st="$3" -v note="$FENCE_NOTE" '
@@ -186,7 +187,7 @@ markers() {   # FILE TAG STYLE: prints "BEGIN-LINE END-LINE STAMP", "none", or "
       if (nb != 1 || ne != 1) { printf "bad: %d BEGIN and %d END markers\n", nb, ne; exit }
       if (e < b) { print "bad: END before BEGIN"; exit }
       s = ""; if (line ~ stamped) { i = index(line, " sha256:"); s = substr(line, i + 8, 12) }
-      i = index(line, " ("); if (i && !(kind == "allostatik" && substr(line, i + 1) == note post)) { print "bad: its BEGIN marker holds text no release ships"; exit }
+      i = index(line, " ("); if (i && s != "" && !(kind == "allostatik" && substr(line, i + 1) == note post)) { print "bad: its BEGIN marker holds text no release ships"; exit }
       print b, e, s
     }' "$1"
 }

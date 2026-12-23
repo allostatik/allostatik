@@ -7,6 +7,7 @@
 #   whose folder        a project's own decisions/ folder beside the three shared files is not a half-done conversion
 #   dotted sessions     s4.10 is newer than s4.9, and after s14.2 comes s15
 #   a git that stops    each git call failed once, one at a time, on states that must not pass
+#   an odd byte         one byte that is no UTF-8, in a file the user writes, hides nothing and stops nothing
 #   asked once          the remotes at the same time, merged lanes in one call, session names in one pass
 # Every name and record here is made up. POSIX sh; needs git 2.38 or newer. Run: sh scripts/test-long-record.sh
 # SH=dash runs the shipped scripts under another shell.
@@ -286,7 +287,44 @@ echo '# beds-1' > "$W/allostatik/log/beds-1-outcomes.md"; keep log; git -C "$one
 git -C "$W" push -q origin lane/beds 2>/dev/null; take beds
 is "ended, and merged again: nothing is held" "$(list | sed 1d)" "  none"
 
-mkdir "$BASE/count"; printf '#!/bin/sh\necho x >> "%s"\nexec "%s" "$@"\n' "$BASE/seds" "$(command -v sed)" > "$BASE/count/sed"; chmod +x "$BASE/count/sed"
+# ---- an odd byte --------------------------------------------------------------------------------------------------
+# An e-acute as an old editor writes it, one byte that is no UTF-8. In a UTF-8 shell macOS's awk, sed, tr, sort and cut
+# stop at it, and GNU grep calls the file binary; half a reading then passed for a whole one.
+U=''; for l in en_US.UTF-8 en_US.utf8 C.UTF-8 C.utf8; do locale -a 2>/dev/null | grep -qx "$l" && { U=$l; break; }; done
+odd() { ( cd "$P" && LC_ALL=$U && export LC_ALL && $SH "$@" 2>&1 ); }
+byte() { { printf 'Caf\351 rules\n\n'; cat "$1"; } > "$BASE/b"; cat "$BASE/b" > "$1"; }   # at the top of a file, so all below it is at stake
+if [ -z "$U" ]; then echo "  --    an odd byte: not run, no UTF-8 locale here"; else
+P=$g; before=$(odd "$S/build-index.sh" . | wc -l | tr -d ' ')
+printf '| Caf\351 | Why. |\n' > "$P/decisions/s7-cafe.md"; printf -- '---\nentry: s7-cafe\nwhat: fired\nsitting: s8\ndate: 2026-01-02\n---\ncaf\351\n' > "$P/changes/s8-cafe.md"
+odd "$S/build-index.sh" . > "$BASE/whole"; c=$?
+is "the index: whole, with the entry that holds it and the change file that does" "$c $(($(wc -l < "$BASE/whole") - before)) $(LC_ALL=C grep -c '^s7-cafe' "$BASE/whole")" "0 2 2"
+rm "$P/decisions/s7-cafe.md" "$P/changes/s8-cafe.md"
+printf '| Late | Why. [AMENDED éééééééééééééééééééé s12] |\n' > "$P/decisions/d120-late.md"   # awk looks at 40 characters, and some count bytes
+is "and with good letters only, one of them cut in half by the 40 awk looks at" "$(odd "$S/build-index.sh" . | grep -c '^d120-late .*\[AMENDED')" 1; rm "$P/decisions/d120-late.md"
+P=$BASE/shop; cp -R "$B/.." "$P"; sed -i.was '6s/$/ /' "$P/allostatik/scripts/ledger.sh"; rm "$P/allostatik/scripts/ledger.sh.was"
+h=$(odd "$S/check-entries.sh" stamps | sed -n 's/.* names sha256://p'); printf '| Upgrade-kept customization (region ledger, v1.0.0→v1.1.0, s2) | sha256:%s |\n' "$h" > "$P/allostatik/decisions/s2-kept.md"
+is "stamps passes a kept change" "$(odd "$S/check-entries.sh" stamps; echo $?)" 0; plain=$(odd "$S/check-entries.sh" start)
+for f in CLAUDE.md AGENTS.md allostatik/workflow.md allostatik/decisions/s2-kept.md allostatik/session-ledger.md; do [ -e "$P/$f" ] || echo > "$P/$f"; byte "$P/$f"; done
+is "and does with the byte in five files" "$(odd "$S/check-entries.sh" stamps; echo $?)" 0
+files() { printf '%s\n' "$1" | sed 's/.* and the \([0-9]* files\) .*; \([a-z]* [a-z]*\).*/\1, \2/'; }
+is "start counts every file the manifest loads" "$(files "$(odd "$S/check-entries.sh" start)")" "$(files "$plain")"
+printf -- '---\nentry: s2-kept\nwhat: retired\n---\ncaf\351\n' > "$P/allostatik/changes/s3-kept.md"; byte "$P/allostatik/changes/s3-kept.md"
+is "and a permission withdrawn in a file that holds it is withdrawn" "$(odd "$S/check-entries.sh" stamps | cut -d: -f1; )" "unrecorded fork"
+printf 'CLOSED s9 2026-01-02 09:00\n' >> "$P/allostatik/session-ledger.md"; echo x > "$P/allostatik/log/s2-outcomes.md"
+is "fresh finds the skipped close below it" "$(odd "$S/check-entries.sh" fresh | sed -n 2p | cut -c1-40)" "skipped close: the ledger closed s9, and"
+lane_project cafe; git init -q "$BASE/shelf"; echo x > "$BASE/shelf/x"; printf '# W\n\nCaf\351 rules\n\n## Repositories\n\n| Repository | Storage |\n|---|---|\n| `%s` | `local-only` |\n' "$BASE/shelf" > "$P/allostatik/workflow.md"
+byte "$P/allostatik/session-ledger.md"; printf '\nCaf\351 rules.\n' >> "$P/allostatik/plan.md"; git -C "$P" add -A; git -C "$P" commit -qm odd; git -C "$P" push -q origin main 2>/dev/null
+is "the clean start still reads the repository its table names" "$(odd allostatik/scripts/state-check.sh | grep -c "^DIRTY *$BASE/shelf: 1 uncommitted")" 1
+is "lanes.sh next session still counts the ledger" "$(odd allostatik/scripts/lanes.sh next session)" s15
+lane hoe hoe-1; byte "$W/allostatik/lanes/hoe.md"; printf 'Question for Ana: caf\351 or tea?\n' >> "$W/allostatik/lanes/hoe.md"; keep byte; git -C "$W" push -q -u origin lane/hoe 2>/dev/null
+is "list shows its question, and nothing a tool said" "$(odd allostatik/scripts/lanes.sh list | LC_ALL=C sed 's/since .*//' | LC_ALL=C tr '\351\n' 'E/')" \
+  "lanes in flight (pushed, not merged into main), as of the last fetch:/hoe: held by hoe-1 /  Question for Ana: cafE or tea?/    allostatik/lanes/hoe.md/"
+printf '\n## Seeds\n\nBuy caf\351 beans.\n' >> "$P/allostatik/plan.md"; git -C "$P" commit -qam seeds; git -C "$P" push -q origin main 2>/dev/null
+printf '\nRake.\n' >> "$W/allostatik/plan.md"; keep rake; git -C "$W" merge -q --no-edit main >/dev/null 2>&1; printf '# Plan\n\nCaf\351 rules.\n\nRake.\n' > "$W/allostatik/plan.md"; keep merged
+out=$( cd "$W" && LC_ALL=$U && export LC_ALL && $SH allostatik/scripts/lanes.sh check hoe 2>&1 ); is "the end check still sees the plan text a merge lost" "$? $(printf '%s\n' "$out" | tail -n 1)" "1 check hoe: refused"
+fi
+
+P=$BASE/plot2; mkdir "$BASE/count"; printf '#!/bin/sh\necho x >> "%s"\nexec "%s" "$@"\n' "$BASE/seds" "$(command -v sed)" > "$BASE/count/sed"; chmod +x "$BASE/count/sed"
 i=20; while [ $i -lt 60 ]; do echo x > "$P/allostatik/log/s$i-outcomes.md"; i=$((i + 1)); done
 is "fresh, over forty session entries" "$( cd "$P" && PATH="$BASE/count:$PATH" $SH allostatik/scripts/check-entries.sh fresh | head -n 1)" "newest: s59"
 is "read in one pass" "$(grep -c x "$BASE/seds")" 1

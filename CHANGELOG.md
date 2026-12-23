@@ -2,6 +2,24 @@
 
 What changed in each release, written for the person deciding whether to do it now. Every entry has the same parts: what's new, why it's worth it, what it costs, and how to upgrade — either the prompt to paste to your AI, or a pointer to the entry that carries it. The routine your AI follows — and the fine print on what an upgrade can and can't touch — is `UPGRADING.md`.
 
+## 0.5.1 — 2026-12-22 — Quiet checks
+
+**Tag:** `v0.5.1`
+
+**What's new**
+
+- **One script runs the session checks.** When all is well you see one line, plus a note of anything worth knowing. When something is off, your AI shows you what failed and waits.
+- **The session ledger is written for you.** A second script reads the date, the time and the commit itself, and refuses a line in the wrong shape.
+- **A check that can't run says so.** It is never counted as passed, and no longer reads as a fault in your project.
+- **Safer with other people's files.** Nothing in a file, a branch name or a commit can make these scripts run a command, or pass its own words off as theirs. A password saved in a remote's address is no longer printed.
+- **A small count of runs.** Each clone keeps one file, `.git/allostatik-trace`, of when the scripts ran and what failed. No commit carries it, and you can delete it.
+
+**Why it's worth it.** Your AI used to read the steps of every check before each session and judge the output itself. A script runs the same steps every time and can't skip one, and a new project's start is about 8% smaller without them. If other people can change your project, upgrade for the safety fix alone: in earlier releases the checks could run a command that someone had hidden in it, by committing a repository's inner files as ordinary ones.
+
+**What it costs.** One upgrade run. Two new scripts arrive, and you see each one whole before it is written. They take over at the session after the one that upgrades. Nothing in your own files changes. That next session may stop on something your AI used to pass over, such as a blank never filled in, a file your `CLAUDE.md` loads that is gone, or an upgrade left half done. It says what it found and what to do. The check takes about a second on a new project, and longer on one with a long record. Comparing your pasted instructions with their file is still your AI's job. On git older than 2.38 the safety fix covers the start of a session but not its close: if the start warns of a repository with no `.git` folder of its own, stop there. Coming from 0.4.1 or earlier, the 0.5.0 entry below applies too.
+
+**To upgrade:** commit and push your project, then paste this to your AI: *Upgrade this project to Allostatik `v0.5.1` — run the upgrade routine under `allostatik/workflow.md` → Upgrade contract, target tag `v0.5.1`.*
+
 ## 0.5.0 — 2026-12-13 — Lighter start
 
 **Tag:** `v0.5.0`

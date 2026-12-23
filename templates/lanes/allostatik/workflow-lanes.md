@@ -1,4 +1,4 @@
-<!-- BEGIN allostatik-lanes-routine v0.5.0 sha256:5545f56739ef -->
+<!-- BEGIN allostatik-lanes-routine v0.5.1 sha256:5545f56739ef -->
 # The lane routine
 
 Read only by a project that has lanes on: one that holds `allostatik/scripts/lanes.sh`. Part 1 of `workflow.md` points here, a paragraph at a time, from each place a lane changes a step. Its last two sections are for a worker, and for the sitting that merges a worker's work.

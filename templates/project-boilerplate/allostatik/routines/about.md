@@ -1,4 +1,4 @@
-<!-- BEGIN allostatik-routine-about v0.5.0 sha256:9ac3e4323653 -->
+<!-- BEGIN allostatik-routine-about v0.5.1 sha256:9ac3e4323653 -->
 # About the routines
 
 *Moved word for word from Part 1 of `allostatik/workflow.md`, so "this file" here means `workflow.md`, and a section named here that is not in this file is there. Read before you change, skip or turn off anything in Part 1, or when the user asks why the routines are shaped as they are or how their firing is guarded.*

@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-build-index v0.5.0 sha256:38805d2e6be1
+# BEGIN allostatik-build-index v0.5.1 sha256:38805d2e6be1
 # build-index.sh -- the record's index, built at the start of every session and never saved (D374).
 #
 # Why built and not saved: when every entry is its own file, a saved index goes stale the

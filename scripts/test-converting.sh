@@ -74,10 +74,11 @@ git rm -q $A/decisions.md $A/observations.md $A/log.md; git add $A/decisions $A/
 out=$(sh $A/scripts/check-entries.sh converted "$start"); [ "$(printf '%s\n' "$out" | grep -c ': SAME$')" = 3 ] && ok "every old file is rebuilt byte for byte" || bad "converted printed: $out"
 sh $A/scripts/build-index.sh | grep -q 'Why_South' && bad "the project's own file is listed as an entry" || ok "the project's own file is no entry"
 after=$(size); [ -n "$before" ] && [ -n "$after" ] && [ "$before" != "$after" ] && ok "the start's count moved with the record's shape ($before to $after)" || bad "the start read '$before' before and '$after' after, so this case proves nothing"
-says "so step 7 records its figure again, by first run's rule" "$(step 7)" "record its figure again by the rule in \`$A/routines/first-run.md\`, step 4"
+says "so step 7 offers a new figure, by first run's rule" "$(step 7)" "offer the adopter a new figure by the rule in \`$A/routines/first-run.md\`, step 4"
 printf '# Session 2\n' > $A/log/s2-outcomes.md
 out=$(sh $A/scripts/session-check.sh close "$opened"); case $out in *'deleted: '*Why_South*) ok "from the open's commit, the close reads the moved file as a deleted entry" ;; *) bad "from the open's commit the close said: $out" ;; esac
 says "so step 7 says to run it from step 1's commit" "$(step 7)" 'session-check.sh close <commit>'
+says "and to give close step 4 that commit too" "$(step 7)" 'give it the same commit at close step 4'
 out=$(sh $A/scripts/session-check.sh close "$start"); [ $? = 0 ] && ok "and from there it passes" || bad "from step 1's commit the close said: $out"
 
 echo "-- step 8"

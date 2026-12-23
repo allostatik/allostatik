@@ -1843,6 +1843,7 @@ has "$shapes" -F "holds neither those rules nor an entry is the project's own" &
 grep -qF 'judges such a folder by what it holds, never by its name' "$ROOT/UPGRADING.md" && grep -qF 'before step 3 writes anything' "$ROOT/UPGRADING.md" \
   && ok "UPGRADING.md looks for the project's own folders under those names before it writes" || bad "UPGRADING.md does not look for the project's own folders under the record folders' names"
 has "$(awk '/^## The first claim/ { f = 1; next } /^## / { f = 0 } f' "$ROOT/LANES.md")" -F 'The folder holds only committed files' && ok "LANES.md says, at the first claim, that a lane's folder lacks what git ignores" || bad "LANES.md lets a lane's session meet a missing .env on its first run"
+has "$(grep '^[*][*]The claim[.]' "$ROOT/templates/lanes/allostatik/workflow-lanes.md")" -F 'such as `.env`, offer to copy them in' && ok "and so does the lane routine's claim, which every later session reads" || bad "the lane routine lets every claim after the first go without the files git ignores"
 grep -qF "search the project's own text for each name that leaves" "$ROOT/UPGRADING.md" && grep -qF 'A step whose number moved counts too' "$ROOT/UPGRADING.md" \
   && ok "UPGRADING.md looks in the project's own text for names and step numbers the release moves" || bad "UPGRADING.md lets a renamed step strand the project's own text"
 for f in UPGRADING.md LANES.md; do

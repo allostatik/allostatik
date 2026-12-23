@@ -1836,6 +1836,7 @@ shapes="$(awk '/^## The record/ { f = 1; next } /^## / { f = 0 } f' "$BP/$P1")"
 has "$shapes" -F "holds neither those rules nor an entry is the project's own" && ok "Part 1 judges a record folder by what it holds" || bad "Part 1 takes any folder by a record folder's name for the record"
 grep -qF 'judges such a folder by what it holds, never by its name' "$ROOT/UPGRADING.md" && grep -qF 'before step 3 writes anything' "$ROOT/UPGRADING.md" \
   && ok "UPGRADING.md looks for the project's own folders under those names before it writes" || bad "UPGRADING.md does not look for the project's own folders under the record folders' names"
+has "$(awk '/^## The first claim/ { f = 1; next } /^## / { f = 0 } f' "$ROOT/LANES.md")" -F 'The folder holds committed files only' && ok "LANES.md says, at the first claim, that a lane's folder lacks what git ignores" || bad "LANES.md lets a lane's session meet a missing .env on its first run"
 
 SUMMARY=yes
 say "passed: $PASS  failed: $FAIL"

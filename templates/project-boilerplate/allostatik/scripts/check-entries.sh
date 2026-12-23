@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-check-entries v0.5.1 sha256:1a260e70cc7c
+# BEGIN allostatik-check-entries v0.5.1 sha256:badd39a8fe1a
 # check-entries.sh -- checks on a record kept as one file per entry (D367, D372, D373).
 # Run from the project root:  sh allostatik/scripts/check-entries.sh MODE [ARGS]
 #
@@ -70,7 +70,8 @@
 #                            beside the figure Part 2 of workflow.md records in its Settings, a row
 #                            `start`. Exit 1 when the start has grown past that figure, a ratchet and
 #                            not a target: the user trims what grew or records the new figure. Exit
-#                            2 when no figure is recorded, or when the start could not be counted: no
+#                            2 when no figure is recorded, naming one to record, the count plus 5,000
+#                            rounded up to a thousand; or when the start could not be counted: no
 #                            manifest here, or an index build-index.sh could not build whole.
 #   converted COMMIT         The conversion from the old files lost no byte (D373, D380). COMMIT holds
 #                            the old decisions.md, observations.md and log.md. For each one there,
@@ -343,7 +344,8 @@ start() {
   fig=$(awk -F'|' '/^<!-- END allostatik-part1/ { p = 1 } p && $2 ~ /^ *`start` *$/ {
     v = $3; gsub(/,/, "", v); if (match(v, /[0-9]+/)) { print substr(v, RSTART, RLENGTH); exit } }' "$A/workflow.md" 2>/dev/null)
   line="start: $total bytes ($parts)${missing:+; missing:$missing}"
-  [ -n "$fig" ] || { echo "$line; no figure recorded: add a Settings section to Part 2 of $A/workflow.md with the row | \`start\` | $total bytes |, or a figure the user chooses, to start the ratchet"; exit 2; }
+  room=$(((total + 5999) / 1000 * 1000))           # with room for a few entries: the exact count warned after the next one (s188)
+  [ -n "$fig" ] || { echo "$line; no figure recorded: add a Settings section to Part 2 of $A/workflow.md with the row | \`start\` | $room bytes |, this count plus 5,000, rounded up to a thousand, or a figure the user chooses, to start the ratchet"; exit 2; }
   if [ "$total" -gt "$fig" ]; then
     echo "$line; grown past the $fig recorded: trim what grew, or record $total in Settings as the new figure"; exit 1
   fi

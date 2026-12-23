@@ -778,7 +778,7 @@ close = re.search(r"^2\. \*\*Update canonical state\.\*\*.*?(?=^3\. )", wf, re.S
 if not close or "decisions-and-observations-index.md" not in close.group(0):
     bad.append("the close does not regenerate the index alongside the entries it indexes")
 
-d2 = re.search(r"^2\. \*\*Imports vs folder contents\.\*\*.*?$", wf, re.M)
+d2 = re.search(r"^2\. \*\*Imports vs folder contents\.\*\*.*?$", (root / "templates/project-boilerplate/allostatik/routines/stamps.md").read_text(encoding="utf-8"), re.M)
 for f in ("decisions.md", "observations.md"):
     if not d2 or ("allostatik/" + f) not in d2.group(0):
         bad.append("drift-check 2 does not exempt %s from the orphan check" % f)
@@ -1819,7 +1819,7 @@ has "$(step 3)" -F 'Where a skip row turns that check off, say that and go on' &
 has "$(step 7)" -F 'OPENED <session> <YYYY-MM-DD> <HH:MM> <commit>' && ok "open step 7 shows the line a surface with no shell appends" || bad "open step 7 sends a reader with no shell elsewhere for the form"
 dc() { awk -v n="$1" '/^## Drift-check/ { f = 1 } /^## Session close/ { exit } f && $0 ~ "^" n "[.] "' "$BP/$P1"; }
 has "$(dc 5)" -F 'no stale or orphaned park, left by an earlier session' && ok "drift-check 5 names a stale park, as stamps.md does" || bad "drift-check 5 lets a stale park by"
-has "$(dc 3)" -F 'are not slots' && ok "drift-check 3 says the user's own words are not slots" || bad "drift-check 3 reads the user's own words as slots"
+has "$(grep '^3[.] ' "$BP/allostatik/routines/stamps.md")" -F 'are not slots' && ok "drift-check 3 says the user's own words are not slots" || bad "drift-check 3 reads the user's own words as slots"
 for s in 'write the offer as owed in this close' 'STEP-DECLINED upgrade <n>/5 <reason>' 'the scripts and routine files placed at step 3' 'where the upgrade crosses other releases'; do
   grep -qF "$s" "$ROOT/UPGRADING.md" && ok "UPGRADING.md: $s" || bad "UPGRADING.md no longer says: $s"
 done
@@ -1867,6 +1867,13 @@ has "$( ( cd "$J" && sh allostatik/scripts/session-check.sh open ) 2>&1 )" '^FAI
 cp "$BP/allostatik/decisions/README.md" "$J/allostatik/decisions/README.md"
 ( cd "$J" && sh allostatik/scripts/check-entries.sh shape ) >/dev/null 2>&1 && bad "a folder with the placed rules passes beside the old files" || ok "one with the placed rules beside the old files is still refused"
 grep -qF 'run `sh allostatik/scripts/session-check.sh close`' "$BP/allostatik/routines/close.md" && ok "close step 4 runs the script Part 1 says it does" || bad "close step 4 and Part 1's Checking bullet name different checks"
+
+has "$(dc 2)" -F 'allostatik/routines/stamps.md' && [ "$(grep -cE '^[234][.] [*][*](Imports vs|Unfilled pl|Session-log)' "$BP/allostatik/routines/stamps.md")" -eq 3 ] \
+  && ok "drift-checks 2 to 4 are read in routines/stamps.md, and Part 1 says when" || bad "Part 1 points at drift-checks 2 to 4 where they are not"
+has "$(dc 4)" -F 'moment to offer lanes' && ok "the words that offer lanes stay in Part 1" || bad "Part 1 lost the moment to offer lanes"
+J="$WORK/pick3"; rm -rf "$J"; mkdir -p "$J"; cp -R "$BP/." "$J/"; git -C "$J" init -q
+awk '/^[*][*]Part 2 / { exit } 1' "$BP/$P1" > "$J/$P1"; printf '# x\n' > "$J/allostatik/decisions-and-observations-index.md"
+has "$( ( cd "$J" && sh "$BP/$SCK" open ) 2>&1 )" 'orphan: allostatik/decisions-and-observations-index' && bad "a saved index reads as an orphan where Part 2 does not name it" || ok "a saved index is no orphan, whatever Part 2 says"
 
 SUMMARY=yes
 say "passed: $PASS  failed: $FAIL"

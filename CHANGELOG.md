@@ -25,6 +25,8 @@ What changed in each release, written for the person deciding whether to do it n
 - The list of lanes keeps a lane that was merged but never closed.
 - Session `4.10` is newer than `4.9`, and with lanes on the session after `14.2` is `15`.
 - `AGENTS.md` no longer says that your tool can't load files by itself.
+- A session that never closed gets its log entry only once you say it is over. An upgrade asks you about such sessions too.
+- The paste command for tools that can't read your files now brings the closing routine and the others beside it. The upgrade offers you the line for yours.
 
 **Why it's worth it.** The checks at the start are only worth having if you don't wait for them. They grew slower as a project grew, so the projects with the most to protect waited longest. And a check that stays quiet when git itself fails is worse than none: some could, and now say they couldn't run.
 

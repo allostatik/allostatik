@@ -33,8 +33,10 @@ happens, in the right order, without shortcuts.
    last steps then come before the handoff, which is still last.
 3. **"Confirm it landed" means evidence, not intention.** Use the strongest
    check the setup allows — `git status` showing exactly the edited files, a
-   re-read of what's on disk, or the user confirming manual saves. An edit you
-   made earlier in the conversation is not evidence it's on disk now.
+   re-read of what's on disk, or the user confirming manual saves. Where the
+   step names `session-check.sh close`, its last line is evidence too, and
+   `CANNOT CHECK` is not a pass. An edit you made earlier in the conversation is
+   not evidence it's on disk now.
 4. **Nothing derived this session may end up orphaned.** The debrief's last two
    questions catch content that was produced and referenced but never written
    into a canonical file. Name orphans; route each to the file that owns it.

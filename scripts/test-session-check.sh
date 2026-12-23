@@ -130,7 +130,7 @@ printf '%s\n' "$OUT" | grep -Eq '^(FAIL|WARN|CANNOT CHECK) (record|fresh):|could
 echo x > "$P/new.txt"; run open
 expect "and it says so beside a failure too (D-n6)" 1 '^open checks: 1 failed (clean).*; not read here: .*yours (open steps 4 and 5)$'
 rm "$P/new.txt"; run close
-expect "the close passes there too, its look at what was written left to git status" 0 '^close checks: OK'
+expect "the close has nothing to run there, and says that, never OK" 0 '^close checks: none to run, since this record is in the files shape: .*yours to confirm'
 printf '%s\n' "$OUT" | grep -Eq '^(FAIL|WARN|CANNOT CHECK) (record|written-once|entry):|could not run here' && bad "and says nothing of the record — it printed: $OUT" || ok "and says nothing of the record"
 
 echo "-- imports (drift-check 2)"
@@ -359,9 +359,9 @@ expect "nor an open frozen there with its entry written, where CLOSED would be r
 echo "-- close (routines/close.md step 4; the lane close)"
 lay close; c=$(cd "$P" && git rev-parse --short HEAD)
 printf 'OPENED s1 2026-01-01 10:00 %s\n' "$c" > "$P/allostatik/session-ledger.md"; echo 'entry' > "$P/allostatik/log/s1-outcomes.md"; run close
-expect "a close with its entry and nothing rewritten passes" 0 '^close checks: OK$'
+expect "a close with its entry and nothing rewritten passes, naming the session and what it compared" 0 "^close checks: OK; s1: its log entry is written, and $c held no entry to compare\$"
 printf 'OPENED s1 2026-01-01 10:00 %s\nCLOSED s1 2026-01-01 11:00\nREOPENED s1 2026-01-01 11:05 %s\n' "$c" "$c" > "$P/allostatik/session-ledger.md"; run close
-expect "a reopened close, its entry written, passes: the reopen is the session running now (s186)" 0 '^close checks: OK$'
+expect "a reopened close, its entry written, passes: the reopen is the session running now (s186)" 0 '^close checks: OK; s1: '
 printf 'OPENED s1 2026-01-01 10:00 %s\nCLOSED s1 2026-01-01 11:00\nOPENED s2 2026-01-02 10:00 %s\n' "$c" "$c" > "$P/allostatik/session-ledger.md"; run close
 expect "a close whose session has no entry fails entry, though an older one has" 1 '^FAIL entry:' 's2-outcomes'
 printf 'OPENED s1 2026-01-01 10:00 %s\n' "$c" > "$P/allostatik/session-ledger.md"
@@ -378,15 +378,15 @@ git -C "$P" checkout -q -- allostatik/decisions
 printf 'OPENED s1 2026-01-01 10:00\n' > "$P/allostatik/session-ledger.md"; git -C "$P" checkout -q -- allostatik/decisions/s0-old.md; run close
 expect "an OPENED line with no commit cannot be checked: exit 2" 2 '^CANNOT CHECK written-once:'
 run close "$c"
-expect "given the commit, it can" 0 '^close checks: OK$'
+expect "given the commit, it can, and says how many entries it compared" 0 "^close checks: OK; s1: its log entry is written, and none of the [2-9] entries at $c has changed\$"
 lay firstclose; printf 'OPENED s1 2026-01-01 10:00\n' > "$P/allostatik/session-ledger.md"; echo entry > "$P/allostatik/log/s1-outcomes.md"; run close
-expect "in a repository's first session, whose OPENED carries no commit, written-once is skipped and says why (N2)" 0 '^  written-once skipped: ' '^close checks: OK$'
+expect "in a repository's first session, whose OPENED carries no commit, written-once is skipped and says why (N2)" 0 '^  written-once skipped: ' '^close checks: OK; s1: its log entry is written, and every entry here is its own$'
 lay crlfclose; c=$(cd "$P" && git rev-parse --short HEAD); echo entry > "$P/allostatik/log/s1-outcomes.md"
 printf 'OPENED s1 2026-01-01 10:00 %s\r\n' "$c" > "$P/allostatik/session-ledger.md"; run close
-expect "a ledger with CRLF line ends gives its commit whole (N2)" 0 '^close checks: OK$'
+expect "a ledger with CRLF line ends gives its commit whole (N2)" 0 '^close checks: OK; s1: '
 lay lclose; cp -R "$LN/." "$P/"; echo .claude/worktrees/ >> "$P/.gitignore"; settle "$P"; c=$(cd "$P" && git rev-parse --short HEAD)
 printf 'OPENED s1 2026-01-01 10:00 %s\nSTEP-DONE lanes-on\n' "$c" > "$P/allostatik/session-ledger.md"; echo entry > "$P/allostatik/log/s1-outcomes.md"; run close
-expect "with no lane claimed yet, the session that turned lanes on closes by the ledger (N2)" 0 '^close checks: OK$'
+expect "with no lane claimed yet, the session that turned lanes on closes by the ledger (N2)" 0 '^close checks: OK; s1: '
 rm "$P/allostatik/log/s1-outcomes.md"; run close
 expect "and its missing entry fails there as in any project" 1 '^FAIL entry:' 's1-outcomes'
 echo entry > "$P/allostatik/log/s1-outcomes.md"; ( cd "$P" && sh allostatik/scripts/ledger.sh CLOSED s1 ) >/dev/null 2>&1; settle "$P"
@@ -397,6 +397,83 @@ echo entry > "$P/allostatik/log/s050.1-outcomes.md"; run close
 printf '%s\n' "$OUT" | grep -q 'entry:' && bad "a sitting named with a dot lost its end (N2): $OUT" || ok "a sitting named with a dot, s050.1, keeps its whole name (N2)"
 printf 'resumed s050.1.2 2026-01-01 11:00\n' >> "$P/allostatik/lanes/dotted.md"; run close
 printf '%s\n' "$OUT" | grep -q 'entry:' && bad "a resumed sitting's count was read as its name: $OUT" || ok "and resumed, it gives up only the count"
+
+echo "-- the close's OK: never said of what was not looked at (0.5.2)"
+LGc=allostatik/session-ledger.md
+base2() {   # base2 NAME: a project with one older entry and its log entry, s1 open, its own entry written; sets c
+  lay "$1"; echo old > "$P/allostatik/decisions/s0-old.md"; echo old > "$P/allostatik/log/s0-outcomes.md"; settle "$P"
+  c=$(git -C "$P" rev-parse --short HEAD); printf 'OPENED s1 2026-01-01 10:00 %s\n' "$c" > "$P/$LGc"; echo entry > "$P/allostatik/log/s1-outcomes.md"
+}
+base2 own; printf 'OPENED s1 2026-01-01 10:00 %s\nCLOSED s1 2026-01-01 11:00\n' "$c" > "$P/$LGc"; run close
+expect "a session whose open never ran is not passed on the last one's entry" 2 '^CANNOT CHECK entry:' 'the last session line in allostatik/session-ledger.md is CLOSED s1' '^CANNOT CHECK written-once:'
+printf 'OPENED s1 2026-01-01 10:00 %s\nOPENED s2 2026-01-01 10:30 %s\nCLOSED s2 2026-01-01 10:50\n' "$c" "$c" > "$P/$LGc"; run close
+expect "nor is one that another opened and closed after; the open one is named" 2 '^CANNOT CHECK entry:' '(opened there and not closed: s1)'
+rm "${P:?}/${LGc:?}"; run close
+expect "nor is a close with no ledger" 2 '^CANNOT CHECK entry:' 'its open never ran'
+printf 'OPENED Session 1 2026-01-01 10:00 %s\n' "$c" > "$P/$LGc"; run close
+expect "nor one whose ledger line names no session" 2 '^CANNOT CHECK entry:' 'names Session, not a session.s name'
+base2 again; echo changed >> "$P/allostatik/decisions/s0-old.md"; settle "$P"; printf 'OPENED s1 2026-01-02 09:00 %s\n' "$(git -C "$P" rev-parse --short HEAD)" >> "$P/$LGc"; run close
+expect "a session picked up with a second OPENED is read from its first" 1 '^FAIL written-once:' 'changed: allostatik/decisions/s0-old.md'
+base2 reused; settle "$P"; c=$(git -C "$P" rev-parse --short HEAD); printf 'OPENED s1 2026-01-02 09:00 %s\n' "$c" > "$P/$LGc"; run close
+expect "a log entry that was there before the session opened is not its own" 1 '^FAIL entry:' 's1-outcomes.md was there before s1 opened'
+printf 'OPENED s1 2026-01-02 09:00 %s\nCLOSED s1 2026-01-02 10:00\nREOPENED s1 2026-01-02 10:05 %s\n' "$c" "$c" > "$P/$LGc"; run close
+expect "at a reopened close it is, and the new file the reopen owes is named" 0 '^  s1 was reopened, and has written nothing in allostatik/log/ since: .*s1-tail.md' '^close checks: OK; s1: '
+echo more > "$P/allostatik/log/s1-tail.md"; run close
+expect "and seen once it is written" 0 '^close checks: OK; s1: '
+printf '%s\n' "$OUT" | grep -q 'was reopened, and has' && bad "yet it still says nothing is written: $OUT" || ok "so nothing is said of it"
+base2 empty; : > "$P/allostatik/log/s1-outcomes.md"; run close
+expect "an empty log entry is no entry" 1 '^FAIL entry:' 'or it is empty'
+rm "${P:?}/allostatik/log/s1-outcomes.md"; mkdir "$P/allostatik/log/s1-outcomes.md"; run close
+expect "nor is a folder of its name" 1 '^FAIL entry:'
+base2 nofolder; rm -r "${P:?}/allostatik/decisions"; run close
+expect "the checks run whichever folder is gone, and find what went with it" 1 '^FAIL written-once:' 'deleted: allostatik/decisions/s0-old.md'
+base2 novc; mv "$P/.git" "$BASE/novc.git"; run close
+expect "with no version control the pass says what was not read" 0 '^close checks: OK; s1: its log entry is written; not read here: whether an entry from before this session was changed, since there is no version control here. That is yours'
+git init -q "$P"; printf 'OPENED s1 2026-01-01 10:00\n' > "$P/$LGc"; run close
+expect "nor does it hide that nothing is committed yet, with older entries here" 0 '; not read here: .*nothing is committed here yet'
+git -C "$P" add -A; git -C "$P" commit -q -m one; git -C "$P" rm -q allostatik/decisions/s0-old.md allostatik/log/s0-outcomes.md; git -C "$P" commit -q -m two; run close
+expect "nor is it read as a first session, once older entries were deleted" 2 '^CANNOT CHECK written-once:' 'run it again with that commit'
+base2 ignored; echo 'log/' >> "$P/.gitignore"; git -C "$P" commit -q -am ignore; run close
+expect "an entry git ignores is said, not passed in silence" 0 '^close checks: OK; .*not read here: 1 of the entries here, allostatik/log/s1-outcomes.md the first, since git here ignores them'
+base2 hidebit; git -C "$P" update-index --skip-worktree allostatik/decisions/s0-old.md; echo changed >> "$P/allostatik/decisions/s0-old.md"; run close
+expect "an entry under a hide bit cannot be checked: exit 2" 2 '^CANNOT CHECK written-once:' 'not to look for changes' 'allostatik/decisions/s0-old.md'
+git -C "$P" update-index --no-skip-worktree --assume-unchanged allostatik/decisions/s0-old.md; run close
+expect "nor under the other one" 2 '^CANNOT CHECK written-once:'
+base2 noce; mv "$P/allostatik/scripts/check-entries.sh" "$BASE/noce.aside"; run close
+expect "without check-entries.sh the two it runs could not run, and did not fail" 2 '^CANNOT CHECK record:' '^CANNOT CHECK written-once:' 'none failed; 2 could not run here (record,written-once)'
+base2 sub; mkdir "$P/web"; mv "$P/allostatik" "$P/web/"; settle "$P"; P=$P/web; printf 'OPENED s1 2026-01-01 10:00 %s\n' "$(git -C "$P" rev-parse --short HEAD)" > "$P/$LGc"; echo changed >> "$P/allostatik/decisions/s0-old.md"; run close
+expect "a project in a folder of its repository is read too" 1 '^FAIL written-once:' 's0-old.md'
+# The word files-shape is check-entries.sh's from 0.5.2. An older copy, which a project may have kept, has none: then the folders' names decide.
+base2 word; awk 'NR == 2 { print; print "[ \"$1\" != files-shape ] || exit 0"; next } { print }' "$P/allostatik/scripts/check-entries.sh" > "$BASE/w" && mv "$BASE/w" "$P/allostatik/scripts/check-entries.sh"; run close
+expect "the record's shape is what check-entries.sh files-shape says, not a folder's name (F1)" 0 '^close checks: none to run, since this record is in the files shape'
+
+# Each git call of a close fails, one at a time. The shim counts the calls and stops the GF_N-th, as a git that was killed or ran out of room does.
+mkdir -p "$BASE/gitfail"; REALGIT=$(command -v git)
+cat > "$BASE/gitfail/git" <<SHIM
+#!/bin/sh
+echo "\$*" >> "\$GF_LOG"
+[ "\$(wc -l < "\$GF_LOG")" -ne "\$GF_N" ] || { [ "\$GF_HOW" = killed ] || echo "fatal: made to fail" >&2; exit 128; }
+exec "$REALGIT" "\$@"
+SHIM
+chmod +x "$BASE/gitfail/git"
+HOWS="loud killed"; grep -q 'files-shape)' "$BP/allostatik/scripts/check-entries.sh" || { HOWS=loud; echo "  (loud only: a check-entries.sh from before 0.5.2 reads a git that stops without a word as nothing changed)"; }
+sweep() {   # sweep CASE: on a project whose close must be refused, no single failed git call makes it OK
+  : > "$BASE/calls"; passed=""; i=1
+  ( cd "$P" && PATH="$BASE/gitfail:$PATH" GF_LOG=$BASE/calls GF_N=0 GF_HOW=loud sh "$SCx" close ) >/dev/null 2>&1 && passed="with none failing"
+  calls=$(wc -l < "$BASE/calls" | tr -d ' ')
+  while [ "$i" -le "$calls" ]; do
+    for how in $HOWS; do
+      : > "$BASE/calls"; out=$(cd "$P" && PATH="$BASE/gitfail:$PATH" GF_LOG=$BASE/calls GF_N=$i GF_HOW=$how sh "$SCx" close 2>&1) && passed="$passed; call $i $how: $out"
+    done
+    i=$((i + 1))
+  done
+  [ "$calls" -gt 2 ] && [ -z "$passed" ] && ok "$1 ($calls calls, each made to fail: $HOWS)" || bad "$1 — $calls calls; passed $passed"
+}
+base2 gfrw; echo changed >> "$P/allostatik/decisions/s0-old.md"; sweep "a git call that fails never passes a rewritten entry"
+base2 gfold; printf 'OPENED s1 2026-01-01 10:00\n' > "$P/$LGc"; git -C "$P" rm -q allostatik/decisions/s0-old.md allostatik/log/s0-outcomes.md; git -C "$P" commit -q -m gone; sweep "nor one deleted, where the ledger gives no commit"
+base2 gfhide; git -C "$P" update-index --skip-worktree allostatik/decisions/s0-old.md; echo changed >> "$P/allostatik/decisions/s0-old.md"; sweep "nor one under a hide bit"
+base2 gflane; cp -R "$LN/." "$P/"; echo .claude/worktrees/ >> "$P/.gitignore"; settle "$P"; ( cd "$P" && sh allostatik/scripts/lanes.sh claim alpha alpha-1 ) >/dev/null 2>&1
+sweep "nor, once a lane is claimed, a close run in the main checkout"
 
 echo "-- text that is someone else's: a file or a branch can come from anyone (0.5.1)"
 lay hname; cp -R "$LN/." "$P/"; printf 'OPENED s4;touch${IFS}MARKER;echo 2026-01-01 10:00 abc1234\n' > "$P/allostatik/session-ledger.md"; settle "$P"; run open
@@ -455,7 +532,8 @@ lay ov; run override stamps "the user kept the edit for now"
 expect "an override is recorded" 0 'recorded in the trace'
 grep -q ' user override stamps the user kept the edit for now$' "$P/.git/allostatik-trace" && ok "and traced" || bad "override not traced"
 printf '\n[YOUR-MODE]\n' >> "$P/allostatik/plan.md"; settle "$P"; run open; run list
-expect "list says no routine runs the close mode yet (N2)" 0 '^close: no routine runs this mode yet'
+grep -q 'no routine runs this mode' "$P/$SCx" && bad "the script still says no routine runs its close mode" || ok "nothing in the script says no routine runs its close mode (0.5.2)"
+grep -q 'session-check.sh close' "$P/allostatik/routines/close.md" && ok "and close step 4 names it" || bad "routines/close.md does not name session-check.sh close"
 expect "list names every check's rule, and counts the trace" 0 '^open stamps: every stamped region' '^close written-once:' '^ledger where:' 'placeholders: FAIL 1' 'stamps: override 1' 'open: 1 runs'
 run override form why
 expect "an override of a ledger rule is refused: this script does not run it (N12)" 2 'no check named form'

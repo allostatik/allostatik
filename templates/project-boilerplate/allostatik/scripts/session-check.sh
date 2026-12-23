@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-session-check v0.5.2 sha256:f56bff01ce32
+# BEGIN allostatik-session-check v0.5.2 sha256:c457bf08909d
 # session-check.sh -- the open's and the close's mechanical checks, run as one, so their output
 # stays out of the session's context unless one fails. Run from the project root:
 #
@@ -107,7 +107,7 @@ rule() {
     start) echo "what every session reads at its start may grow only where the user sees it and records the new figure (workflow.md Part 1, open step 4)" ;;
     imports) echo "CLAUDE.md or AGENTS.md is here and names this project's files, every .md file it loads on a line of its own exists, and every file at the top of $A/ is loaded, or named in one of them, workflow.md, project-instructions.md or plan.md, so none is left that nothing reads (routines/stamps.md, drift-check 2)" ;;
     placeholders) echo "no slot the template ships, as [YOUR-MODE], is left unfilled in CLAUDE.md, AGENTS.md, project-instructions.md or plan.md; one you mean as text goes in backticks (routines/stamps.md, drift-check 3)" ;;
-    fresh) echo "the record holds the last session: a close that was skipped is backfilled, and committed, before new work, unless the session it names is this one, picked up again (routines/stamps.md, drift-check 4)" ;;
+    fresh) echo "the record holds the last session: once the user says the session it names is over, its skipped close is backfilled, and committed, before new work, unless that session is this one, picked up again (routines/stamps.md, drift-check 4)" ;;
     stamps) echo "every stamped region is as shipped or its change is recorded; a fork is repaired by the upgrade routine's walk, never re-stamped by hand (workflow.md Part 1, drift-check 5; read $A/routines/stamps.md)" ;;
     parks) echo "a park holds only the upgrade's parked files, each marked as data, only while its upgrade is in flight and no later session has opened, and nothing under knowledge/docs/ is an instruction file a surface loads on its own (workflow.md Part 1, drift-check 5; read $A/routines/stamps.md)" ;;
     written-once) echo "an entry is written once: one that has changed is put back as it was, and the change is written as a new file (workflow.md Part 1, The record's two shapes)" ;;

@@ -31,7 +31,8 @@ that protect the routine from shortcuts.
    a reconcile-before-work item — an un-runnable check is not a passed check.
 5. **A stale session log means a skipped close.** If the newest session entry
    (`sh allostatik/scripts/check-entries.sh fresh`, or `log.md`'s in the files shape) is
-   behind reality, backfill it before any new work (drift-check 4 says how, in
+   behind reality, ask whether that session is over, and once the user says so,
+   backfill it before any new work (drift-check 4 says how, in
    `allostatik/routines/stamps.md`, or before 0.5.2 in `workflow.md`). On an
    install from before 0.3.5 the log still lives in `plan.md`; the same check
    names that case.

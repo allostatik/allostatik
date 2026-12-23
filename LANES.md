@@ -87,7 +87,7 @@ Every step is shell and git.
 - `allostatik/decisions/` is a folder, and `sh allostatik/scripts/check-entries.sh shape` passes. A project that holds `decisions.md` converts first.
 - `git --version` prints 2.38 or newer.
 - This session's `OPENED` line names it `s<N>`, the letter and a number: the session lane's sittings count on from it. With any other form, stop and tell the user.
-- No other `OPENED` in the ledger lacks a `CLOSED` after it. A live session closes first, under the rules it opened with.
+- No other session is still running. For each `OPENED` or `REOPENED` of another session with no `CLOSED` of its own after it, name the session and its date, and ask the user whether it is over. Where they say it is, go on, and leave its line as it is: a conversation that is gone cannot close. A live one closes first, under the rules it opened with. With no answer, stop here.
 
 **2. Fetch from two sources.** Into a temporary folder outside the project, fetch `LANES.md`, `templates/lanes/allostatik/workflow-lanes.md` and `templates/lanes/allostatik/scripts/lanes.sh` at `https://raw.githubusercontent.com/allostatik/allostatik/vX.Y.Z/<path>`. Fetch the same version's package, `npm pack allostatik@X.Y.Z` or the PyPI wheel: it holds this page as `templates/LANES.md`, and both files under `templates/lanes/`. First `cmp` the page's two copies: where they differ, stop and show both. Then scan the files' four copies, `cmp` each pair, and hash each body as the drift-check does:
 

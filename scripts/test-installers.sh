@@ -1848,6 +1848,8 @@ grep -qF "search the project's own text for each name that leaves" "$ROOT/UPGRAD
 for f in UPGRADING.md LANES.md; do
   grep -qF 'plus 5,000, rounded up to a thousand' "$ROOT/$f" && ok "$f gives a new start figure room for the next entries" || bad "$f records a start figure that warns at the next entry"
 done
+lanes1="$(awk '/^[*][*]1[.] Check the project is ready/ { f = 1 } /^[*][*]2[.] / { f = 0 } f' "$ROOT/LANES.md")"
+has "$lanes1" -F 'ask the user whether it is over' && has "$lanes1" -F 'A live one closes first' && ok "LANES.md, step 1, has a way past a session that died, and none past a live one" || bad "LANES.md, step 1, stops for good on a session that died, or lets a live one by"
 
 SUMMARY=yes
 say "passed: $PASS  failed: $FAIL"

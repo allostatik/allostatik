@@ -587,6 +587,13 @@ code, text, left = pull_request(o, "task/a", "lane/alpha")
 case("G2 the run for the new head: not verified, naming the file, and nothing left in its temp folder",
      code != 0 and "edited outside lane/alpha's touches: b.txt" in text and left == [], "left: %s\n%s" % (left, text))
 
+# G6. The same for a branch named worktree-a, where origin also holds a branch under the other name, task/a/part.
+two = os.path.join(tempfile.mkdtemp(), "origin.git"); atexit.register(shutil.rmtree, os.path.dirname(two), True); shutil.copytree(o, two)
+git(two, "branch", "-q", "worktree-a", "task/a"); git(two, "branch", "-q", "-D", "task/a"); git(two, "branch", "-q", "task/a/part", "main")
+code, text, left = pull_request(two, "worktree-a", "lane/alpha", head_sha=git(L, "rev-parse", close))
+case("G6 worktree-a's run for its earlier head judges that head, whatever origin holds under task/a/",
+     code == 0 and "a: judging worktree-a at %s\n" % close in text and "a: verified" in text, text)
+
 # L1. --verify in the lane's folder, after a fetch: task/a here is the close, origin/task/a holds the
 # commit outside touches, so origin/task/a is judged, said, and not verified. With the branch put back,
 # it is verified against lane/alpha, the parent the worker's copy names.

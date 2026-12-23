@@ -119,8 +119,9 @@ jobs:
           git update-ref "refs/heads/$HEAD_REF" "$HEAD_SHA"
           # The commit judged is the head this run was started for. --verify also reads the fetched copy of
           # the task's branch, origin/task/<id>, which a later push may have moved: those copies are dropped.
-          git update-ref -d "refs/remotes/origin/task/$id"
-          git update-ref -d "refs/remotes/origin/worktree-$id"
+          # Named by a listing, since git refuses to drop a copy that is not there where origin holds
+          # task/<id>/<part>. The listing names that branch too, and nothing here reads it.
+          git for-each-ref --format='delete %(refname)' "refs/remotes/origin/task/$id" "refs/remotes/origin/worktree-$id" | git update-ref --stdin
           # Work from the target's tree, as the merging session does. The checkout left the pull request's merge commit.
           git checkout -q --detach "$base_sha"
 

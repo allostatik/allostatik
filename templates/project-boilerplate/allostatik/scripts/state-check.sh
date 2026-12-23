@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-state-check v0.5.2 sha256:a1dae0e5af00
+# BEGIN allostatik-state-check v0.5.2 sha256:c72d2791cf59
 # state-check.sh — ask git whether every repository this project lists is as a session
 # should find it. Part 1's open (Start clean) and close (commit, push, confirm) run it, and
 # so does the upgrade routine before it writes anything. It reads; it never writes.
@@ -80,9 +80,18 @@ wf=$root/allostatik/workflow.md
 tmp=$(mktemp -d) || exit 2
 trap 'rm -rf "$tmp"' EXIT; trap 'exit 2' INT TERM HUP
 
+# One byte that is no text where this runs, an é from an old editor in a UTF-8 shell say, stops macOS's awk, sed and
+# cut partway, and half a reading passed for a whole one: with one above the table, no other repository was read (s188).
+# So they read by bytes. What they look for is ASCII, and is the same read so.
+awk() { LC_ALL=C command awk "$@"; }
+sed() { LC_ALL=C command sed "$@"; }
+grep() { LC_ALL=C command grep "$@"; }
+tr() { LC_ALL=C command tr "$@"; }
+cut() { LC_ALL=C command cut "$@"; }
+
 # ---- the rows of "## Repositories": one line per row — the path as stated, a bar, the storage value
-if [ -f "$wf" ]; then
-  awk -F'|' '
+rows() {   # as this shell's locale reads them, since a bar can be half of a letter in some
+  command awk -F'|' '
     /^## Repositories/ { s = 1; next }
     /^## / { s = 0 }
     s && /^\|/ && NF >= 3 {
@@ -90,9 +99,12 @@ if [ -f "$wf" ]; then
       gsub(/^[ \t`]+|[ \t`]+$/, "", p); gsub(/^[ \t`]+|[ \t`]+$/, "", st)
       if (p == "" || p == "Repository" || p ~ /^-+$/) next
       print p "|" st
-    }' "$wf" > "$tmp/rows"
+    }' "$wf"
+}
+if [ ! -f "$wf" ]; then : > "$tmp/rows"
 else
-  : > "$tmp/rows"
+  rows > "$tmp/rows" 2>/dev/null || ( LC_ALL=C; export LC_ALL; rows ) > "$tmp/rows" ||   # by bytes only where that stopped
+    { printf '%-7s %s\n' BLOCKED "allostatik/workflow.md: could not read its table of repositories, so none was checked"; exit 2; }
 fi
 
 map_from=''; map_to=''

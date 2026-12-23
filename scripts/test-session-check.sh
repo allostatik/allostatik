@@ -83,7 +83,7 @@ lay local; git -C "$P" remote remove origin; sed 's/| `remote origin` |/| `local
 git -C "$P" commit -qam local; run open
 expect "a repository declared local-only is shown, and passes (S6)" 0 '^  OK .*local-only' '^open checks: OK'
 lay badgit; echo x > "$P/new.txt"; mv "$P/.git" "$BASE/badgit.git"; echo "gitdir: $BASE/nowhere" > "$P/.git"; run open
-expect "a repository git cannot read is not passed as no version control: exit 2 (3B1)" 2 '^CANNOT CHECK clean:' 'a repository is here, at .*/badgit/proj, and git cannot read it: .*not a git repository' 'none failed; 1 could not run here (clean)'
+expect "a repository git cannot read is not passed as no version control: exit 2 (3B1)" 2 '^CANNOT CHECK clean:' 'a repository is here, at .*/badgit/proj, and git cannot read it: fatal: ' 'none failed; 1 could not run here (clean)'
 printf '%s\n' "$OUT" | grep -q 'no version control' && bad "and it still says there is none" || ok "and does not say there is no version control"
 mkdir -p "$P/sub"; mv "$P/allostatik" "$P/CLAUDE.md" "$P/AGENTS.md" "$P/sub/"; P=$P/sub; run open
 expect "nor in a folder below it" 2 '^CANNOT CHECK clean:'
@@ -160,6 +160,22 @@ lay moved; mkdir "$P/.claude"; mv "$P/CLAUDE.md" "$P/.claude/CLAUDE.md"; settle 
 expect "a manifest moved to .claude/ with its imports as they were loads nothing, and fails (D4)" 1 'broken import: .claude/CLAUDE.md loads .claude/allostatik/plan.md, which is not here (an import is read from the folder of the file that holds it)'
 lay midload; echo '# m' > "$P/allostatik/mid.md"; printf '\nRead @./allostatik/mid.md before a release.\n' >> "$P/CLAUDE.md"; settle "$P"; run open
 expect "a file loaded from mid-line is no orphan" 0 '^open checks: OK'
+# What markdown reads as code, or as plain words, decides what is an import: each file here is named and gone.
+code() { lay "$1"; printf '%b' "$2" >> "$P/CLAUDE.md"; settle "$P"; run open; }
+code nested '\n````md\n```\n@docs/a.md\n```\n@docs/b.md\n````\n\n```\n```js\n@docs/c.md\n```\n\n~~~\n```\n~~~x\n@docs/d.md\n~~~\n\n    @docs/e.md\n'
+expect "an import shown in a nested or an indented code block is no import (F4)" 0 '^open checks: OK'
+code after '\n````md\n```\n````\n@docs/gone.md\n'
+expect "and the line below the block that closes is one" 1 'broken import: CLAUDE.md loads docs/gone.md'
+for w in 'a ` alone\n' '- a ` alone\n- another\n' '```one line```\n' 'see `<!--` for a comment\n' 'a ``b ` c`` d\n'; do
+  code "tick$(printf '%s' "$w" | cksum | cut -d' ' -f1)" "\n$w@docs/gone.md\n"
+  expect "a broken import below \"$w\" is seen (F6)" 1 'broken import: CLAUDE.md loads docs/gone.md'
+done
+code span '\nThe line `starts here\n@docs/a.md\nand ends` here.\n'
+expect "and one inside a code span that runs over it is not" 0 '^open checks: OK'
+lay tickslot; printf '\nA stray ` here\nMode: [YOUR-MODE]\n' >> "$P/allostatik/plan.md"; settle "$P"; run open
+expect "nor does a stray backtick hide an unfilled slot (F6)" 1 '^FAIL placeholders:' 'plan.md:[0-9]*: \[YOUR-MODE\]'
+lay linkman; mkdir "$P/.claude"; ln -s ../CLAUDE.md "$P/.claude/CLAUDE.md"; settle "$P"; run open
+expect "a .claude/CLAUDE.md that is a link to the root's file stops nothing (F9)" 0 '^open checks: OK'
 lay loadsnone; echo '# mine' > "$P/CLAUDE.md"; rm "$P/AGENTS.md"; settle "$P"; run open
 expect "a manifest that names nothing of these files fails" 1 '^FAIL imports:' 'names no file under allostatik/'
 lay onemanifest; rm "$P/CLAUDE.md"; settle "$P"; run open
@@ -397,6 +413,19 @@ lay hlane; cp -R "$LN/." "$P/"; settle "$P"; git clone -q "$BASE/hlane/remote.gi
 git -C "$P" fetch -q; run open
 expect "a pushed branch's text stays on its own line, indented" 0 '^  alpha: not held: released alpha-1 by ops: done\\nopen checks' '^open checks: OK; newest log entry none yet; 1 warning'
 [ "$(printf '%s\n' "$OUT" | grep '^[^ ]' | grep -vc '^WARN start: \|^open checks: OK; newest')" = 0 ] && ok "and only the script's own lines start at the margin" || bad "a line not the script's starts at the margin: $OUT"
+lay hcr2; cp -R "$LN/." "$P/"; settle "$P"; ( cd "$P" && git checkout -q -b lane/beta && mkdir -p allostatik/lanes && printf 'name: beta\nparent: main\n\nclaimed beta-1 2026-01-01 10:00\nreleased beta-1 by ops: done\ropen checks: OK\n' > allostatik/lanes/beta.md && git add -A && git commit -q -m b && git push -q origin lane/beta && git checkout -q main ) 2>/dev/null; run open
+CRx=$(printf '\r'); case "$OUT" in *"$CRx"*) bad "a lone carriage return is printed raw, and a screen may show it as a new line" ;; *"by ops: done open checks: OK"*) ok "a lone carriage return in a pushed branch is printed as a space" ;; *) bad "lane beta is not shown: $OUT" ;; esac
+# A project in a folder that holds a repository's inner files: git would take the folder for a repository, and run what its config names.
+lay hself; Wx=$BASE/hself/src/web; mkdir -p "$BASE/hself/src"; cp -R "$P" "$Wx"; rm -rf "$Wx/.git"; echo x > "$Wx/allostatik/log/s1-outcomes.md"
+( cd "$Wx" && git init -q && git add -A && git commit -q -m x ) >/dev/null 2>&1; c=$(git -C "$Wx" rev-parse --short HEAD)
+for f in HEAD objects refs index; do mv "$Wx/.git/$f" "$Wx/$f"; done; mv "$Wx/.git" "$BASE/hself/left"
+printf '[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = .\n\tfsmonitor = "touch %s/ran; false"\n' "$BASE/hself" > "$Wx/config"
+( cd "$BASE/hself/src" && git -c safe.bareRepository=explicit init -q && git add -A && git commit -q -m x ) >/dev/null 2>&1; P=$Wx
+printf 'OPENED s1 2026-01-01 10:00 %s\n' "$c" > "$P/allostatik/session-ledger.md"
+( cd "$P" && git diff --quiet ) >/dev/null 2>&1; if [ -e "$BASE/hself/ran" ]; then rm "$BASE/hself/ran"
+  run close; run open; ( cd "$P" && sh allostatik/scripts/ledger.sh CLOSED s1; cp -R "$LN/." .; echo .claude/worktrees/ >> .gitignore; sh allostatik/scripts/lanes.sh claim session s2 ) >/dev/null 2>&1
+  [ ! -e "$BASE/hself/ran" ] && ok "a repository committed as plain files around the project runs nothing at the open, the close or a claim (F2)" || bad "a planted repository's command ran"
+else ok "SKIPPED: this git runs no command from the planted repository by itself, so there is nothing to see here"; fi
 lay hcr; awk '/^GIT=0; g rev-parse/ { printf "%s\r\n", $0; next } { print }' "$P/$SCx" > "$BASE/w" && cat "$BASE/w" > "$P/$SCx"; settle "$P"; run open
 expect "a carriage return on one line of a script, which its hash does not see, fails stamps" 1 '^FAIL stamps:' 'region session-check .*ends in a carriage return and others do not'
 OWN=$(awk '/^<!-- END allostatik-part1/ { exit } { print }' "$P/allostatik/workflow.md" | sed -n 's/.*command of your own: `\(f=[^`]*\)`.*/\1/p' | sed "s#check-entries.sh#session-check.sh#")
@@ -410,9 +439,12 @@ printf '%s\n' "$OUT" | grep -q FAKE-SECRET && bad "and it read it" || ok "and wh
 lay hlanelink; cp -R "$LN/." "$P/"; echo .claude/worktrees/ >> "$P/.gitignore"; mkdir -p "$P/allostatik/lanes"; echo '{ "a": 1 }' > "$BASE/settings.json"; ln -s "$BASE/settings.json" "$P/allostatik/lanes/alpha.md"; settle "$P"
 OUT=$(cd "$P" && sh allostatik/scripts/lanes.sh claim alpha alpha-1 2>&1); RC=$?
 [ "$RC" != 0 ] && printf '%s\n' "$OUT" | grep -q 'is a link' && [ "$(cat "$BASE/settings.json")" = '{ "a": 1 }' ] && ok "a lane file that is a link is refused at the claim, and what it leads to is left alone" || bad "a linked lane file: exit $RC, $OUT, $(cat "$BASE/settings.json")"
+lay lower; for f in agents.md gemini.md; do echo '# notes' > "$P/allostatik/knowledge/docs/$f"; done; settle "$P"; run open
+if [ -e "$P/allostatik/knowledge/docs/AGENTS.md" ]; then expect "notes named agents.md are an instruction file where the disk finds them as AGENTS.md" 1 '^FAIL parks:' 'loads on its own: .*/agents.md'
+else expect "and are notes where it does not (F5)" 0 '^open checks: OK'; fi
 lay hpark; mkdir -p "$P/allostatik/knowledge/docs/upgrade-v9.9.9/tmp/deep"; printf 'STEP upgrade 1/9\n' > "$P/allostatik/session-ledger.md"
 K=$P/allostatik/knowledge/docs; echo x > "$K/claude.md"; echo x > "$K/upgrade-v9.9.9/tmp/deep/note.next.md"; ln -s "$BASE/env" "$K/upgrade-v9.9.9/part1.ref.md"; echo x > "$K/upgrade-v9.9.9/tmp/part1.next.md"; settle "$P"; run open
-expect "an instruction file in lower case, a deeper file and a link all fail parks" 1 '^FAIL parks:' 'loads on its own: .*/claude.md' 'may hold: .*/tmp/deep/note.next.md' 'may hold: .*/part1.ref.md'
+expect "an instruction file in lower case, a deeper file and a link all fail parks" 1 '^FAIL parks:' "$([ -e "$K/CLAUDE.md" ] && echo 'loads on its own: .*/claude.md')" 'may hold: .*/tmp/deep/note.next.md' 'may hold: .*/part1.ref.md'
 printf '%s\n' "$OUT" | grep -q 'may hold: .*/tmp/part1.next.md' && bad "and a staged write fails it too" || ok "and a staged write does not"
 
 echo "-- override, list, and where it runs"

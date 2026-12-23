@@ -444,6 +444,11 @@ mkdir -p "$I/allostatik/knowledge/docs/upgrade-v9.9.9"; printf '> PARKED by the 
 python3 "$SR" --project "$I" >/dev/null 2>&1 && bad "orphaned park not flagged" || ok "orphaned park (no upgrade in flight) fails --project"
 printf 'OPENED s1 2026-01-01\nSTEP upgrade 1/5 v9.9.9 unresolved\n' > "$I/allostatik/session-ledger.md"
 python3 "$SR" --project "$I" >/dev/null 2>&1 && ok "park with an upgrade in flight is not flagged" || bad "in-flight park wrongly flagged"
+printf 'OPENED s1 2026-01-01\nSTEP-BLOCKED upgrade 2/5 no network\n' > "$I/allostatik/session-ledger.md"
+python3 "$SR" --project "$I" >/dev/null 2>&1 && ok "nor one whose upgrade is blocked at a step (0.5.1)" || bad "a blocked upgrade's park wrongly flagged"
+printf 'OPENED s1 2026-01-01\nSTEP upgrade 2/5\nSTEP-DECLINED upgrade 3/5 not now\n' > "$I/allostatik/session-ledger.md"
+python3 "$SR" --project "$I" >/dev/null 2>&1 && bad "a declined upgrade's park not flagged" || ok "one whose upgrade was declined is (0.5.1)"
+printf 'OPENED s1 2026-01-01\nSTEP upgrade 1/5 v9.9.9 unresolved\n' > "$I/allostatik/session-ledger.md"
 printf 'CLAUDE.md\n' > "$I/allostatik/knowledge/docs/upgrade-v9.9.9/CLAUDE.md"
 python3 "$SR" --project "$I" >/dev/null 2>&1 && bad "nested CLAUDE.md under knowledge/docs not flagged" || ok "nested instruction file under knowledge/docs fails --project"
 rm "$I/allostatik/knowledge/docs/upgrade-v9.9.9/CLAUDE.md"
@@ -1198,6 +1203,9 @@ case "$out" in
   *"decisions.md: SAME"*) ok "converted finds the old decisions.md from a project in a subfolder" ;;
   *) bad "converted cannot find the old record when the project is a subfolder of its repository" ;;
 esac
+printf 'a[$(touch${IFS}RAN)] allostatik/decisions/README.md\n' > "$CV/sub/allostatik/record-conversion/decisions.list"
+out=$(cd "$CV/sub" && sh allostatik/scripts/check-entries.sh converted HEAD 2>&1) || true
+case "$out" in *"is not a line number"*) [ ! -e "$CV/sub/RAN" ] && ok "and a line number that is a command is refused, not run (0.5.1)" || bad "converted ran a command from its list" ;; *) bad "converted took a command for a line number" ;; esac
 
 # Case 28 (0.4.0): the parts are six, and two more where lanes are on. Case 11's count stays 6 and
 # stays true, since a fresh install has lanes off. Lanes are on where a project holds lanes.sh, and

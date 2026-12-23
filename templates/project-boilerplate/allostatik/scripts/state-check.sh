@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-state-check v0.5.0 sha256:c37b0c450389
+# BEGIN allostatik-state-check v0.5.0 sha256:30aff6f4b244
 # state-check.sh — ask git whether every repository this project lists is as a session
 # should find it. Part 1's open (Start clean) and close (commit, push, confirm) run it, and
 # so does the upgrade routine before it writes anything. It reads; it never writes.
@@ -127,7 +127,9 @@ no_secret() { sed 's#://[^/ ]*@#://#g'; }   # a URL as printed: without the user
 no_bare() {  # the folder, or one above it, is a repository with no .git of its own: git's own test, met before git runs there
   up=$(cd "$repo" 2>/dev/null && pwd -P) || return 0
   while [ ! -e "$up/.git" ]; do
-    [ ! -e "$up/HEAD" ] || return 1
+    if [ -f "$up/HEAD" ] || [ -L "$up/HEAD" ]; then
+      { [ -e "$up/objects" ] && [ -e "$up/refs" ]; } || [ -e "$up/commondir" ] && return 1
+    fi
     [ "$(dirname "$up")" != "$up" ] || return 0
     up=$(dirname "$up")
   done

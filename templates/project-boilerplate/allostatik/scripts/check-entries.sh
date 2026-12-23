@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-check-entries v0.5.0 sha256:be8103c43a38
+# BEGIN allostatik-check-entries v0.5.0 sha256:4597289d3a53
 # check-entries.sh -- checks on a record kept as one file per entry (D367, D372, D373).
 # Run from the project root:  sh allostatik/scripts/check-entries.sh MODE [ARGS]
 #
@@ -75,7 +75,7 @@
 A=allostatik
 FOLDERS="$A/decisions $A/observations $A/changes $A/log $A/record-conversion"
 echo() { printf '%s\n' "$*"; }   # sh's own turns a \n in a file's text into a new line, which would read as this script's
-g() { git --no-optional-locks "$@"; }
+g() { git --no-optional-locks -c safe.bareRepository=explicit "$@"; }   # never by the config of a repository committed as plain files (git 2.38 on; an older one ignores this)
 h12() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | cut -c1-12; }
 usage() { echo "usage: sh $A/scripts/check-entries.sh shape | written-once COMMIT | arrived COMMIT SITTING | fresh | stamps | start | converted COMMIT" >&2; exit 2; }
 [ -d "$A" ] || { echo "no $A/ here: run this from the project root" >&2; exit 2; }   # else every check passes on nothing

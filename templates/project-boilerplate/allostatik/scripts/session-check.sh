@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-session-check v0.5.0 sha256:82fdbd6720bf
+# BEGIN allostatik-session-check v0.5.0 sha256:89c4e3df72f0
 # session-check.sh -- the open's and the close's mechanical checks, run as one, so their output
 # stays out of the session's context unless one fails. Run from the project root:
 #
@@ -42,7 +42,7 @@
 
 A=allostatik
 S=$A/scripts
-g() { git --no-optional-locks "$@"; }
+g() { git --no-optional-locks -c safe.bareRepository=explicit "$@"; }   # never by the config of a repository committed as plain files (git 2.38 on; an older one ignores this)
 echo() { printf '%s\n' "$*"; }   # sh's own turns a \n in a file's text into a new line, which would read as this script's
 usage() { echo "usage: sh $S/session-check.sh open | close [COMMIT] | override CHECK REASON... | list" >&2; exit 2; }
 [ -d "$A" ] || { echo "no $A/ here: run this from the project root" >&2; exit 2; }   # else every check passes on nothing
@@ -74,7 +74,7 @@ rule() {
     record) echo "the record is in one shape, not both: an entry written into an old file beside the folders is missing from the index; the user reconciles it before any work (workflow.md Part 1, open step 4)" ;;
     index) echo "the record index stays within the budget Settings records, or 120,000 bytes where it records none; over it warns, and the session goes on (workflow.md Part 1, open step 4)" ;;
     start) echo "what every session reads at its start may grow only where the user sees it and records the new figure (workflow.md Part 1, open step 4)" ;;
-    imports) echo "CLAUDE.md or AGENTS.md is here and names this project's files, every file it loads on a line of its own exists, and every file at the top of $A/ is loaded, or named in one of them, workflow.md, project-instructions.md or plan.md, so none is left that nothing reads (workflow.md Part 1, drift-check 2)" ;;
+    imports) echo "CLAUDE.md or AGENTS.md is here and names this project's files, every .md file it loads on a line of its own exists, and every file at the top of $A/ is loaded, or named in one of them, workflow.md, project-instructions.md or plan.md, so none is left that nothing reads (workflow.md Part 1, drift-check 2)" ;;
     placeholders) echo "no slot the template ships, as [YOUR-MODE], is left unfilled in CLAUDE.md, AGENTS.md, project-instructions.md or plan.md; one you mean as text goes in backticks (workflow.md Part 1, drift-check 3)" ;;
     fresh) echo "the record holds the last session: a close that was skipped is backfilled, and committed, before new work, unless the session it names is this one, picked up again (workflow.md Part 1, drift-check 4)" ;;
     stamps) echo "every stamped region is as shipped or its change is recorded; a fork is repaired by the upgrade routine's walk, never re-stamped by hand (workflow.md Part 1, drift-check 5; read $A/routines/stamps.md)" ;;
@@ -91,12 +91,12 @@ rule() {
 }
 
 FAILED=""; CANNOT=""; WARNED=""; INFO=""
-info() { [ -z "$1" ] || INFO="${INFO:+$INFO$NL}$(printf '%s\n' "$1" | sed 's/^/  /')"; }   # shown as found, before the last line; not a warning.
+info() { [ -z "$1" ] || INFO="${INFO:+$INFO$NL}$(printf '%s\n' "$1" | tr '\r' ' ' | sed 's/^/  /')"; }   # shown as found, before the last line; not a warning.
                                            # Indented, as a failure's detail is: only this script's own words start a line
 report() {   # KIND NAME DETAIL
   label=$1; [ "$1" = CANNOT ] && label="CANNOT CHECK"
   echo "$label $2: $(rule "$2")"
-  [ -n "$3" ] && printf '%s\n' "$3" | sed 's/^/    /'
+  [ -n "$3" ] && printf '%s\n' "$3" | tr '\r' ' ' | sed 's/^/    /'
   case "$1" in FAIL) FAILED="$FAILED $2" ;; CANNOT) CANNOT="$CANNOT $2" ;; WARN) WARNED="$WARNED $2" ;; esac
   trace "$MODE $1 $2"
 }
@@ -164,28 +164,40 @@ c_start() {
 
 manifests() { for m in CLAUDE.md .claude/CLAUDE.md AGENTS.md; do [ -f "$m" ] && echo "$m"; done; }
 
-# What a reader of markdown sees in a line: no HTML comment, and no code span, each of which may run onto the next line.
+# What a reader of markdown sees in a line: no HTML comment and no code span, each of which may run onto later lines, a
+# span only within its paragraph and only where it is closed. Each awk below is given its file twice: first to hold its lines.
 READ='
-  function fenced(l,   m) {   # 2: a line that opens or closes a code block; 1: one inside it; 0: neither
-    sub(/^[ \t]*/, "", l); m = substr(l, 1, 3)
-    if (fence != "") { if (m != fence) return 1; fence = ""; return 2 }
-    if (m != "~~~" && (m != "```" || index(substr(l, 4), "`"))) return 0
-    fence = m; insp = 0; return 2
-  }
-  function visible(line,   i, j, rest) {
-    if (line ~ /^[ \t]*$/) insp = 0                  # a code span ends with its paragraph
-    while (1) {                                      # HTML comments, across lines
-      if (inc) { i = index(line, "-->"); if (!i) { line = ""; break } line = substr(line, i + 3); inc = 0 }
-      i = index(line, "<!--"); if (!i) break
-      rest = substr(line, i + 4); j = index(rest, "-->")
-      if (j) line = substr(line, 1, i - 1) substr(rest, j + 3)
-      else { line = substr(line, 1, i - 1); inc = 1; break }
+  NR == FNR { sub(/\r$/, ""); L[FNR] = $0; next }
+  function fenced(l,   n) {   # 2: a line that opens or closes a code block; 1: one inside it; 0: neither
+    sub(/^[ \t]*/, "", l); n = match(l, /^(```+|~~~+)/) ? RLENGTH : 0
+    if (fence != "") {        # closed by its own mark, at least as long, alone on its line
+      if (!n || substr(l, 1, length(fence)) != fence || substr(l, n + 1) !~ /^[ \t]*$/) return 1
+      fence = ""; return 2
     }
-    if (insp) line = "`" line                        # a span left open on the line before
-    gsub(/``([^`]|`[^`])*``/, "", line)              # double-backtick spans, which may hold one backtick
-    gsub(/`[^`]*`/, "", line)
-    insp = 0; i = index(line, "`"); if (i) { line = substr(line, 1, i - 1); insp = 1 }
-    return line
+    if (!n || (l ~ /^`/ && index(substr(l, n + 1), "`"))) return 0
+    fence = substr(l, 1, n); return 2
+  }
+  function closing(s, n,   at) {   # where in s a run of exactly n backticks starts, or 0
+    at = 0
+    while (match(s, /`+/)) { if (RLENGTH == n) return at + RSTART; at += RSTART + RLENGTH - 1; s = substr(s, RSTART + RLENGTH) }
+    return 0
+  }
+  function later(n,   i) {         # a later line of this paragraph closes it
+    for (i = FNR + 1; (i in L) && L[i] !~ /^[ \t]*($|[-*+][ \t]|[0-9]+[.)][ \t]|#|>|```|~~~)/; i++) if (closing(L[i], n)) return 1
+    return 0
+  }
+  function visible(line,   out, at, n, j, rest) {
+    if (inc) { j = index(line, "-->"); if (!j) return ""; line = substr(line, j + 3); inc = 0 }
+    if (insp) { j = closing(line, insp); if (!j) return ""; line = substr(line, j + insp); insp = 0 }
+    out = ""
+    while (match(line, /`+|<!--/)) {
+      at = RSTART; n = RLENGTH; out = out substr(line, 1, at - 1); rest = substr(line, at + n)
+      if (substr(line, at, 1) == "<") { j = index(rest, "-->"); if (!j) { inc = 1; return out } line = substr(rest, j + 3) }
+      else if ((j = closing(rest, n)) > 0) line = substr(rest, j + n)
+      else if (later(n)) { insp = n; return out }
+      else { out = out substr(line, at, n); line = rest }   # a backtick with no pair is only a backtick
+    }
+    return out line
   }
   { sub(/\r$/, "") }
   inc && !index($0, "-->") { next }                  # inside an HTML comment that runs on, a code block included
@@ -195,7 +207,8 @@ manifest_list() {   # MANIFEST KIND FILE, one a line: what the manifests load, a
                     # import (s187): anywhere on a line, up to a space or a "#", from the folder of the file that holds it,
                     # never in code or a comment. KIND is "own" where the line is plainly an import and nothing else.
   for m in CLAUDE.md .claude/CLAUDE.md; do
-    [ -f "$m" ] && awk -v M="$m" -v D="${m%CLAUDE.md}" "$READ"'
+    ln=0; [ "$m" = CLAUDE.md ] || [ ! -L "$m" ] || ln=1   # a linked one is read, and nothing in it is called broken: from which folder is not certain
+    [ -f "$m" ] && awk -v M="$m" -v D="${m%CLAUDE.md}" -v ln="$ln" "$READ"'
       function norm(p,   a, i, k, n, o) {            # the path with its "./" and "../" worked out
         n = split(p, a, "/"); k = 0
         for (i = 1; i <= n; i++) if (a[i] == ".." && k && o[k] != "..") k--; else if (a[i] != "." && a[i] != "") o[++k] = a[i]
@@ -203,12 +216,12 @@ manifest_list() {   # MANIFEST KIND FILE, one a line: what the manifests load, a
         return p
       }
       fenced($0) { next }
-      { line = visible($0); alone = (line ~ /^[ \t]*@[^ \t]+[ \t]*$/); bullet = (line ~ /^[ \t]*[-*+][ \t]+@[^ \t]+[ \t]*$/)
+      { line = visible($0); alone = (line ~ /^ ? ? ?@[^ \t]+[ \t]*$/); bullet = (line ~ /^[ \t]*[-*+][ \t]+@[^ \t]+[ \t]*$/)
         while (match(line, /(^|[ \t])@[^ \t]+/)) {
           p = substr(line, RSTART, RLENGTH); line = substr(line, RSTART + RLENGTH)
           sub(/^[ \t]*@/, "", p); sub(/#.*/, "", p); if (p == "" || p ~ /^[~\/]/) continue
           p = norm(D p); ours = (p ~ /(^|\/)allostatik\//)
-          print M, ((ours && (alone || bullet)) || (alone && p ~ /\.md$/)) ? "own" : "named", p } }' "$m"
+          print M, (!ln && ((ours && (alone || bullet)) || (alone && p ~ /\.md$/))) ? "own" : "named", p } }' "$m" "$m"
   done
   [ -f AGENTS.md ] && tr -d '\r' < AGENTS.md | awk '/^<!-- BEGIN allostatik/ { f = 1 } /^<!-- END allostatik/ { f = 0 } f' |
     sed -n 's/^- `\([^`]*\)`$/AGENTS.md own \1/p'
@@ -263,8 +276,8 @@ c_placeholders() {
       {
         k = fenced($0); if (k == 2) next
         line = k ? $0 : visible($0)
-        for (k = 1; k <= n; k++) if (index(line, "[" slot[k] "]")) print F ":" NR ": [" slot[k] "]"
-      }' "$f"
+        for (k = 1; k <= n; k++) if (index(line, "[" slot[k] "]")) print F ":" FNR ": [" slot[k] "]"
+      }' "$f" "$f"
   done)
   [ -z "$out" ] || report FAIL placeholders "$out"
 }
@@ -329,7 +342,11 @@ c_parks() {
   D=$A/knowledge/docs
   [ -d "$D" ] || return 0
   found=$(find "$D" \( -iname CLAUDE.md -o -iname CLAUDE.local.md -o -iname AGENTS.md -o -iname GEMINI.md \
-    -o -iname .cursorrules -o -iname .clinerules -o -iname '*.mdc' \) 2>/dev/null | sed 's/^/an instruction file a surface loads on its own: /')
+    -o -iname .cursorrules -o -iname .clinerules -o -iname '*.mdc' \) 2>/dev/null | while IFS= read -r f; do
+      e=$(printf '%s\n' "${f##*/}" | tr 'A-Z' 'a-z' | sed 's/^claude/CLAUDE/; s/^agents\.md$/AGENTS.md/; s/^gemini\.md$/GEMINI.md/')
+      [ "$e" = "${f##*/}" ] || [ -e "${f%/*}/$e" ] || continue   # a disk that tells the cases apart: no surface looks for this name
+      printf 'an instruction file a surface loads on its own: %s\n' "$f"
+    done)
   parked=""
   for p in "$D"/upgrade-v*; do
     [ -d "$p" ] || continue

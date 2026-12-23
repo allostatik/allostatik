@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-ledger v0.5.0 sha256:e00536fa5378
+# BEGIN allostatik-ledger v0.5.0 sha256:c5e7d7c7b7c4
 # ledger.sh -- writes one line to the session ledger, allostatik/session-ledger.md, or with lanes on
 # to the lane file of the branch it runs on. It reads the clock and the commit itself: a session
 # has no clock of its own, and never types one. It appends only, never rewrites a line, and prints
@@ -72,7 +72,7 @@ S=$A/scripts
 TAB=$(printf '\t')
 set -f                                    # no globbing: the form's [<item>] is a pattern to the shell
 echo() { printf '%s\n' "$*"; }   # sh's own turns a \n in a file's text into a new line, which would read as this script's
-g() { git --no-optional-locks "$@"; }
+g() { git --no-optional-locks -c safe.bareRepository=explicit "$@"; }   # never by the config of a repository committed as plain files (git 2.38 on; an older one ignores this)
 
 # The forms. The line is built from its form, slot by slot, so the forms printed are the forms written.
 form() {

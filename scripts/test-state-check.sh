@@ -227,6 +227,8 @@ git init -q --bare "$P/docs/sample"; rm -rf "$P/docs/sample/hooks"; touch "$P/do
 printf '[core]\n\trepositoryformatversion = 0\n\tbare = true\n\tsshCommand = "touch %s; false"\n[remote "origin"]\n\turl = ssh://example.invalid/x\n' "$M" > "$P/docs/sample/config"
 table "$P" './docs/sample|remote origin' './docs/sample/refs|remote origin'; settle "$P"
 expect "a bare repository committed as plain files, and a folder in it, are never read" "$P" 2 '^OK .*/bare/proj' '^BLOCKED ./docs/sample: could not read: a repository with no .git' '^BLOCKED ./docs/sample/refs: '
+mkdir -p "$P/web/head"; echo x > "$P/web/head/k"; ( cd "$P" && git add -A && git commit -q -m head && git push -q ) >/dev/null 2>&1; ln -s "$P/web" "$BASE/bare/web"
+expect "a folder named head, which a Mac finds as HEAD, makes no repository of the one that holds it (F3)" "$P/web" 0 '^OK '
 [ ! -e "$M" ] && ok "and the command its config names did not run" || bad "the bare repository's config ran a command"
 mk token; P=$BASE/token/proj; git -C "$P" remote set-url origin "https://user:FAKE-TOKEN-1@127.0.0.1:1/x.git"
 expect "a remote that cannot be read is named" "$P" 2 '^BLOCKED .*ls-remote https://127.0.0.1:1/x.git'

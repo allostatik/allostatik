@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-lanes v0.5.0 sha256:f4ec4e70b57d
+# BEGIN allostatik-lanes v0.5.0 sha256:80e6ffe42376
 # lanes.sh — the lane steps. Several sessions work one
 # project at once, each in its own lane, and none waits on another's close. A lane is a branch,
 # lane/NAME, and a file, allostatik/lanes/NAME.md, that only that lane writes.
@@ -75,7 +75,7 @@ CE="$A/scripts/check-entries.sh"
 MAIN=main
 SL=session                         # the session lane, the everyday sessions' lane
 TAB=$(printf '\t')
-g() { git --no-optional-locks -c core.quotePath=false "$@"; }
+g() { git --no-optional-locks -c safe.bareRepository=explicit -c core.quotePath=false "$@"; }   # never by the config of a repository committed as plain files (git 2.38 on)
 echo() { printf '%s\n' "$*"; }   # sh's own turns a \n in a file's text into a new line, which would read as this script's
 usage() { echo "usage: sh $A/scripts/lanes.sh claim LANE SITTING | next LANE | resume LANE SITTING.N | end LANE SITTING | reopen LANE SITTING | release LANE WHO REASON | list | check LANE | child PARENT CHILD SITTING | merge CHILD" >&2; exit 2; }
 die() { echo "$*" >&2; exit 1; }
@@ -207,7 +207,7 @@ to_lane() {
 
 # Append line $2 to lane $1's file and commit that file alone, with message $3.
 own_file() {   # git carries links: one at a lane's file, or its folder, would have a step write outside the project
-  [ ! -L "$1" ] && [ ! -L "$A/lanes" ] || die "lanes: $1 is a link, or its folder is, and a lane file is the project's own. Nothing written"
+  [ ! -L "$1" ] && [ ! -L "$A/lanes" ] || die "lanes: $1 is a link, or its folder is, and a lane file is the project's own, so none was written. Take the link out, and any folder this step made (git worktree list), then run it again"
 }
 trail() {
   f=$(lf "$1"); own_file "$f"

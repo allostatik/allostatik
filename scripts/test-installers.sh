@@ -1867,7 +1867,11 @@ has "$park" -F "Park only what rule 1 of the project's own contract lists." && h
   && ok "an upgrade parks what the installed contract lists, reads the rest at the tag, and asks nothing for it" || bad "UPGRADING.md parks, or asks to park, what the installed contract does not list"
 has "$(grep 'invisible-character tripwire' "$ROOT/UPGRADING.md")" -F 'the region files, parked or not' && ok "and scans a file it did not park as it scans the others" || bad "UPGRADING.md leaves a reference that was not parked unscanned"
 other="$(grep '^- [*][*]The other session' "$ROOT/UPGRADING.md")"
-has "$other" -F 'whose last line there is `OPENED` or `REOPENED`' && has "$other" -F 'write nothing in its name' && has "$other" -F "in this session's log entry, handoff and last message" \
+printf 'OPENED s1 2026-01-01\nCLOSED s1\nOPENED s2 2026-01-02 a\nCLOSED s2 2026-01-02 10:00\nREOPENED s2 2026-01-02 11:00 a\nOPENED s3 2026-01-03 09:00 a\nSTEP upgrade 1/5 x\nOPENED s4 2026-01-04 09:00 a\nCLOSED s4 2026-01-04 10:00\n' > "$WORK/led.md"
+list="$(sed -n "s/.*\`\(awk '[^\`]*\) allostatik\/session-ledger.md\`.*/\1/p" <<<"$other")"   # the command as the page gives it, run
+left="$(eval "$list \"\$WORK/led.md\"" 2>&1 | cut -d' ' -f1,2 | sort | tr '\n' ' ')"
+[ "$left" = "OPENED s3 REOPENED s2 " ] && ok "the command it gives lists the sessions left open, a reopened one among them" || bad "the command UPGRADING.md gives for sessions left open prints: $left"
+has "$other" -F 'write nothing in its name' && has "$other" -F "in this session's log entry, handoff and last message" \
   && ok "an upgrade names every session left open, and writes nothing in its name unasked" || bad "UPGRADING.md lets a session left open go quiet, or be closed for it"
 has "$(grep '^4[.] [*][*]Session-log' "$BP/allostatik/routines/stamps.md")" -F 'Ask the user whether it is over, and write nothing in its name until they say so' && ok "and so does drift-check 4, at any open" || bad "drift-check 4 backfills a session that may still be working"
 grep -qF 'write `log.md` and `decisions.md` in it for `log/` and `decisions/`' "$ROOT/UPGRADING.md" && ok "the pointer an upgrade offers names the files the project has" || bad "UPGRADING.md offers a files-shape project a pointer to folders it lacks"

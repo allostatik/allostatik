@@ -268,6 +268,24 @@ whole() {
 }
 whole "lanes.sh list"
 
+# ---- a lane still held though the work it pushed is merged -----------------------------------------------------------
+# The user merges the first pull request of a sitting that goes on. Seen from another copy of the project.
+lane_project plot; lane beds beds-1; echo dug > "$W/beds.txt"; printf 'Question for Ana: peas or beans?\n' >> "$W/allostatik/lanes/beds.md"; keep dug
+git -C "$W" push -q -u origin lane/beds 2>/dev/null; one=$P; git clone -q "$P.git" "$BASE/plot2" 2>/dev/null; P=$BASE/plot2
+take() { git -C "$P" fetch -q; git -C "$P" merge -q --no-ff -m 'Merge pull request' "origin/lane/$1"; git -C "$P" push -q origin main 2>/dev/null; git -C "$P" fetch -q; }
+is "a lane in flight is listed by its branch, once" "$(list | grep -c '^beds: held by beds-1 since ')" 1
+take beds
+is "its first pull request merged, its sitting going on: it is still listed, with its question" \
+  "$(list | sed 's/since [0-9-]* [0-9:]*/since D/' | tr '\n' '/')" \
+  "lanes in flight (pushed, not merged into main), as of the last fetch:/beds: held by beds-1 since D; the work it pushed is merged into main/  Question for Ana: peas or beans?/"
+ln_ "$P" claim beds beds-2 >/dev/null; is "and a claim on it is refused, as list now says" "$?" 1
+whole "lanes.sh list, there"
+printf 'Question for Ana: caf\351 or tea?\n' >> "$W/allostatik/lanes/beds.md"; keep more; git -C "$W" push -q origin lane/beds 2>/dev/null; take beds
+( LC_ALL=en_US.UTF-8; export LC_ALL; ln_ "$P" list > "$BASE/odd" ); is "a byte in its file that is no UTF-8 does not stop the list" "$? $(grep -c '^beds: held by beds-1 ' "$BASE/odd")" "0 1"
+echo '# beds-1' > "$W/allostatik/log/beds-1-outcomes.md"; keep log; git -C "$one" fetch -q; git -C "$W" merge -q --no-edit origin/main; ln_ "$W" end beds beds-1 >/dev/null
+git -C "$W" push -q origin lane/beds 2>/dev/null; take beds
+is "ended, and merged again: nothing is held" "$(list | sed 1d)" "  none"
+
 mkdir "$BASE/count"; printf '#!/bin/sh\necho x >> "%s"\nexec "%s" "$@"\n' "$BASE/seds" "$(command -v sed)" > "$BASE/count/sed"; chmod +x "$BASE/count/sed"
 i=20; while [ $i -lt 60 ]; do echo x > "$P/allostatik/log/s$i-outcomes.md"; i=$((i + 1)); done
 is "fresh, over forty session entries" "$( cd "$P" && PATH="$BASE/count:$PATH" $SH allostatik/scripts/check-entries.sh fresh | head -n 1)" "newest: s59"

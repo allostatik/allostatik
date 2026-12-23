@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-lanes v0.5.1 sha256:39f6e5c6b3c1
+# BEGIN allostatik-lanes v0.5.1 sha256:e832924b1ad0
 # lanes.sh — the lane steps. Several sessions work one
 # project at once, each in its own lane, and none waits on another's close. A lane is a branch,
 # lane/NAME, and a file, allostatik/lanes/NAME.md, that only that lane writes.
@@ -34,6 +34,7 @@
 #                               work moved surfaces): commit "released SITTING by WHO: REASON".
 #   list                        The lanes in flight, pushed and not merged into main: who holds
 #                               each and since when, or that an ended one waits on its merge, any
+#                               lane still held though the work it pushed is merged, any
 #                               "Question for" line its file holds, any
 #                               merge or push its last close left owed, and the files each changed;
 #                               a lane merged by squash or rebase is named as that, with no files. Workers too, on task/ID or worktree-ID,
@@ -855,9 +856,33 @@ changed_files() {   # the files $2 changed since it left $1, as list shows them.
   [ -z "$cf" ] || printf '%s\n' "$cf" | sed 's/^/    /'
 }
 
+# The lanes a sitting still holds though the work it pushed is merged, as after the first of several pull requests in
+# one sitting: a claim on one is refused, and no branch of it is left for list to go by. Main's copy of every lane
+# file is read in one call. $LREFS holds the branches list reads one by one, whose own copy of the file is the newer.
+held_and_merged() {
+  LC_ALL=C; export LC_ALL        # by bytes: an awk can stop at one that is no UTF-8. It is run in $( ), so this goes no further
+  om="refs/remotes/origin/$MAIN"
+  has "$om" || return 0
+  hl=$(g grep -aE --full-name --no-line-number --no-column --no-color \
+    -e '^(claimed|resumed|ended|released) ' -e '^[[:space:]>*-]*Question for ' "$om" -- "$A/lanes/"); gx=$?
+  [ $gx -le 1 ] || dead grep   # 1 is no such line
+  printf '%s\n' "$hl" | awk -v P="$om:$A/lanes/" -v M="$MAIN" '
+    BEGIN { k = split(ENVIRON["LREFS"], z, "\n"); for (j = 1; j <= k; j++) { sub(/.*\/lane\//, "", z[j]); skip[z[j]] = 1 } }
+    index($0, P) == 1 && (i = index($0, ".md:")) {
+      n = substr($0, length(P) + 1, i - length(P) - 1); t = substr($0, i + 4)
+      if (n !~ /^[a-z0-9-]+$/ || n in skip) next
+      if (!(n in st)) { st[n] = ""; q[n] = ""; name[++c] = n }
+      if (t ~ /^(claimed|resumed|ended|released) /) st[n] = t; else { sub(/^[ \t>*-]*/, "", t); q[n] = q[n] "  " t "\n" }
+    }
+    END { for (j = 1; j <= c; j++) if (st[name[j]] ~ /^(claimed|resumed) /) {
+      split(st[name[j]], w, " "); if (w[1] == "resumed") sub(/\.[0-9]*$/, "", w[2])
+      printf "%s: held by %s since %s %s; the work it pushed is merged into %s\n%s", name[j], w[2], w[3], w[4], M, q[name[j]] } }'
+}
+
 list() {
   [ $# -eq 0 ] || usage
   lrefs=$(unmerged refs/remotes/origin/lane/) && wrefs=$(unmerged refs/remotes/origin/) || exit
+  export LREFS="$lrefs"; held=$(held_and_merged) || exit
   echo "lanes in flight (pushed, not merged into $MAIN), as of the last fetch:"
   n=0
   for ref in $lrefs; do
@@ -865,8 +890,12 @@ list() {
     text=$(file_at "$ref" "$(lf "$name")") || exit
     p=$(printf '%s\n' "$text" | parent_of); [ -n "$p" ] || p=$MAIN
     pr=$(parent_ref "$p")
-    [ "$p" != "$MAIN" ] && has "$pr" && anc "$ref" "$pr" && continue   # merged into its parent
     st=$(printf '%s\n' "$text" | state_of); h=$(held_by "$st")
+    if [ "$p" != "$MAIN" ] && has "$pr" && anc "$ref" "$pr"; then   # merged into its parent
+      [ -z "$h" ] || { echo "$name: held by $h since $(echo "$st" | cut -d' ' -f3,4); the work it pushed is merged into $p"; n=$((n + 1))
+        printf '%s\n' "$text" | grep -E '^[[:space:]>*-]*Question for ' | sed 's/^[[:space:]>*-]*/  /'; }
+      continue
+    fi
     if [ -n "$h" ]; then
       age=$(g log -1 --format=%cr -G"^claimed $h " "$ref" -- "$(lf "$name")") || dead log
       desc="held by $h since $(echo "$st" | cut -d' ' -f3,4)${age:+ ($age)}"
@@ -889,6 +918,7 @@ list() {
     changed_files "$pr" "$ref"
     n=$((n + 1))
   done
+  [ -z "$held" ] || { printf '%s\n' "$held"; n=$((n + 1)); }
   # Workers are lanes too: a pushed task/ID branch, or worktree-ID where a task file
   # with that id exists, not yet merged into its parent. Its lane file is its task file.
   for ref in $wrefs; do

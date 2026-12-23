@@ -17,6 +17,7 @@ What changed in each release, written for the person deciding whether to do it n
 - **An upgrade looks for old names in your own files.** When a step moves or gets a new name, your AI shows you each line of yours that still uses the old one. You decide what to do with it.
 - **Converting an older record misses less.** The page now sees a log written as a list and sessions numbered `4.2`. It asks about a script of yours that still opens the old files, and a folder of yours moves out of the way first.
 - **A lane's folder says what it lacks.** It holds only committed files, so your AI now offers to copy in what your project needs and git ignores, such as `.env`.
+- **The list of lanes shows one that was never closed.** A lane whose work was merged while a session still held it dropped off the list. It now stays there until its close.
 - **Session numbers with a dot count right.** Session `4.10` is newer than `4.9`, and with lanes on the session after `14.2` is `15`.
 
 **Why it's worth it.** The checks at the start are only worth having if you don't wait for them. They grew slower as a project grew, so the projects with the most to protect waited longest. And a check that stays quiet when git itself fails is worse than none: one could, and now says it couldn't run.

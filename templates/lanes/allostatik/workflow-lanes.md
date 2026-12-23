@@ -1,4 +1,4 @@
-<!-- BEGIN allostatik-lanes-routine v0.5.2 sha256:5545f56739ef -->
+<!-- BEGIN allostatik-lanes-routine v0.5.2 sha256:e68adc9b8359 -->
 # The lane routine
 
 Read only by a project that has lanes on: one that holds `allostatik/scripts/lanes.sh`. Part 1 of `workflow.md` points here, a paragraph at a time, from each place a lane changes a step. Its last two sections are for a worker, and for the sitting that merges a worker's work.
@@ -9,7 +9,7 @@ Read only by a project that has lanes on: one that holds `allostatik/scripts/lan
 
 **What a sitting reads.** With the ledger's tail, the open reads the tail of the lane file the session will claim, `allostatik/lanes/session.md` for the everyday session, where a sitting's routine progress goes. A lane sitting's log entry is `<sitting>-outcomes`, as `alpha-1-outcomes`, and the open reads its lane's newest one as well as the one `fresh` names.
 
-**The clean start.** In a project with lanes, also run `sh allostatik/scripts/lanes.sh list`, and show the list: each lane pushed and not merged, who holds it and for how long, the files it changed, any question its lane file holds for the user, and any merge or push a close left owed. An owed merge goes to the user before anything else, the claim included; once they merge, the main branch is only behind, and is fast-forwarded as the open's clean start says. Only the user releases a held lane (`lanes.sh release`). The one branch that step fast-forwards is the main branch, with `git merge --ff-only origin/main`. A lane behind its own pushed copy is another session's push, and waits.
+**The clean start.** In a project with lanes, also run `sh allostatik/scripts/lanes.sh list`, and show the list: each lane pushed and not merged, any lane still held though its work is merged, who holds it and for how long, the files it changed, any question its lane file holds for the user, and any merge or push a close left owed. An owed merge goes to the user before anything else, the claim included; once they merge, the main branch is only behind, and is fast-forwarded as the open's clean start says. Only the user releases a held lane (`lanes.sh release`). The one branch that step fast-forwards is the main branch, with `git merge --ff-only origin/main`. A lane behind its own pushed copy is another session's push, and waits.
 
 **A goal approved in a brief.** A lane that starts from a brief carrying the user's approval does not ask again: the goal was approved when the brief was made, so the open reads it back in its own words, says anything that does not line up, and starts. A brief with no approval on it is a goal not yet approved, and the open asks as usual. *Check (state):* the user said yes, at this open or on the lane's brief.
 

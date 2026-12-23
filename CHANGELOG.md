@@ -17,7 +17,7 @@ What changed in each release, written for the person deciding whether to do it n
 **Also fixed**
 
 - The script checks the end of a session too: that its log entry is there, and that no earlier entry was changed by mistake.
-- A check that broke halfway now says it couldn't run. Some could still pass, as when one odd character in your `CLAUDE.md` hid a broken line after it.
+- A check where git stopped halfway now says it couldn't run. Some could still pass. And one odd character in your `CLAUDE.md`, left by an old editor say, no longer hides what comes after it or stops the start.
 - Your AI reads the new instructions a pull brings, not the ones it had loaded.
 - The start reads a little less.
 - A new project sets up without false alarms, and with room to grow.

@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-build-index v0.5.2 sha256:bf4a391122ac
+# BEGIN allostatik-build-index v0.5.2 sha256:dd6b5642c431
 # build-index.sh -- the record's index, built at the start of every session and never saved (D374).
 #
 # Why built and not saved: when every entry is its own file, a saved index goes stale the
@@ -49,6 +49,12 @@ nl='
 '
 fail() { echo "build-index: a step failed, so this index is not whole. Do not read it as the record." >&2; exit 1; }
 
+# One byte that is no text where this runs, an e-acute from an old editor in a UTF-8 shell say, stops macOS's awk and
+# its sort. Such a record is read again by bytes, and only such a one: read so, a line's place, a letter's case and
+# what 40 characters are can differ, and a record that reads here must keep the index it has (s188). Each call
+# names its files: given a pipe, the second reading would find only what the first left.
+awk() { if o=$(command awk "$@" 2>/dev/null); then echo "$o"; else LC_ALL=C command awk "$@"; fi; }   # whole or not at all: half a reading is never printed
+
 # How a step is handed a folder's files. Adding each name to "$@" copies the whole list every time, and on a
 # record of 1,900 change files that copying was nearly all of a 27-second build (s188). So the names are
 # printed once, a line each, and cut at the line breaks once.
@@ -75,13 +81,16 @@ on() {   # FOLDER STEP [whole]: runs STEP with the folder's files as its argumen
   fi
   "$step" "$@"
 }
-show() {   # $lines in order, without the three keys that order them. A pipe's exit says nothing of a program that died
+show() (   # $lines in order, without the three keys that order them. A pipe's exit says nothing of a program that died
            # inside it, so what comes out is held against what went in (s188: a sort fed by one that died gave half an index, exit 0)
-  [ -n "$lines" ] || return 0
-  sorted=$(printf '%s\n' "$lines" | sort -t "$tab" -k1,1 -k2,2n -k3,3) && [ ${#sorted} -eq ${#lines} ] || return 1
-  shown=$(printf '%s\n.\n' "$sorted" | cut -f4-) || return 1
-  case "$shown" in *"$nl.") printf '%s\n' "${shown%"$nl."}" ;; *) return 1 ;; esac
-}
+  [ -n "$lines" ] || exit 0
+  sorted=$(printf '%s\n' "$lines" | sort -t "$tab" -k1,1 -k2,2n -k3,3 2>/dev/null) ||
+    sorted=$(printf '%s\n' "$lines" | LC_ALL=C sort -t "$tab" -k1,1 -k2,2n -k3,3) || exit 1   # by bytes, as awk above
+  LC_ALL=C; export LC_ALL   # and the rest by bytes for everyone: a tab is one byte in every text, and in a Shift_JIS shell bash 5.2 can leave on the line it is told to take off
+  [ ${#sorted} -eq ${#lines} ] || exit 1
+  shown=$(printf '%s\n.\n' "$sorted" | cut -f4-) || exit 1
+  case "$shown" in *"$nl.") printf '%s\n' "${shown%"$nl."}" ;; *) exit 1 ;; esac
+)
 
 settled() {   # "entry TAB archived" or "entry TAB merged into X": the latest dated status, no clash
   [ $# -gt 0 ] || return 0

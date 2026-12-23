@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-check-entries v0.5.2 sha256:b02d263a6be6
+# BEGIN allostatik-check-entries v0.5.2 sha256:424f0dab0208
 # check-entries.sh -- checks on a record kept as one file per entry (D367, D372, D373).
 # Run from the project root:  sh allostatik/scripts/check-entries.sh MODE [ARGS]
 #
@@ -89,6 +89,13 @@ A=allostatik
 FOLDERS="$A/decisions $A/observations $A/changes $A/log $A/record-conversion"
 echo() { printf '%s\n' "$*"; }   # sh's own turns a \n in a file's text into a new line, which would read as this script's
 g() { git --no-optional-locks -c safe.bareRepository=explicit "$@"; }   # never by the config of a repository committed as plain files (git 2.38 on; an older one ignores this)
+# Read by bytes. One byte that is no text where this runs, an e-acute from an old editor in a UTF-8 shell say, stops
+# macOS's awk, sed and tr partway, and what they had read by then passed for an answer: a stamp that is not there, a
+# start too small (s188). What is looked for here is ASCII, and a class as [a-z0-9] holds the same letters read so.
+awk() { LC_ALL=C command awk "$@"; }
+sed() { LC_ALL=C command sed "$@"; }
+tr() { LC_ALL=C command tr "$@"; }
+grep() { LC_ALL=C command grep "$@"; }
 h12() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | cut -c1-12; }
 usage() { echo "usage: sh $A/scripts/check-entries.sh shape | files-shape | written-once COMMIT | arrived COMMIT SITTING | fresh | stamps | start | converted COMMIT" >&2; exit 2; }
 [ -d "$A" ] || { echo "no $A/ here: run this from the project root" >&2; exit 2; }   # else every check passes on nothing
@@ -141,13 +148,17 @@ arrived() {
   trap 'rm -f "$t"' EXIT
   g -c core.quotePath=false ls-tree -r --name-only "$1" -- $FOLDERS > "$t" ||   # names as find prints them, not quoted (s152)
     un_run "git could not list the entries at $1"
-  for d in $FOLDERS; do [ -d "$d" ] && find "$d" -type f -name '*.md'; done |
+  new=$(for d in $FOLDERS; do [ -d "$d" ] && find "$d" -type f -name '*.md'; done |
     if [ -s "$t" ]; then grep -vxF -f "$t"; else cat; fi |       # BusyBox grep prints nothing given an empty pattern file (s152)
     while IFS= read -r f; do
       b=${f##*/}
-      case "$b" in README.md|"$2"-*) continue ;; esac
+      case "$b" in (README.md|"$2"-*) continue ;; esac   # both brackets, or bash 3.2 ends the $( ) at the one
       echo "$f"
-    done | sort
+    done)
+  [ -n "$new" ] || exit 0
+  out=$(printf '%s\n' "$new" | sort 2>/dev/null) ||       # in the order the user's own sort gives; by bytes where it stops at a name
+    out=$(printf '%s\n' "$new" | LC_ALL=C sort) || un_run "sort could not put what arrived since $1 in order"
+  echo "$out"
   exit 0
 }
 
@@ -169,12 +180,13 @@ fresh() {
   [ -f "$A/session-ledger.md" ] || exit 0
   # The ledger's session lines, read by field so `CLOSED s3` with nothing after it counts too: the
   # highest number closed, and the last line, as "VERB SESSION".
-  closed=$(awk '{ sub(/\r$/, "") } $1 == "CLOSED" && $2 ~ /^s[0-9]+$/ { n = substr($2, 2) + 0; if (n > c) c = n } END { print c + 0 }' "$A/session-ledger.md")
-  last=$(awk '{ sub(/\r$/, "") } $1 == "OPENED" || $1 == "REOPENED" || $1 == "CLOSED" { l = $1 " " $2 } END { print l }' "$A/session-ledger.md")
-  if awk -v c="$closed" -v n="${newest:-0}" 'BEGIN { exit !(c + 0 > n + 0) }'; then
-    echo "skipped close: the ledger closed s$closed, and the newest log entry is $shown"
-    exit 1
-  fi
+  closed=$(awk '{ sub(/\r$/, "") } $1 == "CLOSED" && $2 ~ /^s[0-9]+$/ { n = substr($2, 2) + 0; if (n > c) c = n } END { print c + 0 }' "$A/session-ledger.md") || un_run "awk could not read the ledger"
+  last=$(awk '{ sub(/\r$/, "") } $1 == "OPENED" || $1 == "REOPENED" || $1 == "CLOSED" { l = $1 " " $2 } END { print l }' "$A/session-ledger.md") || un_run "awk could not read the ledger"
+  case $(awk -v c="$closed" -v n="${newest:-0}" 'BEGIN { if (c + 0 > n + 0) print "skipped"; else print "kept" }') in   # its answer in words, since an awk that died exits as a no does
+    skipped) echo "skipped close: the ledger closed s$closed, and the newest log entry is $shown"; exit 1 ;;
+    kept) ;;
+    *) un_run "awk could not compare the ledger with the log" ;;
+  esac
   [ -n "$last" ] || exit 0
   # The last line's session, and whether it wrote an entry: by number where its name is s and a number, else by name.
   v=${last%% *}; n=${last#* }; has=0; num=""
@@ -183,7 +195,7 @@ fresh() {
   elif ls "$A/log/$n"-outcomes*.md >/dev/null 2>&1 || [ -f "$A/log/$n.md" ]; then has=1; fi
   case "$v $has $num" in "CLOSED 1 "*|"CLOSED 0 "?*) exit 0 ;; esac   # a number closed was counted above
   # The name goes in a command below, so its shape first.
-  printf '%s\n' "$n" | LC_ALL=C grep -Eqx '[a-z0-9][a-z0-9.-]*' ||
+  printf '%s\n' "$n" | grep -Eqx '[a-z0-9][a-z0-9.-]*' ||
     { echo "the ledger's last session line is $last, not a session's name as this reads one: compare it with the newest entry yourself (Part 1, drift-check 4)"; exit 2; }
   case "$v $has" in
     CLOSED*) echo "skipped close: the ledger closed $n, and there is no $A/log/$n-outcomes.md"; exit 1 ;;
@@ -268,7 +280,8 @@ stamps() {
       [ "$name" = part1 ] || continue
       echo "region part1 ($file): the file is missing"; bad=1; continue
     fi
-    m=$(markers "$file" "$tag" "$style")
+    m=$(markers "$file" "$tag" "$style") ||        # else what it did not read is named as missing
+      { echo "region $name ($file): it could not be read here, so the check is un-runnable, not passed"; un=1; continue; }
     case "$m" in
       none)
         case "$name" in

@@ -478,6 +478,34 @@ P=$P/.claude/worktrees/alpha-1; echo entry > "$P/allostatik/log/alpha-1-outcomes
 awk 'NR == 2 { print; print "echo \"fatal: made to fail\" >&2; exit 0"; next } { print }' "$P/allostatik/scripts/lanes.sh" > "$BASE/w" && cp "$BASE/w" "$P/allostatik/scripts/lanes.sh"; run close
 expect "nor does a lane's end check that passed while git died" 2 '^CANNOT CHECK lane-check:' 'fatal: made to fail'
 
+echo "-- a tool that fails: the check that ran it did not run (0.5.2)"
+# breaks TOOL CODE MODE: a run in which every call session-check.sh itself makes to TOOL exits CODE, with nothing said. The
+# scripts it calls start through the sh here, and keep the real tools, so what is seen is this script's own.
+SHx=$(command -v sh); mkdir "$BASE/tf" "$BASE/tf/on"
+printf '#!%s\nTF_OFF=1; export TF_OFF; exec %s "$@"\n' "$SHx" "$SHx" > "$BASE/tf/on/sh"; chmod +x "$BASE/tf/on/sh"
+breaks() {
+  rm -rf "${BASE:?}/tf/bin"; cp -R "$BASE/tf/on" "$BASE/tf/bin"
+  printf '#!%s\n[ -z "${TF_OFF:-}" ] || exec %s "$@"\nexit %s\n' "$SHx" "$(command -v "$1")" "$2" > "$BASE/tf/bin/$1"; chmod +x "$BASE/tf/bin/$1"
+  OUT=$(cd "$P" && PATH=$BASE/tf/bin:$PATH "$SHx" "$SCx" "$3" 2>&1); RC=$?
+}
+lay toolok
+for t in 'awk 2' 'awk 1' 'awk 137' 'sed 1' 'grep 2' 'tr 1' 'head 1' 'wc 1' 'cat 1' 'find 1'; do
+  breaks ${t% *} ${t#* } open; expect "nothing is wrong, and ${t% *} fails with ${t#* }: not OK, and nothing is said to be wrong" 2 '^CANNOT CHECK ' 'a tool this check runs' '^open checks: none failed; '
+done
+lay toolbad; echo '@allostatik/gone.md' >> "$P/CLAUDE.md"; echo '[YOUR-MODE]' >> "$P/allostatik/project-instructions.md"; settle "$P"
+breaks awk 137 open; expect "a broken import and an unfilled slot are not passed where awk fails" 2 '^CANNOT CHECK imports:' '^CANNOT CHECK placeholders:'
+breaks sed 1 open; expect "and what the other tools found is still shown where sed fails" 1 '^CANNOT CHECK imports:' '^FAIL placeholders:'
+lay toolbyte; printf 'caf\351, in Latin-1\n\n@allostatik/gone.md\n[YOUR-MODE]\n' >> "$P/CLAUDE.md"; settle "$P"; run open
+expect "a byte of another encoding hides nothing after it" 1 '^FAIL imports:' 'broken import: CLAUDE.md loads allostatik/gone.md' '^FAIL placeholders:'
+P=$BASE/toolok/proj; OUT=$(cd "$P" && trap '' USR1 && "$SHx" "$SCx" open 2>&1); RC=$?
+expect "a shell that cannot be told of a failure does not run the checks" 2 'signal USR1 ignored'
+OUT=$(cd "$P" && trap '' PIPE && "$SHx" "$SCx" open 2>&1); RC=$?
+expect "a reader that stops early is no failure, with SIGPIPE ignored too" 0 '^open checks: OK; '
+base2 toolclose
+for t in 'awk 2' 'sed 1' 'grep 2' 'tr 1' 'find 1'; do
+  breaks ${t% *} ${t#* } close; expect "the close, where ${t% *} fails: not OK, and nothing is said to be wrong" 2 '^CANNOT CHECK ' 'a tool this check runs' '^close checks for s1: none failed; \|^close checks: none failed; '
+done
+
 echo "-- text that is someone else's: a file or a branch can come from anyone (0.5.1)"
 lay hname; cp -R "$LN/." "$P/"; printf 'OPENED s4;touch${IFS}MARKER;echo 2026-01-01 10:00 abc1234\n' > "$P/allostatik/session-ledger.md"; settle "$P"; run open
 expect "lanes on: a ledger name that is no session's is said, never put in the repair's command" 2 '^CANNOT CHECK fresh:' 'names s4;touch'

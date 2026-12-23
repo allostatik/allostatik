@@ -153,9 +153,15 @@ ap.add_argument("--root", help="the project root, the folder holding allostatik/
 args = ap.parse_args()
 if args.only is not None and args.record is None: ap.error("--only goes with --record")
 
+def one_line(text):
+    """TEXT as it is printed or written down, on one line. A file's name can hold a line break, and would
+    write a line of its own, as a verdict or a line of the task file. Each control character, and each byte
+    that is not UTF-8, is written escaped: a line break as `\\n`."""
+    return re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]", lambda m: m.group().encode("unicode_escape").decode("ascii"), text)
+
 def refuse(msg):
     sys.stdout.flush()                   # what was printed before stays before, where the two are one log
-    sys.stderr.write("tasks: REFUSING — %s\n" % msg); sys.exit(2)
+    sys.stderr.write("tasks: REFUSING — %s\n" % one_line(msg)); sys.exit(2)
 
 SELF = os.path.abspath(__file__)        # read now: Python takes the name away before it reports an error
 
@@ -169,7 +175,7 @@ def stopped(kind, err, trace):
         trace = trace.tb_next
     sys.stdout.flush()
     sys.stderr.write("tasks: REFUSING — stopped at line %d of this script on an error it did not expect, %s: %s. "
-                     "A mode that writes may have written a part: git status shows it\n" % (at, kind.__name__, err))
+                     "A mode that writes may have written a part: git status shows it\n" % (at, kind.__name__, one_line(str(err))))
     sys.stderr.flush(); os._exit(2)
 sys.excepthook = stopped
 
@@ -286,13 +292,17 @@ def header(path, text=None, where=""):
     """The header of the task file at PATH, or of TEXT, its copy on the branch WHERE names."""
     return strict(parse, os.path.basename(path) + where, read(path) if text is None else text)
 
-def is_commit(rev, typed=False):
-    """Whether REV names a commit here. TYPED is for one a person wrote, as as-of is: to a form such as
-    HEAD@{999} git says no with 128 and not a word."""
-    if not rev: return False
-    code, _, err = run_git("rev-parse", "--verify", "--quiet", rev + "^{commit}")
+def commit_at(rev, typed=False):
+    """The commit REV names now, in full, or None. A mode that judges a branch asks once and keeps the
+    commit: a fetch can move the branch while the checks run, and the answer names only what was judged.
+    TYPED is for a revision a person wrote, as as-of is: to a form such as HEAD@{999} git says no with
+    128 and not a word."""
+    if not rev: return None
+    code, out, err = run_git("rev-parse", "--verify", "--quiet", rev + "^{commit}")
     if code not in (0, 1) and not (typed and code == 128 and not err): no_answer("rev-parse", code, err)
-    return code == 0
+    return out.strip() if code == 0 else None
+
+def is_commit(rev, typed=False): return commit_at(rev, typed) is not None
 
 def holds(a, b):
     """Whether commit B is A, or one A was built on."""
@@ -321,7 +331,7 @@ def in_lanes():
                 held = re.search(r"^state: (claimed|review|done)$", text, re.M)
                 st = held.group(1) if held else ""
                 sys.stderr.write("tasks: note — %s holds a task file this script cannot read (%s). It is that lane's "
-                                 "to mend; its line `state: %s` is read as its state\n" % (ref[len("refs/remotes/"):], why, st))
+                                 "to mend; its line `state: %s` is read as its state\n" % (ref[len("refs/remotes/"):], one_line(str(why)), st))
             if st in ("claimed", "review", "done"):
                 out.setdefault(os.path.basename(path)[:-3], (ref[len("refs/remotes/origin/lane/"):], st))
     return out
@@ -520,7 +530,7 @@ def dirty(): return git("status", "--porcelain")[1].strip() != ""
 def short(rev): return git("rev-parse", "--short", rev)[1].strip()
 
 def task_branch(tid):
-    """The task's branch: (the ref judged, its name as said, what to say of it, reasons it cannot be).
+    """The task's branch: (the commit judged, the branch as said, what to say of it, reasons it cannot be).
     Its name is task/<id> (the worker's steps) or worktree-<id> (`claude -w`), read as refs/heads/ so
     that a tag of the same name never stands in. Where the worker ran in another copy of the project,
     it is the remote's copy, origin/task/<id>, as last fetched. Where this copy and the remote's both
@@ -528,23 +538,20 @@ def task_branch(tid):
     other, neither is judged. With no branch at all: (None, None, "", [])."""
     found = []
     for n in ("task/" + tid, "worktree-" + tid):
-        here, there = "refs/heads/" + n, "refs/remotes/origin/" + n
-        h, o = is_commit(here), is_commit(there)
-        if h or o: found.append((n, here if h else None, there if o else None))
+        h, o = commit_at("refs/heads/" + n), commit_at("refs/remotes/origin/" + n)
+        if h or o: found.append((n, h, o))
     if not found: return None, None, "", []
     if len(found) == 2:
         return None, None, "", ["both %s and %s exist, and which one was reviewed is not this script's guess"
                                 % (found[0][0], found[1][0])]
-    n, here, there = found[0]
-    if not there: return here, n, "%s at %s" % (n, short(here)), []
-    if not here: return there, "origin/" + n, "origin/%s at %s; there is no %s here" % (n, short(there), n), []
-    h, o = short(here), short(there)
-    if git("rev-parse", here)[1] == git("rev-parse", there)[1]:
-        return here, n, "%s at %s, the same commit as origin/%s" % (n, h, n), []
-    if holds(there, here): return there, "origin/" + n, "origin/%s at %s, which holds %s here at %s" % (n, o, n, h), []
-    if holds(here, there): return here, n, "%s at %s, which holds origin/%s at %s, not pushed yet" % (n, h, n, o), []
+    n, h, o = found[0]
+    if not o: return h, n, "%s at %s" % (n, short(h)), []
+    if not h: return o, "origin/" + n, "origin/%s at %s; there is no %s here" % (n, short(o), n), []
+    if h == o: return h, n, "%s at %s, the same commit as origin/%s" % (n, short(h), n), []
+    if holds(o, h): return o, "origin/" + n, "origin/%s at %s, which holds %s here at %s" % (n, short(o), n, short(h)), []
+    if holds(h, o): return h, n, "%s at %s, which holds origin/%s at %s, not pushed yet" % (n, short(h), n, short(o)), []
     return None, None, "", ["%s here at %s and origin/%s at %s have each moved on from the other, and which one "
-                            "was reviewed is not this script's guess" % (n, h, n, o)]
+                            "was reviewed is not this script's guess" % (n, short(h), n, short(o))]
 
 def parent_name(t):
     """The lane the task's work returns into: its `parent:`, or main when it names none."""
@@ -659,13 +666,13 @@ def write_verified(path, n, sha, files):
     end = at + len(top_of(lines[at:]))
     top = [l for l in lines[at:end] if not l.startswith("Verified:")]
     goal = next(i for i, l in enumerate(top) if l.startswith("Goal:"))
-    shown = ", ".join(files).encode("utf-8", "backslashreplace").decode("utf-8")
+    shown = one_line(", ".join(files))
     top.insert(goal + 1, "Verified: %d check%s passed at %s; changed %s, all inside touches."
                % (n, "" if n == 1 else "s", sha, shown or "nothing else"))
     io.open(path, "w", encoding="utf-8").write("\n".join(lines[:at] + top + lines[end:]))
 
 def report(tid, word, r):
-    print("%s: not %s — %s" % (tid, word, "; ".join(r))); sys.exit(1)
+    print("%s: not %s — %s" % (tid, word, one_line("; ".join(r)))); sys.exit(1)
 
 def git_version():
     m = re.search(r"(\d+)\.(\d+)", git("--version")[1])
@@ -790,10 +797,11 @@ if args.close is not None:
     clash = merge_tree(base, pref, "HEAD")[1]
     if clash is not None: r.append("conflicts with %s in: %s" % (pb, ", ".join(clash) or "(unnamed)"))
     if r: report(tid, "closed", r)
+    sha = short("HEAD")
     fails, broken = run_checks(tid, cs, root)
     if broken: refuse(broken)
     if fails: report(tid, "closed", fails)
-    sha, sess = short("HEAD"), sitting(t)
+    sess = sitting(t)
     write_passes(t["path"], "worker", sha)
     write_verified(t["path"], len(cs), sha, changed)
     set_header(t["path"], state="review", updated="%s %s" % (TODAY, sess))
@@ -815,8 +823,8 @@ if args.verify is not None:
     pb = parent_branch(parent_name(header(rel, btext)))   # the worker's copy says where its work returns
     if branch().startswith("lane/") and branch() != pb:
         report(tid, "verified", ["on %s, but %s's work returns into %s: verify there" % (branch(), tid, pb)])
-    mref = "refs/heads/" + pb         # the branch, never a tag of the same name
-    if not is_commit(mref): refuse("no %s branch here to merge into" % pb)
+    mref = commit_at("refs/heads/" + pb)         # the branch, never a tag of the same name
+    if mref is None: refuse("no %s branch here to merge into" % pb)
     mtext = file_at(mref, rel)
     if mtext is None: report(tid, "verified", ["%s is missing on %s" % (rel, pb)])
     mh = header(rel, mtext)
@@ -892,10 +900,11 @@ if args.done is not None:
     for i, (cmd, recs) in enumerate(cs, 1):
         if not recs or recs[-1] != fingerprint(cmd): r.append("check %d edited since it was recorded" % i)
     if r: report(tid, "done", r)
+    sha = short("HEAD")
     fails, broken = run_checks(tid, cs, root)
     if broken: refuse(broken)
     if fails: report(tid, "done", fails)
-    sha, sess = short("HEAD"), sitting(t)
+    sess = sitting(t)
     write_passes(t["path"], "integrator", sha)
     set_header(t["path"], state="done", updated="%s %s" % (TODAY, sess))
     print("%s: done — %d check%s passed at %s. Commit the task file." % (tid, len(cs), "" if len(cs) == 1 else "s", sha))

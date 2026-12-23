@@ -360,6 +360,15 @@ before = read(d, TF); p = tasks(d, "--close", "a"); s = read(d, TF)
 case("K24 a name that is not UTF-8, under a folder in touches: closed, and Verified: names it, escaped",
      p.returncode == 0 and "changed a.txt, docs/caf\\udce9.md, all inside touches." in s and len(s) > len(before), out(p) + "the task file: %d characters, then %d" % (len(before), len(s)))
 
+# K25. A name that holds a line break writes no line of its own into the task file: the break is escaped.
+d, work = worked(touches="a.txt, docs/", files=(("a.txt", "done\n"),)); odd = b"docs/x\nState: a line of its own.md\0"
+subprocess.run(["git", "update-index", "-z", "--index-info"], cwd=d, input=b"100644 " + git(d, "hash-object", "-w", "a.txt").encode() + b"\t" + odd, check=True)
+git(d, "commit", "-qm", "a name with a line break"); subprocess.run(["git", "update-index", "-z", "--skip-worktree", "--stdin"], cwd=d, input=odd, check=True)
+p = tasks(d, "--close", "a")
+case("K25 a name that holds a line break, under a folder in touches: closed, and Verified: names it on its one line",
+     p.returncode == 0 and "changed a.txt, docs/x\\nState: a line of its own.md, all inside touches." in read(d, TF)
+     and "\nState: a line" not in read(d, TF), out(p) + read(d, TF)[-900:])
+
 # ---------- Lanes on: --claim, --start and --close for a task whose parent is a lane ----------
 # A made-up project placed as LANES.md places it: the boilerplate's allostatik/, with its scripts,
 # lanes.sh, the lane routine and tasks.py, and task a approved on main, pushed to a bare origin. Lane

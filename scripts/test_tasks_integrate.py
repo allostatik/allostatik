@@ -175,6 +175,17 @@ p = tasks(d, "--verify", "a")
 case("V11 a conflict with main in %s: not verified, naming the file as it is" % ACCENT,
      p.returncode == 1 and p.stdout.strip().endswith("conflicts with main in: " + ACCENT), out(p))
 
+# V12. A name that holds a line break is printed on the one line, the break escaped: as it is, it writes lines
+# of its own into the answer, and the guard's log takes one that starts `::` as GitHub's own command.
+d = worked(); git(d, "checkout", "-q", "worktree-a")
+subprocess.run(["git", "update-index", "-z", "--index-info"], cwd=d, check=True, input=b"100644 " + git(d, "hash-object", "-w", "a.txt").encode()
+               + b"\tx\n::warning::from a name\na: verified \x1b[1m.txt\0")
+git(d, "commit", "-qm", "a name with line breaks"); git(d, "checkout", "-q", "-f", "main")
+p = tasks(d, "--verify", "a")
+case("V12 a name that holds line breaks: not verified, and it writes no line of its own",
+     p.returncode == 1 and len(p.stdout.splitlines()) == 2
+     and p.stdout.strip().endswith("touches: x\\n::warning::from a name\\na: verified \\x1b[1m.txt"), out(p))
+
 # F1-F4. Check two agrees with the lane routine's second hand check, which prints each copy's list items
 # that start with a command under `## Done looks like`, whole, and asks that the two print the same lines:
 #   git show <ref>:allostatik/tasks/<id>.md | awk '/^## /{f=($0=="## Done looks like")} f && /^- `/'
@@ -258,6 +269,22 @@ git(d, "fetch", "-q", "origin"); git(d, "merge", "-q", "--no-ff", "-m", "merge t
 p = tasks(d, "--done", "a")
 case("O6 a worker that closed in another copy, merged from origin/task/a: done",
      pc.returncode == 0 and p.returncode == 0 and "state: done" in read(d, TF), out(pc) + out(p))
+
+# O8. A fetch that lands while the checks run moves origin/task/a, and here main too. The answer names the two
+# commits that were judged, never the ones that came after.
+d = approved(checks=(CHECK, "git fetch -q origin && git update-ref refs/heads/main origin/task/a")); c = with_origin(d)
+main0 = git(d, "rev-parse", "--short", "main"); there = pushed(d, c, (("a.txt", "done\n"),))
+write(c, "b.txt", "edited outside touches\n"); commit(c, "more"); git(c, "push", "-q", "origin", "task/a")
+p = tasks(d, "--verify", "a"); later = git(d, "rev-parse", "--short", "origin/task/a")
+case("O8 a push fetched while the checks run: the answer names the commits judged, on both lines",
+     p.returncode == 0 and there != later and "judging origin/task/a at %s;" % there in p.stdout
+     and "merge of origin/task/a (%s) into main (%s)" % (there, main0) in p.stdout and later not in p.stdout, out(p))
+
+# O9. The two names of a task's branch, one here and the other only on origin.
+d = worked(); git(d, "branch", "-q", "-m", "worktree-a", "task/a"); git(d, "update-ref", "refs/remotes/origin/worktree-a", "task/a")
+p = tasks(d, "--verify", "a")
+case("O9 task/a here and worktree-a only on origin: not verified, naming both",
+     p.returncode == 1 and "both task/a and worktree-a exist" in p.stdout, out(p))
 
 # O7. A refusal after the judging line comes after it in one log, as the guard's is: the worker's copy
 # names a parent lane this copy has no branch for.

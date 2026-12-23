@@ -32,7 +32,7 @@ Your AI offers lanes when you ask to work on two things at once, or when its ope
 - **A folder for each session:** a full checkout of the project under `.claude/worktrees/`, from its claim to its close.
 - **One script to read.** `lanes.sh` is about 960 lines of shell, shown to you whole before it is placed.
 
-Turning lanes on takes part of one session. Your part: close any other session first, read the two files, say yes, and pick three settings.
+Turning lanes on takes part of one session. Your part: close any session still running first, read the two files, say yes, and pick three settings.
 
 ## Declining
 

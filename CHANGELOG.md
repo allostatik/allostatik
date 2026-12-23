@@ -8,20 +8,23 @@ What changed in each release, written for the person deciding whether to do it n
 
 **What's new**
 
-- **A long record no longer slows the start.** Building the list of your decisions and observations took longer with every session you had closed. On a project with about 2,000 small files of history it now takes less than a tenth of the time.
-- **The end of a session is checked by the script too.** One command looks for the session's log entry, and for any earlier entry that was changed by mistake. Before, your AI ran those checks one by one.
-- **A check that broke halfway never says OK.** If git or one of the small tools a check uses stopped in the middle, some checks could still pass. One odd character in your `CLAUDE.md` was enough to hide a broken line after it. They now say the check couldn't run.
-- **The start reads a little less.** How to check by hand what the script already checks now sits in a file your AI opens only when a check fails.
-- **A folder of your own stays yours.** A project on the three older record files can keep a folder of its own named `decisions/`. It used to read as a conversion left half done, and stopped every session.
-- **Your AI reads what a pull brought.** When the start of a session pulls newer instructions, your AI reads the new ones before it goes on, not the ones it had loaded.
+- **A long record no longer slows the start.** Building the list of your decisions and observations took longer with every session you had closed. On a project with about 2,000 small files of history it now takes a small part of the time.
 - **A session that can't reach your files asks for them.** The block you paste into your project's instructions could lead your AI to take unreadable files for missing ones, and offer to set your project up again. If you pasted the old block, the upgrade offers you the new one.
-- **A new project starts without false alarms.** Setup notes when your project is kept only on your computer, which used to fail its first check. It saves its work before the test conversation, and tells you what that conversation will say. It records how much is read at the start with room to grow, so your first decision sets off no warning.
 - **An upgrade looks for old names in your own files.** When a step moves or gets a new name, your AI shows you each line of yours that still uses the old one. You decide what to do with it.
-- **Converting an older record misses less.** The page now sees a log written as a list and sessions numbered `4.2`. It asks about a script of yours that still opens the old files, and a folder of yours moves out of the way first.
-- **A lane's folder says what it lacks.** It holds only committed files, so your AI now offers to copy in what your project needs and git ignores, such as `.env`.
-- **The list of lanes shows one that was never closed.** A lane whose work was merged while a session still held it dropped off the list. It now stays there until its close.
-- **One dead session no longer blocks lanes.** Turning lanes on used to stop for good where an old session had never closed. Your AI now asks you whether it is over.
-- **Session numbers with a dot count right.** Session `4.10` is newer than `4.9`, and with lanes on the session after `14.2` is `15`.
+- **A folder of your own stays yours.** A project on the three older record files can keep a folder of its own named `decisions/`. It used to read as a conversion left half done, and stopped every session. A file in it named like one of the tool's own entries, as `s3-bucket-policy.md` is, still does.
+- **Lanes ask you first.** A lane's folder holds only committed files, so your AI now offers to copy in what your project needs and git ignores, such as `.env`. And where an old session never closed, turning lanes on asks you whether it is over. It used to stop for good.
+
+**Also fixed**
+
+- The script checks the end of a session too: that its log entry is there, and that no earlier entry was changed by mistake.
+- A check that broke halfway now says it couldn't run. Some could still pass, as when one odd character in your `CLAUDE.md` hid a broken line after it.
+- Your AI reads the new instructions a pull brings, not the ones it had loaded.
+- The start reads a little less.
+- A new project sets up without false alarms, and with room to grow.
+- Converting an older record also sees a log written as a list, sessions numbered `4.2`, and your own scripts that open the old files.
+- The list of lanes keeps a lane that was merged but never closed.
+- Session `4.10` is newer than `4.9`, and with lanes on the session after `14.2` is `15`.
+- `AGENTS.md` tells a tool that didn't load your project's files to read them.
 
 **Why it's worth it.** The checks at the start are only worth having if you don't wait for them. They grew slower as a project grew, so the projects with the most to protect waited longest. And a check that stays quiet when git itself fails is worse than none: one could, and now says it couldn't run.
 

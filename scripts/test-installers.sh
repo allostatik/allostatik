@@ -291,7 +291,7 @@ lanes_over() { cp -R "$LN/." "$1/" 2>/dev/null; [ -f "$1/$LSs" ] && [ -f "$1/$LR
 viol="$( { find "$BP" -type f -name '*.md' -exec sed 's/`[^`]*`//g' {} + | grep -c -e '\[ALL-CAPS-WITH-HYPHENS\]' -e '\[SUPERSEDED ' -e '\[AMENDED ' -e '\[PARTIALLY SUPERSEDED ' ; } || true )"
 viol="${viol:-0}"
 [ "$viol" -eq 0 ] && ok "convention mentions are backticked (scan-exempt)" || bad "$viol bare convention mention(s) — the scan false-positives on a clean install"
-grep -q 'wrapped in backticks' "$BP/allostatik/workflow.md" \
+grep -q 'wrapped in backticks' "$BP/allostatik/routines/stamps.md" \
   && ok "scan definition documents the backtick exemption" \
   || bad "scan definition missing the backtick exemption"
 
@@ -932,7 +932,7 @@ for needle, why in (("status --porcelain --untracked-files=normal --ignore-submo
                     ("symbolic-ref -q HEAD", "the detached-HEAD read"),
                     ("MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG rebase-apply rebase-merge sequencer", "the half-done-operation read"),
                     ("ls-files -v :/", "the hide-bit count, printed not judged"),
-                    ("-ge 128", "that blocked is decided by exit status, not message text"),
+                    ('[ "$rc" -eq 0 ] || { blocked_add', "that blocked is decided by exit status, not message text"),
                     ("get-url --push --all", "that the remote read asks every place a push goes"),
                     ("bare", "the worktree read that does not count a bare main repository"),
                     ("trustctime|checkstat|fsmonitor", "the stat-trust settings, printed not judged"),
@@ -983,7 +983,7 @@ J="$WORK/inst-sc"; rm -rf "$J"; mkdir -p "$J"; cp -R "$BP/." "$J/"
 printf '\n# an edit\n' >> "$J/$SCS"   # after the END marker: outside the body, but a script runs whole (s152), so not as shipped
 python3 "$SR" --project "$J" >/dev/null 2>&1 && bad "text after a script's END marker passed --project" || ok "text after a script's END marker fails --project, as check-entries.sh stamps fails it"
 cp "$BP/$SCS" "$J/$SCS"
-sed -i.bak 's/^any_dirty=0; any_blocked=0$/any_dirty=0; any_blocked=0; : edited/' "$J/$SCS" && rm -f "$J/$SCS.bak"
+sed -i.bak 's/^any_dirty=0; any_blocked=0; k=0$/any_dirty=0; any_blocked=0; k=0; : edited/' "$J/$SCS" && rm -f "$J/$SCS.bak"
 python3 "$SR" --project "$J" >/dev/null 2>&1 && bad "an edited script without a restamp passed --project" || ok "an edited script without a restamp is an unrecorded fork"
 out="$(python3 "$SR" --classify "$J" --root "$ROOT" 2>/dev/null || true)"
 has "$out" 'state-check CUSTOMIZED' && ok "--classify reports the edited script as CUSTOMIZED" || bad "--classify misreports the edited script"

@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-build-index v0.5.1 sha256:38805d2e6be1
+# BEGIN allostatik-build-index v0.5.1 sha256:bf4a391122ac
 # build-index.sh -- the record's index, built at the start of every session and never saved (D374).
 #
 # Why built and not saved: when every entry is its own file, a saved index goes stale the
@@ -38,22 +38,52 @@
 # Names sort by their number as a number: d11 before d100, s99 before s146, personnel-3 before
 # personnel-12. A CRLF checkout reads as LF (s152).
 # Shell and awk only, so it runs in any project (D287).
-# Exit: 0 with the index printed; 2 when ROOT is not here; 1 when an awk run failed, with a line
+# Exit: 0 with the index printed; 2 when ROOT is not here; 1 when a step of it failed, with a line
 # on stderr, because an index cut short reads like a whole one (s170).
 
 echo() { printf '%s\n' "$*"; }   # sh's own turns a \n in a file's text into a new line, which would read as this script's
 r="${1:-allostatik}"
 [ -d "$r" ] || { echo "no $r/ here: run this from the project root, or name the record's folder" >&2; exit 2; }
 tab=$(printf '\t')
-fail() { echo "build-index: an awk run failed, so this index is not whole. Do not read it as the record." >&2; exit 1; }
+nl='
+'
+fail() { echo "build-index: a step failed, so this index is not whole. Do not read it as the record." >&2; exit 1; }
+
+# How a step is handed a folder's files. Adding each name to "$@" copies the whole list every time, and on a
+# record of 1,900 change files that copying was nearly all of a 27-second build (s188). So the names are
+# printed once, a line each, and cut at the line breaks once.
+wanted() {   # FILE: one the step reads. With $whole, never a link nor an empty file: each has a line of its own
+  case "$1" in */README.md) return 1 ;; esac
+  [ -f "$1" ] || return 1
+  [ -z "$whole" ] || { [ ! -L "$1" ] && [ -s "$1" ]; }
+}
+names() {   # FOLDER: a line each; 3 where a name holds a control character, a line break say, and no list of lines can carry it
+  for f in "$1"/*.md; do
+    wanted "$f" || continue
+    case "$f" in *[[:cntrl:]]*) return 3 ;; esac
+    printf '%s\n' "$f" || return 1
+  done
+}
+on() {   # FOLDER STEP [whole]: runs STEP with the folder's files as its arguments
+  dir=$1; step=$2; whole=${3:-}
+  # The list is made on a line of its own, while names still expand. Written as set -f; set -- $(names ...) they
+  # never do: every change file is missed, archived entries come back, and the exit is still 0 (s188).
+  if l=$(names "$dir"); then IFS=$nl; set -f; set -- $l; set +f; unset IFS
+  else
+    [ $? = 3 ] || return 1
+    set --; for f in "$dir"/*.md; do if wanted "$f"; then set -- "$@" "$f"; fi; done   # one at a time: slow, and any name goes whole
+  fi
+  "$step" "$@"
+}
+show() {   # $lines in order, without the three keys that order them. A pipe's exit says nothing of a program that died
+           # inside it, so what comes out is held against what went in (s188: a sort fed by one that died gave half an index, exit 0)
+  [ -n "$lines" ] || return 0
+  sorted=$(printf '%s\n' "$lines" | sort -t "$tab" -k1,1 -k2,2n -k3,3) && [ ${#sorted} -eq ${#lines} ] || return 1
+  shown=$(printf '%s\n.\n' "$sorted" | cut -f4-) || return 1
+  case "$shown" in *"$nl.") printf '%s\n' "${shown%"$nl."}" ;; *) return 1 ;; esac
+}
 
 settled() {   # "entry TAB archived" or "entry TAB merged into X": the latest dated status, no clash
-  set --
-  for f in "$r"/changes/*.md; do
-    [ -f "$f" ] || continue
-    case "$f" in */README.md) continue ;; esac
-    set -- "$@" "$f"
-  done
   [ $# -gt 0 ] || return 0
   awk '
   function take() {
@@ -74,17 +104,11 @@ settled() {   # "entry TAB archived" or "entry TAB merged into X": the latest da
   }' "$@"
 }
 SETTLED=""
-if [ -d "$r/changes" ]; then SETTLED=$(settled) || fail; fi
+if [ -d "$r/changes" ]; then SETTLED=$(on "$r/changes" settled) || fail; fi
 export SETTLED
 
 marked() {    # "entry TAB AMENDED s150": the latest change file saying the entry is not safe to act on alone;
               # "entry TAB CLASH: A and B" when files of that one date differ, whatever their order
-  set --
-  for f in "$r"/changes/*.md; do
-    [ -f "$f" ] || continue
-    case "$f" in */README.md) continue ;; esac
-    set -- "$@" "$f"
-  done
   [ $# -gt 0 ] || return 0
   awk '
   function take() {
@@ -112,22 +136,24 @@ marked() {    # "entry TAB AMENDED s150": the latest change file saying the entr
   }' "$@"
 }
 MARKED=""
-if [ -d "$r/changes" ]; then MARKED=$(marked) || fail; fi
+if [ -d "$r/changes" ]; then MARKED=$(on "$r/changes" marked) || fail; fi
 export MARKED
 
-entries() {   # $1: decisions or observations
-  set --; EMPTY=""; LINKS=""
+entries() {   # of $kind, decisions or observations
+  EMPTY=""; LINKS=""
   for f in "$r/$kind"/*.md; do
     [ -f "$f" ] || [ -L "$f" ] || continue
     case "$f" in */README.md) continue ;; esac
-    if [ -L "$f" ]; then b=${f##*/}; LINKS="$LINKS${b%.md}
-"
-    elif [ -s "$f" ]; then set -- "$@" "$f"; else b=${f##*/}; EMPTY="$EMPTY${b%.md}
-"; fi                                                 # awk never sees an empty file, so it is listed by name (s152)
+    b=${f##*/}
+    if [ -L "$f" ]; then LINKS="$LINKS${b%.md}$nl"
+    elif [ ! -s "$f" ]; then EMPTY="$EMPTY${b%.md}$nl"; fi   # awk never sees an empty file, so it is listed by name (s152)
   done
+  export EMPTY LINKS
+  on "$r/$kind" titles whole
+}
+titles() {
   [ $# -gt 0 ] || [ -n "$EMPTY$LINKS" ] || return 0
   [ $# -gt 0 ] || set -- /dev/null
-  export EMPTY LINKS
   lines=$(awk '
   BEGIN { m = split(ENVIRON["SETTLED"], z, "\n"); for (j = 1; j <= m; j++) { k = index(z[j], "\t"); if (k) ST[substr(z[j], 1, k - 1)] = substr(z[j], k + 1) } }
   BEGIN { m = split(ENVIRON["MARKED"], z, "\n"); for (j = 1; j <= m; j++) { k = index(z[j], "\t"); if (k) MK[substr(z[j], 1, k - 1)] = substr(z[j], k + 1) } }
@@ -200,7 +226,7 @@ entries() {   # $1: decisions or observations
     m = split(ENVIRON["LINKS"], z, "\n"); for (j = 1; j <= m; j++) if (z[j] != "" && !(z[j] in ST)) line(z[j], "**[a link, not read]**")
   }
   ' "$@") || return 1
-  [ -z "$lines" ] || printf '%s\n' "$lines" | sort -t "$tab" -k1,1 -k2,2n -k3,3 | cut -f4-
+  show
 }
 
 echo "# Record index -- built from the entry files at this session's start, not saved"
@@ -210,13 +236,8 @@ for kind in decisions observations; do
   entries || fail
 done
 
-set --
-for f in "$r"/changes/*.md; do
-  [ -f "$f" ] || continue
-  case "$f" in */README.md) continue ;; esac
-  set -- "$@" "$f"
-done
-[ $# -gt 0 ] || exit 0
+changes() {
+[ $# -gt 0 ] || return 0
 echo; echo "## changes"; echo
 lines=$(awk '
 BEGIN { m = split(ENVIRON["SETTLED"], z, "\n"); for (j = 1; j <= m; j++) { k = index(z[j], "\t"); if (k) ST[substr(z[j], 1, k - 1)] = 1 } }
@@ -271,10 +292,13 @@ END {
     key = x; sub(/[0-9].*/, "", key); num = substr(x, length(key) + 1); sub(/[^0-9].*/, "", num); if (num == "") num = 0
     printf "%s\t%s\t%s\t%s: %s\n", key, num, x, x, out
   }
-}' "$@") || fail
-[ -z "$lines" ] || printf '%s\n' "$lines" | sort -t "$tab" -k1,1 -k2,2n -k3,3 | cut -f4-
-na=$(printf '%s\n' "$SETTLED" | grep -c "${tab}archived\$"); nm=$(printf '%s\n' "$SETTLED" | grep -c "${tab}merged into ")
-if [ $((na + nm)) -gt 0 ]; then
-  echo; echo "not listed: $na archived, $nm merged; their files are in decisions/ and observations/, and changes/ says why"
+}' "$@") || return 1
+show
+}
+on "$r/changes" changes || fail
+counts=$(awk 'BEGIN { m = split(ENVIRON["SETTLED"], z, "\n"); for (j = 1; j <= m; j++) { if (z[j] ~ /\tarchived$/) a++; if (z[j] ~ /\tmerged into /) b++ }
+  print (a + b) ? a + 0 " archived, " b + 0 " merged" : "none" }') || fail
+if [ "$counts" != none ]; then
+  echo; echo "not listed: $counts; their files are in decisions/ and observations/, and changes/ says why"
 fi
 # END allostatik-build-index

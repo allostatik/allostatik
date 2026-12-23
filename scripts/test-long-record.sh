@@ -138,6 +138,10 @@ is "the start counts the saved index there, never that folder" "$(ce start | sed
 n=$(ce start | sed 's/^start: \([0-9]*\) bytes.*/\1/')
 is "with no figure recorded, start offers the count plus 5,000, rounded up to a thousand, never the count itself" \
   "$(ce start | sed 's/.*no figure recorded: .* | `start` | \([0-9]*\) bytes |.*/\1/')" "$(((n + 5999) / 1000 * 1000))"
+printf '<!-- END allostatik-part1 -->\n| `start` | 1 bytes |\n' > "$P/allostatik/workflow.md"; n=$(ce start | sed 's/^start: \([0-9]*\) bytes.*/\1/')
+is "and past a figure it offers the same room, and exits 1" \
+  "$(ce start | sed 's/.*; grown past the 1 recorded: trim what grew, or record \([0-9]*\) in Settings as the new figure$/\1/') $(ce start >/dev/null; echo $?)" "$(((n + 5999) / 1000 * 1000)) 1"
+rm "$P/allostatik/workflow.md"
 mkdir "$P/allostatik/log"; echo '# Diary' > "$P/allostatik/log/2026-01.md"
 is "fresh says it is the files shape, with a log/ folder of the project's own" "$(ce fresh | cut -d: -f1) $(ce fresh >/dev/null; echo $?)" "files shape 2"
 for f in decisions/d001-why.md observations/001-why.md changes/s3-why.md log/s3-outcomes.md; do

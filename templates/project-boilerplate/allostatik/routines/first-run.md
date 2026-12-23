@@ -1,4 +1,4 @@
-<!-- BEGIN allostatik-routine-first-run v0.5.1 sha256:45e937ad9f2a -->
+<!-- BEGIN allostatik-routine-first-run v0.5.2 sha256:45e937ad9f2a -->
 # First run
 
 *Moved word for word from Part 1 of `allostatik/workflow.md`, so "this file" here means `workflow.md`, and a section named here that is not in this file is there. Read while the `allostatik/` files are still template stubs, or while the ledger shows `first-run` or `migrate` mid-flight.*

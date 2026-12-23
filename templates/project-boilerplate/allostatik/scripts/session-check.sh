@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-session-check v0.5.1 sha256:89c4e3df72f0
+# BEGIN allostatik-session-check v0.5.2 sha256:89c4e3df72f0
 # session-check.sh -- the open's and the close's mechanical checks, run as one, so their output
 # stays out of the session's context unless one fails. Run from the project root:
 #

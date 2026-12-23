@@ -2,6 +2,24 @@
 
 What changed in each release, written for the person deciding whether to do it now. Every entry has the same parts: what's new, why it's worth it, what it costs, and how to upgrade — either the prompt to paste to your AI, or a pointer to the entry that carries it. The routine your AI follows — and the fine print on what an upgrade can and can't touch — is `UPGRADING.md`.
 
+## 0.5.2 — 2026-12-23 — Faster start
+
+**Tag:** `v0.5.2`
+
+**What's new**
+
+- **A long record no longer slows the start.** Building the list of your decisions and observations took longer with every session you had closed. On a project with about 2,000 small files of history it went from about half a minute to about a second.
+- **The end of a session is checked by the script too.** One command looks for the session's log entry, and for any earlier entry that was changed by mistake. Before, your AI ran those checks one by one.
+- **A folder of your own stays yours.** A project on the three older record files can keep a folder of its own named `decisions/`. It used to read as a conversion left half done, and stopped every session.
+- **Your AI reads what a pull brought.** When the start of a session pulls newer instructions, your AI reads the new ones before it goes on, not the ones it had loaded.
+- **Room to grow.** A new project records its own figure for how much is read at the start, with space for its first entries, so it isn't warned after the first decision.
+
+**Why it's worth it.** The checks at the start are only worth having if you don't wait for them. They grew slower as a project grew, so the projects with the most to protect waited longest. And a check that stays quiet when git itself fails is worse than none: one could, and now says it couldn't run.
+
+**What it costs.** One upgrade run, and a short one from 0.5.1: no new file arrives, and nothing in your own files changes. If the figure your project records for its start has no room left, your AI offers a new one, and that change is yours to make. Coming from 0.5.0 or earlier, the entries below apply too.
+
+**To upgrade:** commit and push your project, then paste this to your AI: *Upgrade this project to Allostatik `v0.5.2` — run the upgrade routine under `allostatik/workflow.md` → Upgrade contract, target tag `v0.5.2`.*
+
 ## 0.5.1 — 2026-12-22 — Quiet checks
 
 **Tag:** `v0.5.1`

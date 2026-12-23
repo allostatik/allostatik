@@ -210,6 +210,11 @@ lane frame frame-1; echo x >> "$W/allostatik/session-ledger.md"; keep ledger
 stops "a lane that wrote the ledger" "$W" allostatik/scripts/lanes.sh check frame
 stops "a lane another sitting holds" "$P" allostatik/scripts/lanes.sh claim frame frame-2
 is "and frame is still held by frame-1 alone" "$(grep -c '^claimed ' "$W/allostatik/lanes/frame.md") $(ls "$P/.claude/worktrees" | tr '\n' ' ')" "1 beds-2 frame-1 "
+# A merge of two histories with no commit in common, where the hand that merged kept neither plan.
+lane hoe hoe-1; mkdir -p "$BASE/other/allostatik"; git -C "$BASE/other" init -q; printf '# Plan\n\n## Paths\n\nLay the gravel.\n' > "$BASE/other/allostatik/plan.md"
+git -C "$BASE/other" add -A; git -C "$BASE/other" commit -qm other; git -C "$W" fetch -q "$BASE/other" HEAD
+git -C "$W" merge -q --allow-unrelated-histories FETCH_HEAD >/dev/null 2>&1; echo '# Plan' > "$W/allostatik/plan.md"; keep 'merge the other garden'
+stops "a merge of two unrelated histories that lost a plan" "$W" allostatik/scripts/lanes.sh check hoe
 lane_project shed; echo '| First | Changed. |' > "$P/allostatik/decisions/s1-first.md"; git -C "$P" rm -q --cached allostatik/plan.md
 stops "written-once, an entry rewritten" "$P" allostatik/scripts/check-entries.sh written-once HEAD
 lane_project pond; git clone -q "$P.git" "$BASE/pond2" 2>/dev/null; echo b > "$BASE/pond2/b"; git -C "$BASE/pond2" add b; git -C "$BASE/pond2" commit -qm b

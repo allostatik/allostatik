@@ -12,6 +12,7 @@ What changed in each release, written for the person deciding whether to do it n
 - **The end of a session is checked by the script too.** One command looks for the session's log entry, and for any earlier entry that was changed by mistake. Before, your AI ran those checks one by one.
 - **A folder of your own stays yours.** A project on the three older record files can keep a folder of its own named `decisions/`. It used to read as a conversion left half done, and stopped every session.
 - **Your AI reads what a pull brought.** When the start of a session pulls newer instructions, your AI reads the new ones before it goes on, not the ones it had loaded.
+- **A session that can't reach your files asks for them.** The block you paste into your project's instructions could lead your AI to take unreadable files for missing ones, and offer to set your project up again. If you pasted the old block, the upgrade offers you the new one.
 - **Room to grow.** A new project records its own figure for how much is read at the start, with space for its first entries, so it isn't warned after the first decision.
 - **An upgrade looks for old names in your own files.** When a step moves or gets a new name, your AI shows you each line of yours that still uses the old one. You decide what to do with it.
 - **Converting an older record misses less.** The page now sees a log written as a list and sessions numbered `4.2`. It asks about a script of yours that still opens the old files, and a folder of yours moves out of the way first.

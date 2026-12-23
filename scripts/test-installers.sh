@@ -201,6 +201,11 @@ done
 README_BLOCK="$(grep '^> This is an Allostatik project' "$ROOT/README.md" | sed 's/^> //')"
 SH_ONELINE="$(printf '%s' "$BLOCK_SH" | tr '\n' ' ' | sed 's/  */ /g;s/ $//')"
 [ "$SH_ONELINE" = "$README_BLOCK" ] && ok "block text matches README" || { bad "block text vs README"; echo "installer: $SH_ONELINE"; echo "readme:    $README_BLOCK"; }
+if out="$(sh "$ROOT/scripts/test-pointer.sh" 2>&1)" && grep -q ' 0 failed$' <<<"$out"; then
+  ok "every copy of the pointer holds the same words ($(grep -o '[0-9]* passed' <<<"$out" | tail -1))"
+else
+  bad "a copy of the pointer differs:"; printf '%s\n' "$out" | grep -A 2 '^  FAIL' || printf '%s\n' "$out" | tail -3
+fi
 
 # --- Case 5: usage errors (exit 1).
 say "case 5: usage"

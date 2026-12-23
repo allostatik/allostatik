@@ -269,9 +269,9 @@ def main(argv: "list[str] | None" = None) -> None:
         "     folder — `project-instructions.md`, `workflow.md`, `plan.md`, `log/`,",
         "     `decisions/`, … — are the source of truth. At the start of a",
         "     session, read them, follow `workflow.md`, treat them as authoritative,",
-        "     and flag anything stale rather than just following it. If they",
-        "     aren't set up yet, help me set them up — github.com/allostatik/allostatik",
-        "     is the reference.",
+        "     and flag anything stale rather than just following it. If you can't",
+        "     read them, ask me for access. If they aren't there, offer setup from",
+        "     github.com/allostatik/allostatik.",
     ]
     # Built from what was actually placed. A hardcoded "skip this step" told
     # every adopter who already had a CLAUDE.md to skip the one step their

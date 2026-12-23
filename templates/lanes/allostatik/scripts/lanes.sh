@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-lanes v0.5.1 sha256:80e6ffe42376
+# BEGIN allostatik-lanes v0.5.1 sha256:39f6e5c6b3c1
 # lanes.sh — the lane steps. Several sessions work one
 # project at once, each in its own lane, and none waits on another's close. A lane is a branch,
 # lane/NAME, and a file, allostatik/lanes/NAME.md, that only that lane writes.
@@ -68,7 +68,10 @@
 # session works in a lane, the everyday one in the session lane, lane/session, whose sittings keep
 # s<N>; no session works on main, and no lane writes the ledger, which stands frozen.
 #
-# Exit 0 pass, 1 refused, 2 usage. Shell and git only, so it runs in any project.
+# Exit 0 pass, 1 refused, 2 usage, or a step that could not run here: a git that stopped before it
+# answered is never read as no branch, no file or nothing changed. So no git call goes straight
+# into a pipe, whose exit is its last command's, and every $( ) whose answer decides something is
+# followed by || exit or || dead. Shell and git only, so it runs in any project.
 
 A=allostatik
 CE="$A/scripts/check-entries.sh"
@@ -79,6 +82,13 @@ g() { git --no-optional-locks -c safe.bareRepository=explicit -c core.quotePath=
 echo() { printf '%s\n' "$*"; }   # sh's own turns a \n in a file's text into a new line, which would read as this script's
 usage() { echo "usage: sh $A/scripts/lanes.sh claim LANE SITTING | next LANE | resume LANE SITTING.N | end LANE SITTING | reopen LANE SITTING | release LANE WHO REASON | list | check LANE | child PARENT CHILD SITTING | merge CHILD" >&2; exit 2; }
 die() { echo "$*" >&2; exit 1; }
+un_run() { echo "$*" >&2; exit 2; }
+dead() { un_run "lanes: un-runnable, not passed: git $1 stopped before it could answer. Run the step again"; }
+asks() {   # a question git answers with its exit: 0 yes, 1 no, and any other is no answer at all
+  g "$@" >/dev/null; gx=$?
+  [ $gx -le 1 ] || dead "$1"
+  return $gx
+}
 now() { date '+%Y-%m-%d %H:%M'; }
 
 top=$(g rev-parse --show-toplevel 2>/dev/null) || { echo "lanes: not inside a git repository" >&2; exit 2; }
@@ -103,9 +113,21 @@ need_sitting() { sitting_ok "$1" "$2" || { echo "lanes: a sitting of $1 is $(sit
 one_line() { case "$1" in *"
 "*|"") usage ;; esac; }
 lf() { echo "$A/lanes/$1.md"; }
-has() { g rev-parse -q --verify "$1^{commit}" >/dev/null; }
-anc() { g merge-base --is-ancestor "$1" "$2"; }             # $1 is in $2's history
-cur() { g symbolic-ref -q --short HEAD || echo "a detached HEAD"; }
+has() { asks rev-parse -q --verify "$1^{commit}"; }
+there() { asks rev-parse -q --verify "$1:$2"; }             # commit $1 holds a file at path $2
+file_at() { ! there "$1" "$2" || g show "$1:$2" || dead show; }   # that file, or nothing where there is none
+rev() {   # the commit $1 names, or nothing where there is none, as before a first commit
+  rv=$(g rev-parse -q --verify "$1"); gx=$?
+  [ $gx -le 1 ] || dead rev-parse
+  echo "$rv"
+}
+anc() { asks merge-base --is-ancestor "$1" "$2"; }          # $1 is in $2's history
+branch() {   # the branch this folder is on, or nothing on a detached HEAD
+  bn=$(g symbolic-ref -q --short HEAD); gx=$?
+  [ $gx -le 1 ] || dead symbolic-ref
+  echo "$bn"
+}
+on_lane() { here=$(branch) || exit; here=${here:-a detached HEAD}; [ "$here" = "lane/$1" ]; }   # and $here, for the message
 state_of() { grep -E '^(claimed|resumed|ended|released) ' | tail -n 1; }   # reads a lane file
 parent_of() { sed -n 's/^parent: //p' | head -n 1; }                # reads a lane file
 held_by() {   # a resumed line, "resumed alpha-1.2", holds for its sitting, alpha-1
@@ -114,13 +136,19 @@ held_by() {   # a resumed line, "resumed alpha-1.2", holds for its sitting, alph
     "resumed "*) echo "$1" | cut -d' ' -f2 | sed 's/\.[0-9]*$//' ;;
   esac
 }
-in_main() { [ "$(g rev-parse --git-dir)" = "$(g rev-parse --git-common-dir)" ]; }   # a main checkout, no session's own folder
+in_main() {   # a main checkout, no session's own folder
+  own=$(g rev-parse --git-dir) && all=$(g rev-parse --git-common-dir) || dead rev-parse
+  [ "$own" = "$all" ]
+}
+merging() { mh=$(g rev-parse --git-path MERGE_HEAD) || dead rev-parse; [ -e "$mh" ]; }
 held_in() {   # the folder that has branch $1 checked out, if any
-  g worktree list --porcelain | awk -v B="branch refs/heads/$1" '/^worktree / { p = substr($0, 10) } $0 == B { print p }'
+  wl=$(g worktree list --porcelain) || dead worktree
+  printf '%s\n' "$wl" | awk -v B="branch refs/heads/$1" '/^worktree / { p = substr($0, 10) } $0 == B { print p }'
 }
 parent_commit() {   # $1 lane, $2 its file's text: its parent's commit as last fetched, short
   pp=$(printf '%s\n' "$2" | parent_of); [ -n "$pp" ] || pp=$MAIN
-  g rev-parse -q --short --verify "$(parent_ref "$pp")^{commit}" 2>/dev/null
+  pp=$(parent_ref "$pp")
+  ! has "$pp" || g rev-parse -q --short --verify "$pp^{commit}" || dead rev-parse
 }
 hdr() { awk 'NR == 1 && $0 == "---" { h = 1; next } h && $0 == "---" { exit } h'; }   # a task file's header
 
@@ -154,8 +182,9 @@ lane_ref() {
 
 # Lane $1's file as the newest view has it, falling back to main's copy.
 lane_text() {
-  r=$(lane_ref "$1"); [ -n "$r" ] || r="refs/remotes/origin/$MAIN"
-  g show "$r:$(lf "$1")" 2>/dev/null
+  r=$(lane_ref "$1") || exit
+  [ -n "$r" ] || r="refs/remotes/origin/$MAIN"
+  file_at "$r" "$(lf "$1")"
 }
 
 # Lane $1's work is in main and its commits are not: main holds the lane's file as
@@ -164,10 +193,11 @@ lane_text() {
 # rests on a setting at the remote.
 squashed() {
   om="refs/remotes/origin/$MAIN"
-  has "$om" && has "$2" && g cat-file -e "$2:$(lf "$1")" 2>/dev/null || return 1
+  has "$om" && has "$2" && there "$2" "$(lf "$1")" || return 1
   anc "$2" "$om" && return 1
   anc "$om" "$2" && return 1
-  [ "$(g rev-parse -q --verify "$om:$(lf "$1")")" = "$(g rev-parse -q --verify "$2:$(lf "$1")")" ]
+  sa=$(rev "$om:$(lf "$1")") && sb=$(rev "$2:$(lf "$1")") || exit
+  [ "$sa" = "$sb" ]
 }
 
 # Repair the squashed lane $1, here on its branch, before step $2 writes its line: pull main in. The
@@ -186,18 +216,18 @@ Bring each to the user, settle it there, commit, and run the $2 again there."
 
 # A merge left unfinished on the lane, as a repair that clashed leaves one: step $2 waits for it.
 no_merge_open() {
-  [ ! -e "$(g rev-parse --git-path MERGE_HEAD)" ] ||
+  ! merging ||
     die "$2: a merge into lane/$1 is not finished here. Settle each clash and commit, or git merge --abort; then $2 again"
 }
 
 # Put the session on lane/$1 holding $2's work: the local branch, made or fast-forwarded.
 to_lane() {
-  if in_main && [ "$(cur)" != "lane/$1" ]; then
+  if in_main && ! on_lane "$1"; then
     die "lanes: this step would move the main checkout to lane/$1; a step works in a session's own folder there"
   fi
-  [ "$(cur)" = "lane/$1" ] || nothing_left "lane/$1"
+  on_lane "$1" || nothing_left "lane/$1"
   if has "refs/heads/lane/$1"; then
-    [ "$(cur)" = "lane/$1" ] || g checkout -q "lane/$1" || die "lanes: could not switch to lane/$1"
+    on_lane "$1" || g checkout -q "lane/$1" || die "lanes: could not switch to lane/$1"
     [ "$2" = "refs/heads/lane/$1" ] || g merge -q --ff-only "$2" ||
       die "lanes: lane/$1 here and ${2#refs/remotes/} have both moved; merge them first"
   else
@@ -238,14 +268,17 @@ fresh_name() {
 # refuses, naming them. Commits a lane branch holds are not left behind: they are that lane's work
 # in flight, which a child's merge carries into its parent. $1 the branch being switched to.
 nothing_left() {
-  g remote | grep -qx origin ||
+  rs=$(g remote) || dead remote
+  printf '%s\n' "$rs" | grep -qx origin ||
     die "lanes: this repository has no remote named origin, and a lane reaches $MAIN only by a pull request on it"
-  u=$(g status --porcelain --untracked-files=normal | cut -c4-)
-  [ -z "$u" ] || die "lanes: $(cur) has uncommitted changes, which the switch to $1 would carry along:
+  here=$(branch) || exit; here=${here:-a detached HEAD}
+  u=$(g status --porcelain --untracked-files=normal) || dead status
+  u=$(printf '%s\n' "$u" | cut -c4-)
+  [ -z "$u" ] || die "lanes: $here has uncommitted changes, which the switch to $1 would carry along:
 $u
 Commit and push them, or set them aside, then run it again"
-  c=$(g log --format='%h %s' HEAD --not --remotes=origin --branches='lane/*')
-  [ -z "$c" ] || die "lanes: $(cur) has commits on no lane and not on the remote, which the switch to $1 would leave behind:
+  c=$(g log --format='%h %s' HEAD --not --remotes=origin --branches='lane/*') || dead log
+  [ -z "$c" ] || die "lanes: $here has commits on no lane and not on the remote, which the switch to $1 would leave behind:
 $c
 Push them, then run it again"
 }
@@ -267,11 +300,12 @@ Push them, then run it again"
 # whose name or words still stand in angle brackets: that is the line the guard shows, copied, and
 # no one's yes.
 
-plan_at() { g show "$1:$A/plan.md" > "$2" 2>/dev/null || : > "$2"; }   # plan_at REV FILE
+plan_at() { file_at "$1" "$A/plan.md" > "$2"; }   # plan_at REV FILE
 
 merged_at() {   # merged_at A B FILE: plan.md as git's own merge of A and B writes it, clashes marked
-  mt=$(g -c merge.conflictStyle=merge merge-tree --write-tree --no-messages "$1" "$2" 2>/dev/null | head -n 1)
-  plan_at "$mt" "$3"
+  mt=$(g -c merge.conflictStyle=merge merge-tree --write-tree --no-messages --allow-unrelated-histories "$1" "$2" 2>/dev/null); gx=$?
+  [ $gx -le 1 ] || dead merge-tree   # 1 is a clash, which it marks
+  plan_at "$(printf '%s\n' "$mt" | head -n 1)" "$3"
 }
 
 key() {   # the first 12 hex characters of $1's sha256, by whichever tool this machine has
@@ -369,14 +403,17 @@ plan.md, $1: here \"$(flat "$of")\"; the other side removed this paragraph"
 # the user has approved.
 guard_plan() {
   d=$(mktemp -d) || die "check: no temporary folder"
+  trap 'rm -rf "$d"' EXIT
   # The two lines dropped first: a name, then words, still in angle brackets.
-  approved=$(g log --format=%B HEAD --not "$2" | sed -n \
+  lg=$(g log --format=%B HEAD --not "$2") && ms=$(g rev-list --merges HEAD --not "$2") || dead log
+  approved=$(printf '%s\n' "$lg" | sed -n \
     -e '/^Plan-approved: [0-9a-f]\{12\} <[^<>:]*>[[:space:]]*: "/d' \
     -e '/^Plan-approved: [0-9a-f]\{12\} [^:]*: "[[:space:]]*<[^<>]*>[[:space:]]*"[[:space:]]*$/d' \
     -e 's/^Plan-approved: \([0-9a-f]\{12\}\) [^:[:space:]][^:]*: ".*[^ ].*"[[:space:]]*$/\1/p')
   seen=""; keys=""; arrived_plan=""
-  for m in $(g rev-list --merges HEAD --not "$2"); do
-    if [ "$(g rev-list --parents -n 1 "$m" | wc -w)" -gt 3 ]; then
+  for m in $ms; do
+    ps=$(g rev-list --parents -n 1 "$m") || dead rev-list
+    if [ "$(printf '%s\n' "$ps" | wc -w)" -gt 3 ]; then
       out="$out
 plan.md: merge $(g rev-parse --short "$m") on $1 is an octopus merge, of more than two branches, which the guard cannot judge; merge one branch at a time"
       continue
@@ -391,8 +428,10 @@ plan.md: merge $(g rev-parse --short "$m") on $1 is an octopus merge, of more th
     lines "$d/s" | grep -vxF -f "$d/x" > "$d/removed"        # and what it removed
     grep -vxF -f "$d/h" "$d/added" > "$d/lost"                # added, and not here
     : > "$d/back"                                             # lines the branch added after
-    for c in $(g rev-list --no-merges --ancestry-path "$2..HEAD"); do   # the parent's work arrived
-      g diff --no-ext-diff --no-color -U0 "$c^" "$c" -- "$A/plan.md" | sed -n '/^+++ /d; s/^+//p' >> "$d/back"
+    cs=$(g rev-list --no-merges --ancestry-path "$2..HEAD") || dead rev-list
+    for c in $cs; do                                          # the parent's work arrived
+      df=$(g diff --no-ext-diff --no-color -U0 "$c^" "$c" -- "$A/plan.md") || dead diff
+      printf '%s\n' "$df" | sed -n '/^+++ /d; s/^+//p' >> "$d/back"
     done
     grep -xF -f "$d/back" "$d/removed" | grep -xF -f "$d/h" > "$d/kept"   # removed, and brought back
     if [ -s "$d/lost" ] || [ -s "$d/kept" ]; then
@@ -443,7 +482,8 @@ drop_sitting() {   # passes paths through, less those whose file name starts wit
 # --- the steps -----------------------------------------------------------------------------
 claim() {
   [ $# -eq 2 ] && name_ok "$1" || usage; [ "$1" = "$SL" ] || fresh_name "$1"; need_sitting "$1" "$2"
-  txt=$(lane_text "$1"); st=$(printf '%s\n' "$txt" | state_of); h=$(held_by "$st")
+  txt=$(lane_text "$1") || exit
+  st=$(printf '%s\n' "$txt" | state_of); h=$(held_by "$st")
   if [ "$h" != "$2" ] && printf '%s\n' "$txt" | grep -q "^claimed $2 "; then
     die "claim: $2 has sat on $1 already, and a sitting number is used once; the next is $(sitting_of "$1" "$(next_sitting "$1" "$txt")")"
   fi
@@ -451,28 +491,29 @@ claim() {
     die "claim: $1 is held by $h ($(echo "$st" | cut -d' ' -f3-)). Its own session ends it, or the user releases it; meanwhile claim a lane of its own, or start a child: lanes.sh child $1 CHILD SITTING"
   fi
   if [ "$h" != "$2" ]; then   # a sitting number goes up: below the next is one used, here or in the ledger
-    nx=$(next_sitting "$1" "$txt")
+    nx=$(next_sitting "$1" "$txt") || exit
     [ "$(sitting_number "$1" "$2")" -ge "$nx" ] ||
       die "claim: $2 is below $1's next sitting, $(sitting_of "$1" "$nx") (lanes.sh next $1); a sitting number goes up and is used once"
   fi
-  from=$(g symbolic-ref -q --short HEAD)
+  from=$(branch) || exit
   # The holder's own name is the same session coming back only where its folder is: in the main
   # checkout that made it, or in the folder itself. Anywhere else it is someone else, and the
   # holder's name is the likeliest guess, since list prints it. Refused before
   # anything is switched, made or written.
   if [ "$h" = "$2" ]; then
-    w=$(held_in "lane/$1")
+    w=$(held_in "lane/$1") || exit
     if in_main && [ -n "$w" ]; then
       die "claim: $2 already holds $1, in its own folder $w. If this session made that claim, work there, by path. If it did not, another session holds $1 under that name: claim a lane of its own, named for its work, or start a child from this one's pushed work, lanes.sh child $1 CHILD SITTING. Nothing changed"
     fi
     if ! in_main && [ "$from" = "lane/$1" ]; then echo "claim: $2 already holds $1, and this is its folder, on lane/$1: work here"; return 0; fi
     die "claim: $2 holds $1 already ($(echo "$st" | cut -d' ' -f3-)), and its folder is not here, so this is read as another session, not $2 coming back. Nothing changed. If this conversation picks up $2's work after its own ended unfinished, run lanes.sh resume $1 $2.N on the user's say-so; otherwise claim a lane of its own, or start a child: lanes.sh child $1 CHILD SITTING"
   fi
-  r=$(lane_ref "$1"); pc=$(parent_commit "$1" "$txt"); folder=""
+  r=$(lane_ref "$1") && pc=$(parent_commit "$1" "$txt") || exit
+  folder=""
   if in_main; then
     [ "$from" != "lane/$1" ] ||
       die "claim: this main checkout is itself on lane/$1, switched there by hand, and a claim makes the sitting's folder from $MAIN. Switch back, git switch $MAIN, and claim again. Nothing changed"
-    w=$(held_in "lane/$1")   # not held, and its branch still in a folder: an ended sitting's, left in place
+    w=$(held_in "lane/$1") || exit   # not held, and its branch still in a folder: an ended sitting's, left in place
     [ -z "$w" ] || die "claim: lane/$1 is still checked out in $w, the folder of a sitting that is over, and a branch is in one folder at a time. Check it holds nothing you want, remove it with git worktree remove $w, and claim again. Nothing changed"
     make_folder "$1" "$2" "$r"; from=""; folder=1
   elif [ -n "$r" ]; then to_lane "$1" "$r"
@@ -496,7 +537,7 @@ claim() {
   # commit on it is already on main.
   case "$from" in
     ""|"$MAIN"|lane/*|task/*) ;;
-    *) if anc "refs/heads/$from" "refs/remotes/origin/$MAIN"; then
+    *) if has "refs/remotes/origin/$MAIN" && anc "refs/heads/$from" "refs/remotes/origin/$MAIN"; then
          g branch -q -D "$from" && echo "removed branch $from, which held nothing not on $MAIN"
        fi ;;
   esac
@@ -504,9 +545,11 @@ claim() {
 
 next_sitting() {   # $1 lane, $2 its file's text: one more than the highest sitting number used
   if [ "$1" = "$SL" ]; then   # and, for the session lane, than the frozen ledger's newest session
+    old=$(file_at "refs/remotes/origin/$MAIN" "$A/session-ledger.md") || exit
     { printf '%s\n' "$2" | sed -n 's/^claimed s\([0-9]*\) .*/\1/p'
-      { g show "refs/remotes/origin/$MAIN:$A/session-ledger.md" 2>/dev/null; cat "$A/session-ledger.md" 2>/dev/null; } |
-        awk '($1 == "OPENED" || $1 == "REOPENED" || $1 == "CLOSED") && $2 ~ /^s[0-9]+$/ { print substr($2, 2) }'
+      { printf '%s\n' "$old"; cat "$A/session-ledger.md" 2>/dev/null; } |
+        awk '{ sub(/\r$/, "") } ($1 == "OPENED" || $1 == "REOPENED" || $1 == "CLOSED") && $2 ~ /^s[0-9]/ {
+          n = substr($2, 2); sub(/[^0-9].*$/, "", n); print n }'   # a name with a dot counts by its whole number, as ledger.sh next counts it
     } | sort -n | tail -n 1 | awk '{ print $1 + 1 } END { if (NR == 0) print 1 }'
     return
   fi
@@ -524,7 +567,7 @@ make_folder() {
   in_main || die "lanes: a session's own folder is made from the main checkout"
   wt="$top/.claude/worktrees/$2"
   [ ! -e "$wt" ] || die "lanes: $wt already exists; work there, or remove it with git worktree remove"
-  g check-ignore -q ".claude/worktrees/$2/" ||
+  asks check-ignore -q ".claude/worktrees/$2/" ||
     die "lanes: .claude/worktrees/ is not in .gitignore, so a session's own folder would read as uncommitted work in the main checkout, and no step moves the main checkout instead. Add the line .claude/worktrees/ to .gitignore through a lane, then run the step again"
   if [ -n "${4:-}" ]; then
     g worktree add -q --no-track -B "lane/$1" "$wt" "$3" || die "lanes: could not make $wt on lane/$1"
@@ -547,20 +590,24 @@ make_folder() {
 
 next_lane() {
   [ $# -eq 1 ] && name_ok "$1" || usage
-  txt=$(lane_text "$1"); st=$(printf '%s\n' "$txt" | state_of); h=$(held_by "$st")
+  txt=$(lane_text "$1") || exit
+  st=$(printf '%s\n' "$txt" | state_of); h=$(held_by "$st")
   [ -z "$h" ] || die "next: $1 is held by $h ($(echo "$st" | cut -d' ' -f3-)); claim a lane of its own, or a child of $1"
-  sitting_of "$1" "$(next_sitting "$1" "$txt")"
+  nx=$(next_sitting "$1" "$txt") || exit
+  sitting_of "$1" "$nx"
 }
 
 # Work after a close is ordinary: the sitting that last ended holds its lane again with a
 # second claimed line, marked reopened, which every reader of a claim already reads as held.
 reopen() {
   [ $# -eq 2 ] && name_ok "$1" || usage; need_sitting "$1" "$2"
-  txt=$(lane_text "$1"); st=$(printf '%s\n' "$txt" | state_of)
+  txt=$(lane_text "$1") || exit
+  st=$(printf '%s\n' "$txt" | state_of)
   case "$st" in "ended $2 "*) ;; *) die "reopen: $2 is not the sitting that last ended on $1 (its file's last line: ${st:-none})" ;; esac
-  r=$(lane_ref "$1"); pc=$(parent_commit "$1" "$txt"); folder=""
+  r=$(lane_ref "$1") && pc=$(parent_commit "$1" "$txt") || exit
+  folder=""
   if in_main; then
-    w=$(held_in "lane/$1")
+    w=$(held_in "lane/$1") || exit
     if [ -n "$w" ]; then   # the ended sitting's folder is still here: write there, and leave the main checkout alone
       cd "$w" || die "reopen: could not reach $w, $2's own folder"
       [ -n "$r" ] || r="refs/remotes/origin/$MAIN"; to_lane "$1" "$r"; wt=$w
@@ -578,15 +625,16 @@ resume() {
   base=${2%.*}; m=${2##*.}
   case "$2" in *.*) ;; *) die "resume: a resumed sitting is SITTING.N, as $(sitting_of "$1" 1).1; got '$2'" ;; esac
   need_sitting "$1" "$base"; printf '%s\n' "$m" | grep -Eqx '[0-9]+' || die "resume: a resumed sitting is SITTING.N, as $(sitting_of "$1" 1).1; got '$2'"
-  txt=$(lane_text "$1"); st=$(printf '%s\n' "$txt" | state_of); h=$(held_by "$st")
+  txt=$(lane_text "$1") || exit
+  st=$(printf '%s\n' "$txt" | state_of); h=$(held_by "$st")
   [ -n "$h" ] || die "resume: $1 is not held (${st:-no lane file}); claim it as a new sitting, $(sitting_of "$1" "$(next_sitting "$1" "$txt")")"
   [ "$h" = "$base" ] || die "resume: $1 is held by $h, not $base; resume $h, or the user releases it"
   nx=$(printf '%s\n' "$txt" | sed -n "s/^resumed $base\.\([0-9]*\) .*/\1/p" | sort -n | tail -n 1 | awk '{ print $1 + 1 } END { if (NR == 0) print 1 }')
   [ "$m" = "$nx" ] || die "resume: the next conversation of $base is $base.$nx"
-  r=$(lane_ref "$1")
+  r=$(lane_ref "$1") || exit
   where=""
   if in_main; then
-    w=$(held_in "lane/$1")
+    w=$(held_in "lane/$1") || exit
     if [ -n "$w" ]; then   # the sitting's folder is here: write there, and leave the main checkout alone
       cd "$w" || die "resume: could not reach $w, $base's own folder"
       [ -n "$r" ] || r="refs/remotes/origin/$MAIN"; to_lane "$1" "$r"; wt=$w
@@ -599,31 +647,36 @@ resume() {
 
 end_lane() {
   [ $# -eq 2 ] && name_ok "$1" || usage; need_sitting "$1" "$2"
-  [ "$(cur)" = "lane/$1" ] || die "end: this session is on $(cur), not lane/$1"
+  on_lane "$1" || die "end: this session is on $here, not lane/$1"
   f=$(lf "$1"); [ -f "$f" ] || die "end: no $f"
   st=$(state_of < "$f")
   [ "$(held_by "$st")" = "$2" ] || die "end: $2 does not hold $1 (its file's last line: ${st:-none})"
   # A sitting ends with its log entry committed: the frozen ledger no longer shows a
   # close that wrote none, and the next open reads that entry for where the project stands.
-  g cat-file -e "HEAD:$A/log/$2-outcomes.md" 2>/dev/null ||
+  there HEAD "$A/log/$2-outcomes.md" ||
     die "end: $2 has no log entry committed on lane/$1. Write $A/log/$2-outcomes.md, what happened and where things stand, commit it, and end again"
   lw=$(live_workers "$1"); [ -z "$lw" ] || die "end: $(worker_msg "$1" "$lw")"
   # A lane ends only once its end check passes, as a child's merge asks below: a refusal read past,
   # or lost behind a pipe, then never reaches review. Where the check refuses, its own words are shown.
-  co=$( ( check "$1" ) 2>&1 ) || { printf '%s\n' "$co" >&2; die "end: $1 did not pass its end check, above. Fix what it names, run the check again, and end once it passes. Nothing changed"; }
+  co=$( ( check "$1" ) 2>&1 ); c=$?
+  [ $c -eq 0 ] || printf '%s\n' "$co" >&2
+  [ $c -ne 2 ] || un_run "end: $1's end check could not run, above. Run it again, and end once it passes. Nothing changed"
+  [ $c -eq 0 ] || die "end: $1 did not pass its end check, above. Fix what it names, run the check again, and end once it passes. Nothing changed"
   trail "$1" "ended $2 $(now)" "lanes: $2 ends on $1"
   echo "ended $2 on $1. Push lane/$1."
 }
 
 release() {
   [ $# -eq 3 ] && name_ok "$1" || usage; one_line "$2"; one_line "$3"
-  r=$(lane_ref "$1"); [ -n "$r" ] || r="refs/remotes/origin/$MAIN"   # merged before its end: main's copy
-  st=$(g show "$r:$(lf "$1")" 2>/dev/null | state_of); h=$(held_by "$st")
+  lr=$(lane_ref "$1") || exit
+  r=${lr:-"refs/remotes/origin/$MAIN"}             # merged before its end: main's copy
+  txt=$(file_at "$r" "$(lf "$1")") || exit
+  st=$(printf '%s\n' "$txt" | state_of); h=$(held_by "$st")
   [ -n "$h" ] || die "release: $1 is not held (its file's last line: ${st:-none})"
-  wt=$(held_in "lane/$1")
-  [ -z "$wt" ] || [ "$(cur)" = "lane/$1" ] || die "release: lane/$1 is checked out in the worktree $wt. Check it holds nothing you want (state-check lists its uncommitted files), then git worktree remove $wt (with --force once you are sure: it drops those files), and release again"
-  if in_main && [ "$(cur)" != "lane/$1" ]; then   # a short-lived folder, so the main checkout stays
-    lr=$(lane_ref "$1"); make_folder "$1" "$1-release" "$lr"
+  wt=$(held_in "lane/$1") || exit
+  [ -z "$wt" ] || on_lane "$1" || die "release: lane/$1 is checked out in the worktree $wt. Check it holds nothing you want (state-check lists its uncommitted files), then git worktree remove $wt (with --force once you are sure: it drops those files), and release again"
+  if in_main && ! on_lane "$1"; then   # a short-lived folder, so the main checkout stays
+    make_folder "$1" "$1-release" "$lr"
     trail "$1" "released $h by $2: $3" "lanes: $2 releases $1 from $h"
     cd "$top" && g worktree remove "$wt" || die "release: released on lane/$1, but could not remove $wt"
     echo "released $1 from $h, on lane/$1. Push it: git push origin lane/$1"
@@ -638,11 +691,12 @@ child() {
   [ $# -eq 3 ] && name_ok "$1" && name_ok "$2" && [ "$1" != "$2" ] || usage; fresh_name "$2"; need_sitting "$2" "$3"
   pr=$(parent_ref "$1")
   [ "$1" != "$MAIN" ] && has "$pr" || die "child: $1 has no pushed work to start from (${pr#refs/remotes/})"
-  if [ -n "$(lane_ref "$2")" ] || g cat-file -e "$pr:$(lf "$2")" 2>/dev/null ||
-     g cat-file -e "refs/remotes/origin/$MAIN:$(lf "$2")" 2>/dev/null; then
+  lr=$(lane_ref "$2") || exit
+  if [ -n "$lr" ] || there "$pr" "$(lf "$2")" || there "refs/remotes/origin/$MAIN" "$(lf "$2")"; then
     die "child: the name $2 is taken; pick another"
   fi
-  pc=$(g rev-parse -q --short --verify "$pr^{commit}"); where=""
+  pc=$(g rev-parse -q --short --verify "$pr^{commit}") || dead rev-parse
+  where=""
   if in_main; then make_folder "$2" "$3" "$pr" fresh; where=", in its own folder $wt"
   else
     nothing_left "lane/$2"
@@ -657,27 +711,28 @@ child() {
 # session: it is a lane like any other, and its own guard on main went with it.
 check() {
   [ $# -eq 1 ] && name_ok "$1" || usage
-  gd=$(g rev-parse --git-dir)
+  gd=$(g rev-parse --git-dir) || dead rev-parse
   [ ! -d "$gd/rebase-merge" ] && [ ! -d "$gd/rebase-apply" ] ||
     die "check: a rebase is in progress here. A lane pulls by merge, never by rebase: git rebase --abort, then git fetch origin && git merge origin/<parent>"
-  [ "$(cur)" = "lane/$1" ] || die "check: this session is on $(cur), not lane/$1$([ "$(cur)" != "$MAIN" ] || echo "; in a project with lanes no session works on $MAIN: run it in the lane's own folder")"
+  on_lane "$1" || die "check: this session is on $here, not lane/$1$([ "$here" != "$MAIN" ] || echo "; in a project with lanes no session works on $MAIN: run it in the lane's own folder")"
   f=$(lf "$1"); [ -f "$f" ] || die "check: no $f"
   p=$(parent_of < "$f"); [ -n "$p" ] || p=$MAIN
   pr=$(parent_ref "$p"); has "$pr" || die "check: no ${pr#refs/remotes/} here; fetch first"
   [ -f "$CE" ] || die "check: $CE is missing"
-  [ -e "$(g rev-parse --git-path MERGE_HEAD)" ] &&
+  ! merging ||
     die "check: a merge into lane/$1 is not finished. Settle each clash and commit, or git merge --abort; then check again"
-  u=$(g status --porcelain --untracked-files=normal)
+  u=$(g status --porcelain --untracked-files=normal) || dead status
   [ -z "$u" ] || die "check: lane/$1 has uncommitted changes, and the check judges what is committed. Commit them, or set them aside, and check again:
 $u"
   # The plan.md guard leans on two tools, and without either it would judge nothing and pass.
   printf '%s\n' "$(key probe)" | grep -Eqx '[0-9a-f]{12}' ||
-    die "check: un-runnable, not passed: neither sha256sum nor shasum answers here, and the plan.md guard keys each part by its sha256"
+    un_run "check: un-runnable, not passed: neither sha256sum nor shasum answers here, and the plan.md guard keys each part by its sha256"
   g merge-tree --write-tree HEAD HEAD >/dev/null 2>&1 ||
-    die "check: un-runnable, not passed: this git cannot run merge-tree --write-tree, which the plan.md guard reads git's own merge with. It needs git 2.38 or newer, and this is $(git --version 2>/dev/null)"
+    un_run "check: un-runnable, not passed: this git cannot run merge-tree --write-tree, which the plan.md guard reads git's own merge with. It needs git 2.38 or newer, and this is $(git --version 2>/dev/null)"
   out=""
-  first=$(g rev-list --first-parent HEAD --not "$pr" | tail -n 1)
-  base=HEAD; [ -z "$first" ] || base=$(g rev-parse -q --verify "$first^" || echo "$first")
+  first=$(g rev-list --first-parent HEAD --not "$pr") || dead rev-list
+  first=$(printf '%s\n' "$first" | tail -n 1); base=HEAD
+  if [ -n "$first" ]; then base=$(rev "$first^") || exit; base=${base:-$first}; fi
   lr="refs/remotes/origin/lane/$1"
   if has "$lr" && ! anc "$lr" HEAD; then
     out="lane/$1 here lacks commits origin/lane/$1 holds. If another session pushed them, merge origin/lane/$1 and check again. If this branch was rebased, amended or reset, the plan.md guard cannot judge what was rewritten: start again from origin/lane/$1 and pull the parent by merge, never by rebase"
@@ -693,24 +748,26 @@ $u"
     out="$out
 behind its parent $p: pull ${pr#refs/remotes/} and check again"
   fi
-  mb=$(g merge-base "$pr" HEAD) || die "check: lane/$1 shares no history with $p"
+  mb=$(g merge-base "$pr" HEAD); c=$?
+  [ $c -le 1 ] || dead merge-base
+  [ $c -eq 0 ] || die "check: lane/$1 shares no history with $p"
 
   wo=$(sh "$CE" written-once "$mb"); c=$?
-  [ $c -le 1 ] || die "check: $CE written-once could not run: $wo"
+  [ $c -le 1 ] || un_run "check: un-runnable, not passed: $CE written-once could not run, above"
   # and from where this sitting began, so an earlier sitting's entry not yet merged is written once too
-  sc=$(g log -1 --format=%H -G"^claimed $sit " -- "$f")
+  sc=$(g log -1 --format=%H -G"^claimed $sit " -- "$f") || dead log
   # (one comparison where both start from one commit, so a changed entry is named once)
-  scp=""; [ -z "$sc" ] || scp=$(g rev-parse -q --verify "$sc^{commit}^") || scp=""
-  if [ -n "$scp" ] && [ "$scp" != "$(g rev-parse -q --verify "$mb^{commit}")" ]; then
+  scp=""; [ -z "$sc" ] || scp=$(rev "$sc^") || exit
+  if [ -n "$scp" ] && [ "$scp" != "$mb" ]; then
     wo2=$(sh "$CE" written-once "$scp"); c2=$?
-    [ $c2 -le 1 ] || die "check: $CE written-once could not run: $wo2"
+    [ $c2 -le 1 ] || un_run "check: un-runnable, not passed: $CE written-once could not run, above"
     [ $c2 -eq 0 ] || { wo=$(printf '%s\n%s\n' "$wo" "$wo2" | sed '/^$/d' | sort -u); c=1; }
   fi
   [ $c -eq 0 ] || out="$out
 $wo"
   # and the record is still in one shape: an old record file written beside the folders
   sp=$(sh "$CE" shape); c3=$?
-  [ $c3 -le 1 ] || die "check: $CE shape could not run: $sp"
+  [ $c3 -le 1 ] || un_run "check: un-runnable, not passed: $CE shape could not run: $sp"
   [ $c3 -eq 0 ] || out="$out
 $sp"
 
@@ -724,7 +781,7 @@ $sp"
       printf '%s\n' "$own" | grep -qxF "$n" && continue
       # a lane file that stood where this lane began is read as it stood there, so a lane cannot
       # make another's its own by rewriting its parent line
-      if g cat-file -e "$mb:$x" 2>/dev/null; then xp=$(g show "$mb:$x" | parent_of); else xp=$(parent_of < "$x"); fi
+      if there "$mb" "$x"; then xp=$(file_at "$mb" "$x") || exit; xp=$(printf '%s\n' "$xp" | parent_of); else xp=$(parent_of < "$x"); fi
       if printf '%s\n' "$own" | grep -qxF "$xp"; then own="$own
 $n"; grew=1; fi
     done
@@ -732,7 +789,8 @@ $n"; grew=1; fi
   sits=$(for n in $own; do grep '^claimed ' "$(lf "$n")" | cut -d' ' -f2; done)
 
   # What the lane itself changed: its side of the merge base. Changed entries are written-once's.
-  bad=$(g diff --name-status --no-renames "$mb" HEAD | judge "$1" "$own" "$sits" "$f")
+  ch=$(g diff --name-status --no-renames "$mb" HEAD) || dead diff
+  bad=$(printf '%s\n' "$ch" | judge "$1" "$own" "$sits" "$f")
   [ -z "$bad" ] || out="$out
 $bad"
 
@@ -745,7 +803,8 @@ $(worker_msg "$1" "$lw")"
   # What arrived: entries present now and absent where this lane began, other than its own.
   set -- "$1" $sits          # this lane's sittings and its merged children's: all its own
   lane=$1; shift
-  arr=$(sh "$CE" arrived "$base" "${1:--}") || die "check: $CE arrived could not run"
+  arr=$(sh "$CE" arrived "$base" "${1:--}") || un_run "check: un-runnable, not passed: $CE arrived could not run, above"
+  flight=$(list) || exit     # read before the verdict is said, so nothing after it can stop
   [ $# -gt 0 ] && shift
   for x in "$@"; do
     arr=$(printf '%s\n' "$arr" | drop_sitting "$x")
@@ -755,21 +814,25 @@ $(worker_msg "$1" "$lw")"
   if [ -n "$arr" ]; then echo "arrived from other lanes since $lane began:"; printf '%s\n' "$arr" | sed 's/^/  /'
   else echo "arrived from other lanes since $lane began: none"; fi
   [ -z "$arrived_plan" ] || { echo "plan.md changes that arrived since $lane began:"; printf '%s\n' "$arrived_plan" | sed 's/^/  /'; }
-  list
+  printf '%s\n' "$flight"
 }
 
 merge_child() {
   [ $# -eq 1 ] && name_ok "$1" || usage
   in_main && die "merge: run it in $1's own folder$(w=$(held_in "lane/$1"); [ -z "$w" ] || echo ", $w"); no step moves the main checkout"
-  r=$(lane_ref "$1"); [ -n "$r" ] || die "merge: $1 has no branch in flight"
+  r=$(lane_ref "$1") || exit
+  [ -n "$r" ] || die "merge: $1 has no branch in flight"
   to_lane "$1" "$r"
   f=$(lf "$1"); p=$(parent_of < "$f")
   [ -n "$p" ] && [ "$p" != "$MAIN" ] || die "merge: $1 is not a child lane; a lane reaches $MAIN by pull request"
   st=$(state_of < "$f")
   case "$st" in "ended "*) ;; *) die "merge: $1 is not finished (its file's last line: ${st:-none}); end it first" ;; esac
-  ( check "$1" ) || die "merge: $1 did not pass its end check"
-  pr=$(lane_ref "$p"); [ -n "$pr" ] || die "merge: its parent $p has no branch in flight"
-  w=$(held_in "lane/$p")
+  ( check "$1" ); c=$?
+  [ $c -ne 2 ] || un_run "merge: $1's end check could not run, above. Nothing changed"
+  [ $c -eq 0 ] || die "merge: $1 did not pass its end check"
+  pr=$(lane_ref "$p") || exit
+  [ -n "$pr" ] || die "merge: its parent $p has no branch in flight"
+  w=$(held_in "lane/$p") || exit
   [ -z "$w" ] || die "merge: lane/$p is in $w, its sitting's own folder, so the merge is that sitting's: there, run git merge --no-ff lane/$1, then its end check. Nothing changed here"
   to_lane "$p" "$pr"
   if ! g merge -q --no-ff -m "lanes: merge lane/$1 into lane/$p" "lane/$1"; then
@@ -780,20 +843,32 @@ merge_child() {
   echo "merged lane/$1 into lane/$p; back on lane/$1, since $p is not this session's. Push it: git push origin lane/$p"
 }
 
+# The branches under $1 whose work is not in main. Git is asked once for all of them, and only these are looked
+# at one by one: most of a project's lanes were merged long ago, and asking about each made every open slower as
+# they grew. A lane merged by squash is not in main's history, so it is still among them.
+unmerged() {
+  if has "refs/remotes/origin/$MAIN"; then g for-each-ref --no-merged="refs/remotes/origin/$MAIN" --format='%(refname)' "$1"
+  else g for-each-ref --format='%(refname)' "$1"; fi || dead for-each-ref
+}
+changed_files() {   # the files $2 changed since it left $1, as list shows them. Where $1 is not here, or shares no history with $2, git says so and none show
+  cf=$(g diff --name-only "$1...$2") || ! { has "$1" && asks merge-base "$1" "$2"; } || dead diff
+  [ -z "$cf" ] || printf '%s\n' "$cf" | sed 's/^/    /'
+}
+
 list() {
   [ $# -eq 0 ] || usage
+  lrefs=$(unmerged refs/remotes/origin/lane/) && wrefs=$(unmerged refs/remotes/origin/) || exit
   echo "lanes in flight (pushed, not merged into $MAIN), as of the last fetch:"
   n=0
-  for ref in $(g for-each-ref --format='%(refname)' refs/remotes/origin/lane/); do
+  for ref in $lrefs; do
     name=${ref#refs/remotes/origin/lane/}
-    has "refs/remotes/origin/$MAIN" && anc "$ref" "refs/remotes/origin/$MAIN" && continue
-    text=$(g show "$ref:$(lf "$name")" 2>/dev/null)
+    text=$(file_at "$ref" "$(lf "$name")") || exit
     p=$(printf '%s\n' "$text" | parent_of); [ -n "$p" ] || p=$MAIN
     pr=$(parent_ref "$p")
     [ "$p" != "$MAIN" ] && has "$pr" && anc "$ref" "$pr" && continue   # merged into its parent
     st=$(printf '%s\n' "$text" | state_of); h=$(held_by "$st")
     if [ -n "$h" ]; then
-      age=$(g log -1 --format=%cr -G"^claimed $h " "$ref" -- "$(lf "$name")")
+      age=$(g log -1 --format=%cr -G"^claimed $h " "$ref" -- "$(lf "$name")") || dead log
       desc="held by $h since $(echo "$st" | cut -d' ' -f3,4)${age:+ ($age)}"
     elif [ -n "$st" ]; then desc="not held: $st"
     else desc="no lane file"; fi
@@ -811,19 +886,19 @@ list() {
     # a merge or push its last sitting's close left owed, which the next open brings to the user first
     printf '%s\n' "$text" | awk '/^(claimed|resumed) / { o = "" } /^(MERGE|PUSH)-OWED / { o = o "  " $0 "\n" } END { printf "%s", o }'
     has "$pr" || pr="refs/remotes/origin/$MAIN"
-    g diff --name-only "$pr...$ref" | sed 's/^/    /'
+    changed_files "$pr" "$ref"
     n=$((n + 1))
   done
   # Workers are lanes too: a pushed task/ID branch, or worktree-ID where a task file
   # with that id exists, not yet merged into its parent. Its lane file is its task file.
-  for ref in $(g for-each-ref --format='%(refname)' refs/remotes/origin/); do
+  for ref in $wrefs; do
     case "$ref" in
       refs/remotes/origin/task/*) id=${ref#refs/remotes/origin/task/} ;;
       refs/remotes/origin/worktree-*) id=${ref#refs/remotes/origin/worktree-} ;;
       *) continue ;;
     esac
-    text=$(g show "$ref:$A/tasks/$id.md" 2>/dev/null) || continue
-    has "refs/remotes/origin/$MAIN" && anc "$ref" "refs/remotes/origin/$MAIN" && continue
+    there "$ref" "$A/tasks/$id.md" || continue
+    text=$(file_at "$ref" "$A/tasks/$id.md") || exit
     th=$(printf '%s\n' "$text" | hdr)
     p=$(printf '%s\n' "$th" | parent_of); [ -n "$p" ] || p=$MAIN
     pr=$(parent_ref "$p")
@@ -834,7 +909,7 @@ list() {
     echo "$id: $desc"
     printf '%s\n' "$text" | grep -E '^[[:space:]>*-]*Question for ' | sed 's/^[[:space:]>*-]*/  /'
     has "$pr" || pr="refs/remotes/origin/$MAIN"
-    g diff --name-only "$pr...$ref" | sed 's/^/    /'
+    changed_files "$pr" "$ref"
     n=$((n + 1))
   done
   [ $n -gt 0 ] || echo "  none"

@@ -201,6 +201,11 @@ done
 README_BLOCK="$(grep '^> This is an Allostatik project' "$ROOT/README.md" | sed 's/^> //')"
 SH_ONELINE="$(printf '%s' "$BLOCK_SH" | tr '\n' ' ' | sed 's/  */ /g;s/ $//')"
 [ "$SH_ONELINE" = "$README_BLOCK" ] && ok "block text matches README" || { bad "block text vs README"; echo "installer: $SH_ONELINE"; echo "readme:    $README_BLOCK"; }
+if out="$(sh "$ROOT/scripts/test-pointer.sh" 2>&1)" && grep -q ' 0 failed$' <<<"$out"; then
+  ok "every copy of the pointer holds the same words ($(grep -o '[0-9]* passed' <<<"$out" | tail -1))"
+else
+  bad "a copy of the pointer differs:"; printf '%s\n' "$out" | grep -A 2 '^  FAIL' || printf '%s\n' "$out" | tail -3
+fi
 
 # --- Case 5: usage errors (exit 1).
 say "case 5: usage"
@@ -1819,6 +1824,32 @@ for s in 'write the offer as owed in this close' 'STEP-DECLINED upgrade <n>/5 <r
   grep -qF "$s" "$ROOT/UPGRADING.md" && ok "UPGRADING.md: $s" || bad "UPGRADING.md no longer says: $s"
 done
 ! grep -n '^ *`allostatik/scripts/[a-z-]*\.sh \|run *`allostatik/scripts/' "$ROOT"/skills/*/SKILL.md && ok "each command the skills give runs as given: the scripts carry no execute bit" || bad "a skill gives a script without sh"
+
+# Case 42 (0.5.2): a session goes by the text that is there now, whole. Four sentences sent it wrong. A pull that
+# brings a new Part 1 or plan leaves the old one loaded, since the open re-read only what step 2 read. AGENTS.md
+# said its surface has no imports, which is untrue where Claude Code reads it. A long index comes back cut, with
+# the rest in a file. And a folder of the project's own, by a record folder's name, read as a half-done conversion.
+say ""
+say "case 42: what a session reads is what is there now, whole (0.5.2)"
+has "$(step 3)" -F 're-read any file the merge changed that this session loaded or read' && ! has "$(step 3)" -F 'any file step 2 read' \
+  && ok "open step 3 re-reads what the pull changed, the loaded files among it" || bad "open step 3 does not have a session re-read a loaded file the pull changed"
+has "$(step 4)" -F 'if the output was cut, read the file it was saved to' && ok "open step 4 reads an index that arrives cut from the file it was saved to" || bad "open step 4 lets a cut index pass for the whole"
+fence="$(sed -n '/^<!-- BEGIN allostatik /,/^<!-- END allostatik /p' "$BP/AGENTS.md")"
+has "$fence" -F 'If your tool did not load these files for you, read them now' && ! has "$fence" -F 'This surface has no' \
+  && ok "AGENTS.md says when to read the files, and nothing of what the surface can do" || bad "AGENTS.md says what a surface cannot do, or not when to read the files"
+shapes="$(awk '/^## The record/ { f = 1; next } /^## / { f = 0 } f' "$BP/$P1")"
+has "$shapes" -F 'the close runs `sh allostatik/scripts/session-check.sh close`' && ok "Part 1 names the script the close runs" || bad "Part 1 names checks the close no longer runs by hand"
+has "$shapes" -F "holds neither those rules nor an entry is the project's own" && ok "Part 1 judges a record folder by what it holds" || bad "Part 1 takes any folder by a record folder's name for the record"
+grep -qF 'judges such a folder by what it holds, never by its name' "$ROOT/UPGRADING.md" && grep -qF 'before step 3 writes anything' "$ROOT/UPGRADING.md" \
+  && ok "UPGRADING.md looks for the project's own folders under those names before it writes" || bad "UPGRADING.md does not look for the project's own folders under the record folders' names"
+has "$(awk '/^## The first claim/ { f = 1; next } /^## / { f = 0 } f' "$ROOT/LANES.md")" -F 'The folder holds only committed files' && ok "LANES.md says, at the first claim, that a lane's folder lacks what git ignores" || bad "LANES.md lets a lane's session meet a missing .env on its first run"
+grep -qF "search the project's own text for each name that leaves" "$ROOT/UPGRADING.md" && grep -qF 'A step whose number moved counts too' "$ROOT/UPGRADING.md" \
+  && ok "UPGRADING.md looks in the project's own text for names and step numbers the release moves" || bad "UPGRADING.md lets a renamed step strand the project's own text"
+for f in UPGRADING.md LANES.md; do
+  grep -qF 'plus 5,000, rounded up to a thousand' "$ROOT/$f" && ok "$f gives a new start figure room for the next entries" || bad "$f records a start figure that warns at the next entry"
+done
+lanes1="$(awk '/^[*][*]1[.] Check the project is ready/ { f = 1 } /^[*][*]2[.] / { f = 0 } f' "$ROOT/LANES.md")"
+has "$lanes1" -F 'ask the user whether it is over' && has "$lanes1" -F 'A live one closes first' && ok "LANES.md, step 1, has a way past a session that died, and none past a live one" || bad "LANES.md, step 1, stops for good on a session that died, or lets a live one by"
 
 SUMMARY=yes
 say "passed: $PASS  failed: $FAIL"

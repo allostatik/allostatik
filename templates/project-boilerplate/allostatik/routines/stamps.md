@@ -1,4 +1,4 @@
-<!-- BEGIN allostatik-routine-stamps v0.5.1 sha256:2b6764e1d304 -->
+<!-- BEGIN allostatik-routine-stamps v0.5.2 sha256:2b6764e1d304 -->
 # Drift-check step 5: regions, stamps and parks
 
 *Moved word for word from Part 1 of `allostatik/workflow.md`, so "this file" here means `workflow.md`, and a section named here that is not in this file is there. Read when `check-entries.sh stamps` names a fork or a malformed region, when an `upgrade-v*` park is present, or when no shell here can run the script. The step's other sentences — the script, the command that checks the two scripts it cannot vouch for, and the check — stay in drift-check step 5 there; what belongs in a park is at the end of this file.*

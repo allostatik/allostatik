@@ -87,7 +87,7 @@ Every step is shell and git.
 - `allostatik/decisions/` is a folder, and `sh allostatik/scripts/check-entries.sh shape` passes. A project that holds `decisions.md` converts first.
 - `git --version` prints 2.38 or newer.
 - This session's `OPENED` line names it `s<N>`, the letter and a number: the session lane's sittings count on from it. With any other form, stop and tell the user.
-- No other `OPENED` in the ledger lacks a `CLOSED` after it. A live session closes first, under the rules it opened with.
+- No other session is still running. For each `OPENED` or `REOPENED` of another session with no `CLOSED` of its own after it, name the session and its date, and ask the user whether it is over. Where they say it is, go on, and leave its line as it is: a conversation that is gone cannot close. A live one closes first, under the rules it opened with. With no answer, stop here.
 
 **2. Fetch from two sources.** Into a temporary folder outside the project, fetch `LANES.md`, `templates/lanes/allostatik/workflow-lanes.md` and `templates/lanes/allostatik/scripts/lanes.sh` at `https://raw.githubusercontent.com/allostatik/allostatik/vX.Y.Z/<path>`. Fetch the same version's package, `npm pack allostatik@X.Y.Z` or the PyPI wheel: it holds this page as `templates/LANES.md`, and both files under `templates/lanes/`. First `cmp` the page's two copies: where they differ, stop and show both. Then scan the files' four copies, `cmp` each pair, and hash each body as the drift-check does:
 
@@ -127,7 +127,7 @@ Read the script yourself, and quote any line that worries you: one that writes o
 | `guard` | `local` | `local`: the sitting that merges a worker's branch runs the guard's checks. `github`: a workflow also runs each lane's end check on its pull request. |
 ```
 
-Pick `branch` only where the remote has no pull requests. From 0.5.0, where the section already holds a `start` row, raise its figure in the same edit by what the lane routine adds to every start: run `sh allostatik/scripts/check-entries.sh start` once both lane files are placed, and show the count it prints as the new figure. Then offer two more edits to Part 2, each shown first: a later session will not have this page. Under `## Handoff conventions`: "A lane's handoff is a file, `.handoff-<sitting>.md`, in the main checkout's root, never committed." Under `## Working notes`: the four answers below, word for word, and the three Cowork rules above where the user works in Cowork. *Check:* the three rows are in Part 2.
+Pick `branch` only where the remote has no pull requests. From 0.5.0, where the section already holds a `start` row, raise its figure in the same edit by what the lane routine adds to every start: run `sh allostatik/scripts/check-entries.sh start` once both lane files are placed. The new figure is the count it prints plus 5,000, rounded up to a thousand, so the next entries have room. Then offer two more edits to Part 2, each shown first: a later session will not have this page. Under `## Handoff conventions`: "A lane's handoff is a file, `.handoff-<sitting>.md`, in the main checkout's root, never committed." Under `## Working notes`: the four answers below, word for word, and the three Cowork rules above where the user works in Cowork. *Check:* the three rows are in Part 2.
 
 **7. Commit, and close.** Make the two offers below first. Commit what steps 4 to 6 wrote, naming each path in `git add`. Run `ledger.sh STEP-DONE lanes-on`, and close as a session without lanes does. *Check:* after the close's push, `git cat-file -e origin/main:allostatik/scripts/lanes.sh` exits 0.
 
@@ -142,6 +142,8 @@ git -C .claude/worktrees/<sitting> push -u origin lane/session
 ```
 
 *Check:* the claim printed the session's folder, `.claude/worktrees/<sitting>`. In the main checkout `git status -sb` still reads `## main...origin/main`, and `sh allostatik/scripts/lanes.sh list` reads `session: held by <sitting>`.
+
+**The folder holds only committed files.** Copy in what the project needs and git ignores, such as `.env`, or install it again: in the main checkout, `git status --short --ignored` lists what the folder lacks. Every claim makes a new folder, so offer to write this project's own copy command into Part 2, under `## Working notes`.
 
 A claim run again there under that name is refused: the session that made it works in its folder, and any other claims a lane of its own.
 

@@ -143,7 +143,7 @@ git -C .claude/worktrees/<sitting> push -u origin lane/session
 
 *Check:* the claim printed the session's folder, `.claude/worktrees/<sitting>`. In the main checkout `git status -sb` still reads `## main...origin/main`, and `sh allostatik/scripts/lanes.sh list` reads `session: held by <sitting>`.
 
-**The folder holds committed files only.** Copy in what the project needs and git ignores, such as `.env`, or install it again: in the main checkout, `git status --short --ignored` lists what the folder lacks. Every claim makes a new folder, so offer to write this project's own copy command into Part 2, under `## Working notes`.
+**The folder holds only committed files.** Copy in what the project needs and git ignores, such as `.env`, or install it again: in the main checkout, `git status --short --ignored` lists what the folder lacks. Every claim makes a new folder, so offer to write this project's own copy command into Part 2, under `## Working notes`.
 
 A claim run again there under that name is refused: the session that made it works in its folder, and any other claims a lane of its own.
 

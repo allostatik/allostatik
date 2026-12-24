@@ -19,7 +19,7 @@ What changed in each release, written for the person deciding whether to do it n
 - The script checks the end of a session too: that its log entry is there, and that no earlier entry was changed by mistake.
 - A check where git stopped halfway now says it couldn't run. Some could still pass. And one odd character in your `CLAUDE.md`, left by an old editor say, no longer hides what comes after it or stops the start.
 - Your AI reads the new instructions a pull brings, not the ones it had loaded.
-- The start reads a little less.
+- The start and the close read a little less. Four passages are gone. Fresh sessions did as well without them, on Claude Opus 5.6 and Claude Sonnet 5.6 at medium effort.
 - A new project sets up without false alarms, and with room to grow.
 - Converting an older record also sees a log written as a list, sessions numbered `4.2`, and your own scripts that open the old files.
 - The list of lanes keeps a lane that was merged but never closed.

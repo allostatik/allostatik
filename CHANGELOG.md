@@ -2,24 +2,28 @@
 
 What changed in each release, written for the person deciding whether to do it now. Every entry has the same parts: what's new, why it's worth it, what it costs, and how to upgrade — either the prompt to paste to your AI, or a pointer to the entry that carries it. The routine your AI follows — and the fine print on what an upgrade can and can't touch — is `UPGRADING.md`.
 
-## 0.5.2 — 2026-12-24 — Faster start
+## 0.5.2 — 2026-12-24 — Context engineering
 
 **Tag:** `v0.5.2`
 
 **What's new**
 
-- **A long record no longer slows the start.** Building the list of your decisions and observations took longer with every session you had closed. On a project with about 2,000 small files of history it now takes a small part of the time.
+Context engineering is choosing what your AI reads, and when. Here is what this release did with it, and where your AI now asks first.
+
+- **Take sentences out and see.** Your AI reads a little less at the start and the close. We took a passage out, then watched whether fresh sessions still did as well. Six passages were tried this way in 160 sessions, on Claude Opus 5.6 and Claude Sonnet 5.6 at medium effort. Four are gone. Two stay, because sessions did worse without them.
+- **Move the "how to check by hand" text.** A script already runs three of the checks your AI makes when a session starts. Their long versions now sit in a file your AI opens only when one of them fails. That takes about 1,500 bytes off what every session reads at its start, some 3% for a new project.
+- **Read a list, not the entries, and build it fast.** Where your record is one file per entry, your AI already reads one line for each decision and observation. Building that list took longer with every session you had closed. On a record of 2,000 small files it went from about half a minute to a second or two.
+- **Let a script do the checking, at the end too.** One command now checks the end of a session: that its log entry is there, and that no earlier entry was changed by mistake. And a check where git stopped halfway now says it couldn't run. Before, some could still pass.
+- **Ask first.** Your AI now asks you in four places where it used to assume or stop. It asks for your files when it can't reach them, and if you pasted the tool's block into your project's instructions, the upgrade offers you the new one. It asks about an old name an upgrade finds in your own text, files a lane needs that git ignores, and a session that never closed. Each is in the list below.
+
+**Also fixed**
+
 - **A session that can't reach your files asks for them.** The block you paste into your project's instructions could lead your AI to take unreadable files for missing ones, and offer to set your project up again. If you pasted the old block, the upgrade offers you the new one.
 - **An upgrade looks for old names in your own files.** When a step moves or gets a new name, your AI shows you each line of yours that still uses the old one. You decide what to do with it.
 - **A folder of your own stays yours.** A project on the three older record files can keep a folder of its own named `decisions/`. It used to read as a conversion left half done, and stopped every session. A file in it named like one of the tool's own entries, as `s3-bucket-policy.md` is, still does.
 - **Lanes ask you first.** A lane's folder holds only committed files, so your AI now offers to copy in what your project needs and git ignores, such as `.env`. And where an old session never closed, turning lanes on asks you whether it is over. It used to stop for good.
-
-**Also fixed**
-
-- The script checks the end of a session too: that its log entry is there, and that no earlier entry was changed by mistake.
-- A check where git stopped halfway now says it couldn't run. Some could still pass. And one odd character in your `CLAUDE.md`, left by an old editor say, no longer hides what comes after it or stops the start.
+- One odd character in your `CLAUDE.md`, left by an old editor say, no longer hides what comes after it or stops the start.
 - Your AI reads the new instructions a pull brings, not the ones it had loaded.
-- The start and the close read a little less. Four passages are gone. Fresh sessions did as well without them, on Claude Opus 5.6 and Claude Sonnet 5.6 at medium effort.
 - A new project sets up without false alarms, and with room to grow.
 - Converting an older record also sees a log written as a list, sessions numbered `4.2`, and your own scripts that open the old files.
 - The list of lanes keeps a lane that was merged but never closed.
@@ -28,7 +32,7 @@ What changed in each release, written for the person deciding whether to do it n
 - A session that never closed gets its log entry only once you say it is over. An upgrade asks you about such sessions too.
 - The paste command for tools that can't read your files now brings two more files, the closing routine and the start's checks. It copies about two-thirds more. The upgrade offers you the lines for yours.
 
-**Why it's worth it.** The checks at the start are only worth having if you don't wait for them. They grew slower as a project grew, so the projects with the most to protect waited longest. And a check that stays quiet when git itself fails is worse than none: some could, and now say they couldn't run.
+**Why it's worth it.** Your AI rereads its instructions before every step, so each line costs something every time, and a long text hides the lines that count. This release cut only what a test showed it could, and 0.5.2 and 0.5.1 each did the right thing in 77 of 78 fresh sessions. The checks at the start are only worth having if you don't wait for them. They grew slower as a project grew, so the projects with the most to protect waited longest. And a check that stays quiet when git itself fails is worse than none: some could, and now say they couldn't run.
 
 **What it costs.** One upgrade run, and a short one from 0.5.1: no new file arrives, and nothing in your own files changes. One line of yours goes a little out of date: a note near the top of `allostatik/project-instructions.md` says the five drift-checks live in `allostatik/workflow.md`, and three of them are now written out in `allostatik/routines/stamps.md`. It still leads there, since `workflow.md` points at the new place; updating yours is up to you. If what a session reads at its start is past the figure your project records, or within 5,000 bytes of it, your AI offers a new figure, and that change is yours to make. Coming from 0.5.0 or earlier, the entries below apply too.
 

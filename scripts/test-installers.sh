@@ -1988,6 +1988,7 @@ grep -qF 'three firings across separate sessions is when to ask' "$BP/allostatik
 has "$(grep '^[*][*]Lock decisions' "$BP/$P1")" -F 'only once the user has seen its exact words, old beside new, and said yes' && ok "Part 1 changes no rule or instruction the user has not read" || bad "Part 1 lets a rule change unseen"
 ! grep -n 'without being shown to you first\|did not approve\|without your sign-off\|without sign-off\|you didn.t put there\|gated by your approval\|gates every write\|gating each write\|approve before anything' "$ROOT/README.md" "$ROOT/why.md" "$ROOT/concepts.md" "$ROOT/skills/allostatik-close/SKILL.md" "$BP/$P1" | grep -v 'no rule or instruction of yours changes\|No rule of yours is rewritten' \
   && ok "and no page promises that every write is shown first, which the close never did" || bad "a page still promises that every write is shown first"
+grep -qF 'Name with it each branch the close will push, the main one too: their yes to closing is the yes to those pushes.' "$BP/allostatik/routines/close.md" && ok "the close names each branch it will push when it asks whether to close" || bad "the close pushes branches it has not named"
 
 SUMMARY=yes
 say "passed: $PASS  failed: $FAIL"

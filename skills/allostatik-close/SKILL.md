@@ -40,8 +40,9 @@ happens, in the right order, without shortcuts.
 4. **Nothing derived this session may end up orphaned.** The debrief's last two
    questions catch content that was produced and referenced but never written
    into a canonical file. Name orphans; route each to the file that owns it.
-5. **The user gates every write.** Propose the updates per file; apply on
-   approval. If something can't be persisted this session (a re-paste the user
+5. **The user gates every rule.** Show the sentence each entry starts with, and
+   any change to a rule or an instruction, old beside new, and wait for the yes.
+   Write the rest, and name each file you wrote. If something can't be persisted this session (a re-paste the user
    must do), it goes at the top of the handoff as a "DO BEFORE THIS HANDOFF IS
    CONSUMED" item — never silently dropped.
 6. **Handoffs point, they don't restate.** The top mirrors the next open:
@@ -61,7 +62,7 @@ happens, in the right order, without shortcuts.
    second half. A session cannot observe that it is finished, and a request for a
    handoff is not that answer. If it is not ending, run nothing and write no
    handoff.
-3. Execute the close steps in the project's stated order, gating each write.
+3. Execute the close steps in the project's stated order, with rule 5's gate.
 4. Suggest a session name in close step 8's format — `s<N> <project>
    <description>`, description ~50 characters, leading with what distinguishes this
    session from its neighbours.

@@ -1985,6 +1985,9 @@ cap="$(grep '^[*][*]Capture as you go[.]' "$BP/$P1")"
 has "$cap" -F 'bring the user a lever' && has "$cap" -F 'only that yes makes the observation `promoted`' && ! has "$cap" -F 'once it recurs enough' && ok "Part 1 brings the user a fix at the third time, and promotes on their yes" || bad "Part 1 still lets a count promote an observation"
 grep -qF 'three firings across separate sessions is when to ask' "$BP/allostatik/observations/README.md" && grep -qF 'for the user'"'"'s yes (*Capture as you go*)' "$BP/allostatik/routines/close.md" && tr '\n' ' ' < "$ROOT/skills/allostatik-checkpoint/SKILL.md" | grep -q "promoted on the  *user's yes" \
   && ok "observations/README.md, the close and the checkpoint skill say the same" || bad "a page still lets a count promote an observation"
+has "$(grep '^[*][*]Lock decisions' "$BP/$P1")" -F 'only once the user has seen its exact words, old beside new, and said yes' && ok "Part 1 changes no rule or instruction the user has not read" || bad "Part 1 lets a rule change unseen"
+! grep -n 'without being shown to you first\|did not approve\|without your sign-off\|without sign-off\|you didn.t put there\|gated by your approval\|gates every write\|gating each write\|approve before anything' "$ROOT/README.md" "$ROOT/why.md" "$ROOT/concepts.md" "$ROOT/skills/allostatik-close/SKILL.md" "$BP/$P1" | grep -v 'no rule or instruction of yours changes\|No rule of yours is rewritten' \
+  && ok "and no page promises that every write is shown first, which the close never did" || bad "a page still promises that every write is shown first"
 
 SUMMARY=yes
 say "passed: $PASS  failed: $FAIL"

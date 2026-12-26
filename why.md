@@ -10,7 +10,7 @@ Allostatik is a foundational layer to support that relationship: a small set of 
 
 ## How it works
 
-Session rituals ensure the context persists throughout your project. Open, work, close: every session ends where the next one begins. The rhythm is MAPE-K (Monitor, Analyze, Plan, Execute, over a shared Knowledge base), a control loop from autonomic computing, run as ritual. The name reads out of that loop: allostat + I + K. The I is the interpretive human gate — observations get interpreted against current context, not just compared against fixed targets, and nothing executes without your sign-off. It is the one deliberate modification to standard MAPE-K, and it is what makes double-loop learning possible. The K is the Knowledge base: the files you own. Both letters were already in the written system before the name existed — they name what was there, not a story grafted on.
+Session rituals ensure the context persists throughout your project. Open, work, close: every session ends where the next one begins. The rhythm is MAPE-K (Monitor, Analyze, Plan, Execute, over a shared Knowledge base), a control loop from autonomic computing, run as ritual. The name reads out of that loop: allostat + I + K. The I is the interpretive human gate — observations get interpreted against current context, not just compared against fixed targets, and no session sets to work before you have agreed its goal. It is the one deliberate modification to standard MAPE-K, and it is what makes double-loop learning possible. The K is the Knowledge base: the files you own. Both letters were already in the written system before the name existed — they name what was there, not a story grafted on.
 
 ## What makes it different
 
@@ -24,7 +24,7 @@ Session rituals ensure the context persists throughout your project. Open, work,
 
 - **Surfaces are adapters.** Ports and adapters (hexagonal architecture) with your context as the core. The surface holds no logic; it just brings the files together. A new tool is one adapter, not a restart.
 
-- **The human stays in the loop, deliberately.** Involvement always sits on a spectrum, from approving every keystroke to signing off on the goal. Most setups leave the spot to chance. This one defines it: automate the mechanical, gate the meaningful. Nothing rewrites your files without sign-off.
+- **The human stays in the loop, deliberately.** Involvement always sits on a spectrum, from approving every keystroke to signing off on the goal. Most setups leave the spot to chance. This one defines it: automate the mechanical, gate the meaningful. No rule of yours is rewritten without sign-off.
 
 - **The setpoints evolve.** A thermostat corrects back to a fixed target. Allostatik is allostatic: the target itself can move. Stray from a principle once, and it corrects you back. Stray the same way repeatedly, and it asks whether the principle is still right. That's double-loop learning, with you as the gate. Configuration that matures instead of fossilizing.
 

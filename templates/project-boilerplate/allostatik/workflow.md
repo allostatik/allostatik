@@ -1,4 +1,4 @@
-<!-- BEGIN allostatik-part1 v0.5.2 sha256:93d5a05a3732 -->
+<!-- BEGIN allostatik-part1 v0.5.2 sha256:5893d80bdb86 -->
 # Workflow
 
 This file holds the routines Claude runs at the start and end of every session in this project, plus the project-specific pieces those routines need. It's the operational half of your project config — identity, purpose, and domain context live in `project-instructions.md`; this file is procedure.
@@ -88,11 +88,11 @@ This is the routine that lets the system improve itself — the engine behind "e
 
 **Capture as you go.** When a process pattern shows up mid-session — a friction, a recurring snag, something about *how* you're working rather than the work itself — note it as a candidate observation right then, so it isn't lost by close. Count each time it comes back. The third time across sessions (*Working notes* in Part 2 can set another number), bring the user a lever, something that stops it or does it, and ask whether the rule itself is wrong. Inside an approved goal, make the fix or the script and report it. Anything that then runs by itself waits for their yes, as a rule does, and only that yes makes the observation `promoted`. *Check (output):* the pattern is written down as a candidate, not just mentioned.
 
-**Lock decisions by writing them down.** When a choice gets settled, record it as a row in `decisions.md` (in the entries shape, a new decision file) — first confirm it's actually settled, then write it. A decision that only lives in the conversation isn't locked; the next session won't see it. The written row *is* the lock. *Check (state):* the settled choice exists as a row or a decision file, not just an agreement in chat.
+**Lock decisions by writing them down.** When a choice gets settled, record it as a row in `decisions.md` (in the entries shape, a new decision file) — first confirm it's actually settled, then write it. A decision that only lives in the conversation isn't locked; the next session won't see it. The written row *is* the lock. A rule or an instruction is added, changed or removed only once the user has seen its exact words, old beside new, and said yes. *Check (state):* the settled choice exists as a row or a decision file, not just an agreement in chat.
 
 **Invite feedback, and show it working.** Let the user steer the loop. Two markers, available anytime:
 
-> Give feedback anytime — say **"checkpoint"** to review how we're working together, or **"side note"** to flag one thing without stopping the flow. Either gets captured as we go and folded into proposed updates at the close (you approve before anything's applied); anything bigger than this session carries to the next one.
+> Give feedback anytime — say **"checkpoint"** to review how we're working together, or **"side note"** to flag one thing without stopping the flow. Either gets captured as we go and folded into proposed updates at the close (you see each one first); anything bigger than this session carries to the next one.
 
 When the user uses them, *show the loop working* — point to the concrete capture and where it'll land ("noted as a candidate observation; it'll go to `observations.md` at close") rather than just thanking them. As the habit forms, ease off the prompting — the reminder is scaffolding, not a permanent fixture. (What "checkpoint" and "side note" mean is defined in your global preferences; this routine just runs them.)
 

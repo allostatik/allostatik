@@ -4,7 +4,7 @@
 
 It exists only because you built it; your AI cannot accumulate it alone, which is why the gate sits on your side. Keep it living and it compounds — every session starts further along. Leave it alone and it resets: every new conversation, every context window, every surface. Or worse, not from zero but from a summary you never wrote.
 
-So you keep one shape from project to project, you work to a routine at each edge of a session, and nothing persists that you did not approve. Every session runs the same loop:
+So you keep one shape from project to project, you work to a routine at each edge of a session, and no rule changes without your yes. Every session runs the same loop:
 
 ```
 OPEN    load the files, drift-check every
@@ -48,7 +48,7 @@ Then ask it to **set up the files**, or to **migrate** if the project already kn
 
 ## The honest part
 
-Your AI does all of this, because you asked it to. The only real programs are the installer, which copies files into your project and exits, and the five small scripts it places, which your AI runs. The rest is instructions a language model follows, and it can be misread, skipped, or done badly. Every routine therefore ends in a check you can verify in seconds, and nothing reaches your files without being shown to you first.
+Your AI does all of this, because you asked it to. The only real programs are the installer, which copies files into your project and exits, and the five small scripts it places, which your AI runs. The rest is instructions a language model follows, and it can be misread, skipped, or done badly. Every routine therefore ends in a check you can verify in seconds, no rule or instruction of yours changes without being shown to you first, and the close tells you which files it wrote.
 
 Which is also why plain instructions are worth anything here. A deterministic tool does what it was built to do; you configure it. A non-deterministic one does what it is *shaped* to do — so shaping is the work, and it is yours, not a vendor's. As your AI takes on more of the producing, what deserves your attention moves up with it: from the output to the standards that shape it.
 

@@ -191,7 +191,7 @@ read -r n < "$BASE/n"; n=\$((n + 1)); echo \$n > "$BASE/n"
 exec "$REAL" "\$@"
 EOF
 chmod +x "$BASE/stop/git"
-for t in awk sed cat; do mkdir "$BASE/stop-$t"; sed "s#^exec .*#exec \"$(command -v $t)\" \"\$@\"#" "$BASE/stop/git" > "$BASE/stop-$t/$t"; chmod +x "$BASE/stop-$t/$t"; done
+for t in awk sed cat tr; do mkdir "$BASE/stop-$t"; sed "s#^exec .*#exec \"$(command -v $t)\" \"\$@\"#" "$BASE/stop/git" > "$BASE/stop-$t/$t"; chmod +x "$BASE/stop-$t/$t"; done
 # stops <case> <folder> <script and its arguments>: the healthy run must not exit 0, and nor may one with a git call failed.
 # TOOL names another tool to fail, and LAST=1 fails only its last call
 TOOL=git; LAST=''
@@ -224,6 +224,24 @@ git -C "$W" merge -q --allow-unrelated-histories FETCH_HEAD >/dev/null 2>&1; ech
 stops "a merge of two unrelated histories that lost a plan" "$W" allostatik/scripts/lanes.sh check hoe
 lane_project shed; echo '| First | Changed. |' > "$P/allostatik/decisions/s1-first.md"; git -C "$P" rm -q --cached allostatik/plan.md
 stops "written-once, an entry rewritten" "$P" allostatik/scripts/check-entries.sh written-once HEAD
+# A word taken out has a way through that check (0.6.0), so what stops partway along it may not open it wider.
+redact() { printf 'entry: allostatik/decisions/s1-first.md\nwhat: redacted\nsitting: s2\n' > "$P/allostatik/changes/$1-redacted.md"; }
+lane_project hut; echo '| First | A key, and why. |' > "$P/allostatik/decisions/s1-first.md"; redact s1; git -C "$P" add -A; git -C "$P" commit -qm key
+echo '| First | A [removed] and why. |' > "$P/allostatik/decisions/s1-first.md"
+for TOOL in git awk tr; do stops "written-once, a word out that only an older change file speaks of" "$P" allostatik/scripts/check-entries.sh written-once HEAD; done
+redact s2; ( cd "$P" && $SH allostatik/scripts/check-entries.sh written-once HEAD >/dev/null 2>&1 ); is "and with one of this session's it passes" "$?" 0
+echo '| First | A [removed] and how. |' > "$P/allostatik/decisions/s1-first.md"
+for TOOL in git awk tr; do stops "written-once, a word out and another reworded" "$P" allostatik/scripts/check-entries.sh written-once HEAD; done
+echo '| [removed] | A key, and why. |' > "$P/allostatik/decisions/s1-first.md"
+for TOOL in git awk sed tr; do stops "written-once, a word out of a title with no yes to it" "$P" allostatik/scripts/check-entries.sh written-once HEAD; done; TOOL=git
+# One question to git for each change file took half a minute for one changed entry, on a record of 1,900 of them.
+P=$BASE/long750; cp -R "$BASE/hut/allostatik/scripts" "$P/allostatik/"
+git -C "$P" init -q; git -C "$P" add -A; git -C "$P" commit -qm long
+for i in 1 2 3; do echo '| T | [removed] |' > "$P/allostatik/decisions/s$i-x.md"; done
+printf 'entry: allostatik/decisions/s1-x.md\nwhat: redacted\nsitting: s99\n' > "$P/allostatik/changes/s99-redacted.md"
+echo 0 > "$BASE/n"; got=$( cd "$P" && STOP_AT=0 PATH="$BASE/stop:$PATH" $SH allostatik/scripts/check-entries.sh written-once HEAD 2>&1 ); read -r calls < "$BASE/n"
+is "written-once on 750 change files, three entries changed: one passes, two are named, and git is asked $calls times, never once for each file" \
+  "$(printf '%s\n' "$got" | grep -c '^changed: ') $(printf '%s\n' "$got" | grep -c '^taken out of: ') $([ "$calls" -le 12 ] && echo few || echo "$calls calls")" "2 1 few"
 lane_project pond; git clone -q "$P.git" "$BASE/pond2" 2>/dev/null; echo b > "$BASE/pond2/b"; git -C "$BASE/pond2" add b; git -C "$BASE/pond2" commit -qm b
 git -C "$BASE/pond2" push -q origin main 2>/dev/null; git -C "$P" fetch -q
 stops "the clean start, on a branch behind its remote" "$P" allostatik/scripts/state-check.sh

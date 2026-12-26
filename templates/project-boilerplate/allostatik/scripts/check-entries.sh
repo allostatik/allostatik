@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-check-entries v0.5.2 sha256:ceb398151d4b
+# BEGIN allostatik-check-entries v0.5.2 sha256:ff760e4df850
 # check-entries.sh -- checks on a record kept as one file per entry (D367, D372, D373).
 # Run from the project root:  sh allostatik/scripts/check-entries.sh MODE [ARGS]
 #
@@ -20,10 +20,18 @@
 #   written-once COMMIT      Names every entry, change, log or conversion file that existed at
 #                            COMMIT and has since been changed or deleted. Why: each is written
 #                            once, and a correction is a new file, so two lanes never meet in one.
-#                            One change passes (0.6.0): whole words became [removed], nothing else in
-#                            the entry changed, and a new change file for it says "what: redacted",
-#                            since a password or a key may never be kept. The entry is still named,
-#                            on stderr, so a run that keeps only what failed shows it too.
+#                            One change passes (0.6.0), since a password or a key may never be kept:
+#                            whole words became [removed], one for each and on the same line, every
+#                            space and line ending stands as it was, and a change file written since
+#                            COMMIT says "what: redacted" and names the entry by its path from the
+#                            project root, "entry: allostatik/observations/s6-a-key.md". A word is what
+#                            stands between spaces, or between marks that hold one: quotes, backticks,
+#                            bold, brackets, = : / @ & and |. The lines of a change file that the index
+#                            reads may not change. Nor may what the index prints of an entry, but on the
+#                            user's yes: the change file's "approved" line, under the name of whoever
+#                            gave it and keyed to the new index line, so another change asks again. The
+#                            entry is still named, on stderr, so a run that keeps only what failed shows
+#                            it too, and a change refused beside a "redacted" change file says why.
 #   arrived COMMIT SITTING   Lists the entry, change and log files present now and absent at
 #                            COMMIT whose names do not start with "SITTING-": what other lanes
 #                            added. A lane reads this at its end check, after pulling its parent.
@@ -92,6 +100,9 @@
 # (s188). Shell and git only (D287).
 
 A=allostatik
+nl='
+'
+tab=$(printf '\t')
 FOLDERS="$A/decisions $A/observations $A/changes $A/log $A/record-conversion"
 echo() { printf '%s\n' "$*"; }   # sh's own turns a \n in a file's text into a new line, which would read as this script's
 g() { git --no-optional-locks -c safe.bareRepository=explicit "$@"; }   # never by the config of a repository committed as plain files (git 2.38 on; an older one ignores this)
@@ -136,19 +147,87 @@ shape() {
   exit $bad
 }
 
-taken_out() {   # COMMIT FILE: only whole words became [removed], and a redacted change file written since COMMIT names the entry
-  s=${2##*/}; s=${s%.md}; said=""
-  for c in "$A"/changes/*.md; do
-    [ -f "$c" ] && ! g cat-file -e "$1:./$c" 2>/dev/null || continue
-    awk -v s="$s" '{ sub(/\r$/, "") } $0 == "entry: " s { e = 1 } $0 == "what: redacted" { w = 1 } END { if (e && w) print "said" }' "$c" | grep -q said && said=1
-  done
-  [ -n "$said" ] || return 1
-  d=$(g diff --no-color --no-ext-diff --no-textconv --word-diff=porcelain --word-diff-regex='[^[:space:]]+' -U0 "$1" -- ":(top,literal)$2") || un_run "git could not compare $2 with $1"
-  printf '%s\n' "$d" | awk '
-    /^@@/ { on = 1; next }  !on || /^~$/ || /^ / { if (gone) bad = 1; next }
-    /^-/ { if (gone) bad = 1; gone = 1; next }
-    /^[+]/ { x = substr($0, 2); m = gsub(/[[]removed[]][.,;:!?)"`*]*( |$)/, "", x); if (!gone || !m || x != "") bad = 1; gone = 0; n++; next }
-    END { if (n && !bad && !gone) print "only" }' | grep -q only
+named_out() {   # COMMIT: the entries a "redacted" change file written since COMMIT names, a line each: PATH, a tab, what its "approved" line says
+  [ -d "$A/changes" ] || return 0
+  c=$(LC_ALL=C; export LC_ALL; find "$A/changes" -type f -name '*.md' -exec awk '
+    function out() { if (w == "redacted" && e != "" && f ~ /^[^\/]*\/changes\/[^\/[:cntrl:]]*$/) print f "\t" e "\t" a }
+    FNR == 1 { out(); e = w = a = ""; f = FILENAME }
+    { sub(/\r$/, "") }  /^entry: / { e = substr($0, 8) }  /^what: / { w = substr($0, 7) }  /^approved: / { a = substr($0, 11) }
+    END { out() }' {} +) || un_run "awk could not read the change files"
+  [ -n "$c" ] || return 0
+  # Which of these COMMIT held already is asked once. Asked of git for each change file, it took minutes on a long record.
+  { { g ls-tree -z --name-only "$1" -- "$A/changes/" && printf '!end\0'; } | tr '\0' '\n'; printf '%s\n' "$c"; } |
+    awk -F'\t' '!end { if ($0 == "!end") end = 1; else old[$0] = 1; next }  !($1 in old) { print $2 "\t" $3 }  END { if (!end) print "!died" }'
+}
+
+# Reads a file's diff, whole and in one hunk, and says "only" where whole words of it became [removed], one for each, and
+# nothing else changed. Else why, by line number and never by the word. KEYS is set for a change file.
+words_out() {   # [KEYS]. A NUL would end awk's line early, so it is made a byte no text holds
+  tr '\000' '\001' | awk '
+    function gone(o, n, further,   p, b, t, k) {   # n is o with one whole word or more become [removed]
+      p = index(n, OUT); if (!p) return further && o "" == n ""
+      b = substr(n, 1, p - 1); t = substr(n, p + length(OUT))
+      if (substr(o, 1, p - 1) "" != b "" || (further && b == "")) return 0
+      if (b !~ ("^" SOFT "*$") && b !~ (MARK SOFT "*$")) return 0            # it began at a mark, or began the run
+      if (t !~ ("^" SOFT "*$") && t !~ ("^" SOFT "*" MARK)) return 0         # and ended at one, or ended it
+      if (!index(t, OUT)) { k = length(o) - length(t) + 1; return k > p && substr(o, k) "" == t "" }
+      for (k = p + 1; k <= length(o); k++) if (gone(substr(o, k), t, 1)) return 1
+      return 0
+    }
+    function no(why) { if (bad == "") bad = why }
+    BEGIN { OUT = "[removed]"; SOFT = "[.,;:!?\047]"; MARK = "[]`\"*()[{}<>=|:/@&]" }
+    $0 == "!died" { died = 1 }
+    /\001/ { no("it holds a byte that is no text") }
+    !on { if (/^(old|new) mode /) no("its mode changed"); if (/^@@ /) on = 1; next }
+    /^@@ / { no("it is too long to compare") }
+    /^\\/ { if (side != "+") oe = 1; if (side != "-") ne = 1; next }
+    { side = substr($0, 1, 1); x = substr($0, 2) }
+    side != "+" { was[++lo] = x }
+    side != "-" { now[++ln] = x }
+    END {
+      if (died) { print "!died"; exit }
+      if (!on) no("git shows no text of it to compare")
+      if (lo != ln) no("a line was added, deleted, broken or joined")
+      if (oe != ne) no("the end of its last line changed")
+      for (i = 1; i <= ln && bad == ""; i++) {
+        a = was[i]; b = now[i]; if (a "" == b "") continue
+        if (KEYS && a ~ /^(entry|what|date|sitting|into): /) no("line " i " is one the index reads, so it stays as it was")
+        if (a ~ /\r$/ && b ~ /\r$/) { sub(/\r$/, "", a); sub(/\r$/, "", b) }
+        k = split(a, u, /[ \t]+/); m = split(b, v, /[ \t]+/)
+        gsub(/[^ \t]+/, "w", a); gsub(/[^ \t]+/, "w", b)
+        if (k == m && a "" != b "") no("the spaces on line " i " changed")
+        for (j = 1; j <= k && k == m; j++) if (u[j] "" != v[j] "") { if (gone(u[j] "", v[j] "", 0)) words++; else m = 0 }
+        if (k != m) no("on line " i " more changed than whole words, each leaving one [removed] in its place, with every space and line ending as it was. A word stands between spaces, or between quotes, backticks, bold, brackets, = : / @ & or |")
+      }
+      if (!words) no("no word of it was taken out")
+      print (bad == "") ? "only" : bad
+    }' KEYS="${1:-}" -
+}
+
+taken_out() {   # COMMIT PATH: exit 0 where nothing changed but words taken out, and the user's yes if one is needed; else 1, and why. Run in a $( )
+  case "$2" in *.md) ;; *) echo "only an entry's words come out, and this is none"; return 1 ;; esac
+  [ -f "$2" ] && [ ! -L "$2" ] || { echo "it is a link, not a file"; return 1; }
+  keys=""; case "$2" in "$A"/changes/*) keys=1 ;; esac
+  w=$({ g diff --no-color --no-ext-diff --no-textconv -U9999999 "$1" -- ":(literal)$2" || printf '\n!died\n'; } | words_out $keys)
+  case "$w" in only) ;; ''|'!died') un_run "git could not compare $2 with $1" ;; *) echo "$w"; return 1 ;; esac
+  case "$2" in "$A"/decisions/*|"$A"/observations/*) ;; *) return 0 ;; esac
+  # What every session reads of an entry is its line in the index, with any mark there that it no longer holds. So the
+  # index itself is built of this entry alone, as it was and as it is.
+  T=$(mktemp -d) || un_run "no temporary folder"
+  trap 'rm -rf "$T"' EXIT
+  e=${2#"$A"/}; mkdir -p "$T/old/${e%/*}" "$T/new/${e%/*}" && g show "$1:./$2" > "$T/old/$e" && cp "$2" "$T/new/$e" &&
+    was=$(sh "$A/scripts/build-index.sh" "$T/old") && is=$(sh "$A/scripts/build-index.sh" "$T/new") || un_run "the index line of $2 could not be built, as it was and as it is"
+  [ "$was" != "$is" ] || return 0
+  was=$(printf '%s\n' "$was" | sed -n '5,$p'); is=$(printf '%s\n' "$is" | sed -n '5,$p')
+  [ "$(printf '@@ @@\n-%s\n+%s\n' "$was" "$is" | words_out)" = only ] ||
+    { echo "its line in the index would change by more than words taken out, so a mark on it would go. It stays as it was"; return 1; }
+  k=$(printf '%s\n%s\n' "$2" "$is" | h12)
+  [ ${#k} -eq 12 ] || un_run "no sha256 tool to key the new index line of $2 with"
+  yes=$(printf '%s\n' "$SAID" | while IFS= read -r l; do case "$l" in ("$2$tab$k "*) printf '%s\n' "${l#"$2$tab$k "}" ;; esac; done |
+    sed -e '/^<[^<>:]*>[[:space:]]*: "/d' -e '/^[^:]*: "[[:space:]]*<[^<>]*>[[:space:]]*"[[:space:]]*$/d' | sed -n '/^[^:[:space:]][^:]*: ".*[^ ].*"[[:space:]]*$/{ p; q; }')
+  [ -z "$yes" ] || { echo "$yes"; return 0; }
+  echo "a word came out of its line in the index, which every session reads, so the user says whether that stands. The line would read: \"$is\". Show it to them. On their yes, add this line to the redacted change file, with their name and their words in place of the angle brackets: approved: $k <name>: \"<their words>\""
+  return 1
 }
 
 written_once() {
@@ -157,17 +236,32 @@ written_once() {
   ch=$(g -c core.quotePath=false diff --name-status --no-renames "$1" -- $FOLDERS) || un_run "git could not say what changed since $1"
   out=$(printf '%s\n' "$ch" | awk -F'\t' 'NF && $1 != "A" && $2 !~ /\/README\.md$/ { print $1 "\t" $2 }') || un_run "awk could not read what changed since $1"
   [ -z "$out" ] && exit 0
-  left=""
-  while IFS='	' read -r how f; do
-    if [ "$how" = M ] && taken_out "$1" "$f"; then echo "taken out of: $f, and a redacted change file says so" >&2
-    else left="$left$how	$f
-"; fi
-  done <<EOT
-$out
-EOT
+  SAID=$(named_out "$1") || exit 2
+  case "$SAID" in '!died'*) un_run "git could not list the change files at $1" ;; esac
+  top=""; [ -z "$SAID" ] || top=$(g rev-parse --show-prefix) || un_run "git could not say where this folder is in its repository"
+  left=""; why=""
+  IFS=$nl; set -f
+  for l in $out; do   # no here-document: one the shell could not write reads as nothing changed
+    unset IFS; set +f
+    f=${l#*"$tab"}; p=${f#"$top"}
+    case "$nl$SAID$nl$l" in
+      "$nl$nl"*) ;;   # none written since, so nothing is said to have been taken out
+      *"$nl$p$tab"*"${nl}M$tab"*)
+        w=$(taken_out "$1" "$p"); case $? in
+          0) echo "taken out of: $f, and a redacted change file says so${w:+. Its line in the index changed with it, approved by $w}" >&2; continue ;;
+          1) why="${why}not passed as a word taken out: $f: $w$nl" ;;
+          *) exit 2 ;;
+        esac ;;
+      *"$nl$p$tab"*) why="${why}not passed as a word taken out: $f: it is not there as a file$nl" ;;
+      *) why="${why}not passed as a word taken out: $f: no redacted change file written since names it. One names its entry by path, as entry: $p$nl" ;;
+    esac
+    left="$left$l$nl"
+  done
+  unset IFS; set +f
   [ -n "$left" ] || exit 0
   printf '%s' "$left" | awk -F'\t' '{ print ($1 == "D" ? "deleted: " : "changed: ") $2 }'
   echo "written once: these existed at $1 and have since changed; a correction is a new file"
+  printf '%s' "$why"
   exit 1
 }
 

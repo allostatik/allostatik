@@ -793,9 +793,42 @@ class MoreOfTheSteps(Lanes):
         a = self.claimed("a", "alpha", "alpha-1")
         self.commit_file(a, "allostatik/decisions/s1-first.md", "| First | A [removed] written before any lane. |\n")
         self.refused(self.lanes(a, "check", "alpha"), "changed: allostatik/decisions/s1-first.md")
-        self.commit_file(a, "allostatik/changes/alpha-1-s1-first-redacted.md",
-                         "entry: s1-first\nwhat: redacted\ndate: 2026-12-06\nsitting: alpha-1\ndetail: a password\n")
+        self.redacted(a, "alpha-1", "allostatik/decisions/s1-first.md")
         self.assertIn("taken out of: allostatik/decisions/s1-first.md", self.ok(self.lanes(a, "check", "alpha")))
+
+    def test_a_password_in_a_title_comes_out_on_the_users_yes_and_the_lane_ends(self):
+        # Every session reads a title, so the check asks before one changes. A lane whose check never passed could not
+        # end, and the project that took the password out would be the one stopped.
+        first = "allostatik/decisions/s1-first.md"
+        a = self.claimed("a", "alpha", "alpha-1")
+        b = self.claimed("b", "beta", "beta-1")
+        self.commit_file(a, first, "| [removed] | A decision written before any lane. |\n")
+        self.redacted(a, "alpha-1", first)
+        out = self.refused(self.end(a, "alpha", "alpha-1"), "changed: " + first, 'The line would read: "s1-first · [removed]"')
+        line = re.search(r'approved: ([0-9a-f]{12}) <name>: "<their words>"', out)
+        self.assertTrue(line, out)
+        self.redacted(a, "alpha-1", first, line.group(0))        # the line as it was shown is no one's yes
+        self.refused(self.lanes(a, "check", "alpha"), "changed: " + first)
+        self.redacted(a, "alpha-1", first, 'approved: %s Owner: "yes, take it out"' % line.group(1))
+        out = self.ok(self.lanes(a, "check", "alpha"))
+        self.assertIn('approved by Owner: "yes, take it out"', out)   # what is put down as theirs is shown to them
+        self.ok(self.end(a, "alpha", "alpha-1"))
+        self.push(a, "alpha")
+        self.merge_pr("alpha")
+        code, index = run(self.owner, [SH, "allostatik/scripts/build-index.sh"])
+        self.assertIn("s1-first · [removed]\n", index)
+        self.pull_parent(b)                                      # a lane that was open meanwhile takes it in, and ends too
+        self.ok(self.end(b, "beta", "beta-1"))
+        self.push(b, "beta")
+        self.merge_pr("beta")
+        c = self.claimed("c", "alpha", "alpha-2")                # the yes was to that line: the next change to it asks again
+        self.commit_file(c, first, "| [removed] | A [removed] written before any lane. |\n")
+        self.refused(self.lanes(c, "check", "alpha"), "changed: " + first)
+
+    def redacted(self, cwd, sitting, entry, more=""):
+        """A change file that says a word came out of ENTRY, named by its path."""
+        self.commit_file(cwd, "allostatik/changes/%s-redacted.md" % sitting,
+                         "entry: %s\nwhat: redacted\ndate: 2026-12-06\nsitting: %s\ndetail: a password\n%s\n" % (entry, sitting, more))
 
 
 class EndListAndASquashMerge(Lanes):

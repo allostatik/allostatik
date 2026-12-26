@@ -1942,7 +1942,8 @@ printf '| Upgrade-kept customization (region routine-core, v%s→v%s, s2) | the 
 has "$(grep '^10[.] ' "$BP/allostatik/routines/upgrade-contract.md")" -F '`routine-core`, the core'"'"'s page, is not one of the seven' && ok "contract rule 10 keeps the page out of the unit that applies whole or not at all" || bad "contract rule 10 reads as if a no to the page stopped the upgrade"
 
 # Case 45 (0.6.0): what may never be kept. An entry is written once, and a password that got into one has to come out all
-# the same. So one change passes the check and no other: whole words became [removed], and a new change file says so.
+# the same. So one change passes the check and no other: whole words became [removed], one for each, and a new change file names
+# the entry by its path and says so. What every session reads of an entry, its line in the index, changes on the user's yes.
 say ""
 say "case 45: a password comes out of an entry, and nothing else does (0.6.0)"
 NK="$(sed -n 's/^[*][*]Never kept, in either shape:[*][*] //p' "$BP/$P1")"
@@ -1952,30 +1953,86 @@ for f in decisions observations; do
 done
 grep -q '^- `redacted` says' "$BP/allostatik/changes/README.md" && ok "changes/README.md says what a redacted change file is" || bad "changes/README.md does not name the kind of change a redaction is"
 J="$WORK/redact"; rm -rf "$J"; mkdir -p "$J/sub"; cp -R "$WORK/green-sh/." "$J/sub/"
-OB="$J/sub/allostatik/observations/s1-a-key.md"; DE="$J/sub/allostatik/decisions/s1-b.md"; CH="$J/sub/allostatik/changes"
-printf 'The deploy key is `key-abc123`, and the login is hunter2.\n\nThe build uses it.\n' > "$OB"
-printf '| Which key | uses key-abc123 | it works |\n' > "$DE"; printf 'entry: s1-a-key\nwhat: fired\ndate: 2026-01-01\nsitting: s1\ndetail: key-abc123 again\n' > "$CH/s1-a-key-fired.md"
+AL="$J/sub/allostatik"; OB="$AL/observations/s1-a-key.md"; DE="$AL/decisions/s1-b.md"; CH="$AL/changes"; ob=allostatik/observations/s1-a-key.md
+printf 'The build logs in with a key of its own.\n\nThe deploy key is `key-abc123`, and the login is hunter2.\n\n    put   by  hand\n\nTOKEN=key-abc123 "key-abc123" '"'key-abc123'"' **key-abc123** [the page](https://x.test/?key=key-abc123&p=1) (key-abc123)\nnever deploy on Friday.\n' > "$OB"
+cp "$OB" "$AL/decisions/s1-a-key.md"   # a twin: one name in two folders
+printf '| Which key | uses key-abc123 | it works |\n' > "$DE"; printf '| The key is key-abc123 | one each | shared |\n' > "$AL/decisions/s1-title.md"
+printf '| Beds | one each |key-abc123|\n' > "$AL/decisions/s1-tight.md"; printf '| Old way | by hand hunter2 [SUPERSEDED s0] | so it was |\n' > "$AL/decisions/001-old.md"
+printf 'entry: s1-b\nwhat: superseded\ndate: 2026-01-01\nsitting: s1\ndetail: key-abc123 again\n' > "$CH/s1-b-superseded.md"; printf 'Logged in with hunter2.\n\nNext: x' > "$AL/log/s1-outcomes.md"
 ( cd "$J" && git init -q && git config user.email t@example.com && git config user.name t && git add -A && git commit -qm base )
-red() { printf 'entry: %s\nwhat: redacted\ndate: 2026-01-02\nsitting: s2\ndetail: a key for the build service\n' "$1" > "$CH/s2-$1-redacted.md"; }
+red() { printf 'entry: %s\nwhat: redacted\ndate: 2026-01-02\nsitting: s2\ndetail: a key for the build service\n%s\n' "$1" "${2:-}" > "$CH/${3:-s2-redacted}.md"; }
 swap() { sed -i.bak "$2" "$1" && rm -f "$1.bak"; }
 once() {   # CASE WANT PATTERN: what written-once does with the tree as it is, which is put back afterwards
   rc=0; out="$( cd "$J/sub" && sh allostatik/scripts/check-entries.sh written-once HEAD 2>&1 )" || rc=$?
   [ "$rc" -eq "$2" ] && has "$out" "$3" && ok "$1" || bad "$1 (exit $rc, wanted $2): $out"
   ( cd "$J" && git checkout -q -- . && git clean -fdq )
 }
-swap "$OB" 's/`key-abc123`,/[removed],/; s/hunter2[.]/[removed]./'; red s1-a-key; once "two words out, and a change file that says so: passes, and the entry is still named" 0 '^taken out of: sub/allostatik/observations/s1-a-key.md, and a redacted change file says so$'
-swap "$DE" 's/key-abc123/[removed]/'; red s1-b; once "the same in a decision's row" 0 '^taken out of: sub/allostatik/decisions/s1-b.md'
-swap "$CH/s1-a-key-fired.md" 's/key-abc123/[removed]/'; red s1-a-key-fired; once "and in an older change file" 0 '^taken out of: sub/allostatik/changes/s1-a-key-fired.md'
-swap "$OB" 's/`key-abc123`,/[removed],/'; once "a word out with no change file fails" 1 '^changed: sub/allostatik/observations/s1-a-key.md'
-swap "$OB" 's/`key-abc123`,/[removed],/; s/uses/used/'; red s1-a-key; once "a word reworded beside it fails" 1 '^changed: '
-swap "$OB" 's/`key-abc123`,/[removed] and more/'; red s1-a-key; once "words put in with it fail" 1 '^changed: '
-swap "$OB" '3d'; red s1-a-key; once "a line deleted, and called a redaction, fails" 1 '^changed: '
-swap "$OB" '1s/deploy //; 1s/$/ [removed]/'; red s1-a-key; once "and a word gone in one place with [removed] put in further on" 1 '^changed: '
-rm "$OB"; red s1-a-key; once "so does the entry deleted whole" 1 '^deleted: '
-swap "$DE" 's/key-abc123/[removed]/'; red s1-a-key; once "a change file for another entry covers nothing" 1 '^changed: sub/allostatik/decisions/s1-b.md'
-swap "$OB" 's/`key-abc123`,/[removed],/'; red s1-a-key; ( cd "$J" && git add -A && git commit -qm red )
-swap "$OB" 's/uses/[removed]/'; once "nor does one an earlier session wrote" 1 '^changed: '
+KEY='s/`key-abc123`,/[removed],/'
+swap "$OB" "$KEY; s/hunter2[.]/[removed]./"; red $ob; once "two words out, and a change file that says so: passes, and the entry is still named" 0 '^taken out of: sub/allostatik/observations/s1-a-key.md, and a redacted change file says so$'
+swap "$DE" 's/key-abc123/[removed]/'; red allostatik/decisions/s1-b.md; once "the same in a decision's row" 0 '^taken out of: sub/allostatik/decisions/s1-b.md'
+swap "$CH/s1-b-superseded.md" 's/key-abc123/[removed]/'; red allostatik/changes/s1-b-superseded.md; once "in an older change file" 0 '^taken out of: sub/allostatik/changes/s1-b-superseded.md'
+swap "$AL/log/s1-outcomes.md" 's/hunter2/[removed]/'; red allostatik/log/s1-outcomes.md; once "and in a log entry" 0 '^taken out of: sub/allostatik/log/s1-outcomes.md'
+while IFS='~' read -r label prog; do   # where a password really stands: the marks round it stay
+  swap "$OB" "$prog"; red $ob; once "$label" 0 '^taken out of: '
+done <<EOT
+in backticks~s/\`key-abc123\`/\`[removed]\`/
+after NAME=~s/TOKEN=key-abc123/TOKEN=[removed]/
+in double quotes~s/"key-abc123"/"[removed]"/
+in single quotes~s/'key-abc123'/'[removed]'/
+in bold~s/[*][*]key-abc123[*][*]/**[removed]**/
+in a link~s/key=key-abc123/key=[removed]/
+in brackets~s/(key-abc123)/([removed])/
+and every one of them at once~s/key-abc123/[removed]/g; s/hunter2/[removed]/
+EOT
+swap "$AL/decisions/s1-tight.md" 's/key-abc123/[removed]/'; red allostatik/decisions/s1-tight.md; once "in a table cell with no spaces" 0 '^taken out of: '
+swap "$OB" "$KEY"; once "a word out with no change file fails" 1 '^changed: sub/allostatik/observations/s1-a-key.md'
+swap "$OB" "$KEY"; red s1-a-key; once "nor does a change file cover an entry it names without its folder, and the check says how to name it" 1 'names its entry by path, as entry: allostatik/observations/s1-a-key.md$'
+swap "$OB" "$KEY"; swap "$AL/decisions/s1-a-key.md" "$KEY"; red $ob; once "nor its twin in another folder" 1 '^changed: sub/allostatik/decisions/s1-a-key.md'
+while IFS='~' read -r label why prog; do   # each beside a real removal, or in its place
+  swap "$OB" "$prog"; red $ob; once "$label fails" 1 "$why"
+done <<EOT
+a word reworded beside it~on line 8 more changed~$KEY; s/Friday/Monday/
+words put in with it~on line 3 more changed~s/\`key-abc123\`,/[removed] and more/
+a word gone in one place with [removed] put in further on~on line 3 more changed~s/deploy //; s/hunter2[.]/hunter2. [removed]/
+four words for one [removed]~on line 8 more changed~s/never deploy on Friday/[removed]/
+one word for two~on line 3 more changed~s/\`key-abc123\`/[removed][removed]/
+part of a word~on line 3 more changed~s/\`key-abc123\`/\`key-[removed]\`/
+another spelling of the mark~on line 3 more changed~s/\`key-abc123\`/\`[REMOVED]\`/
+a line deleted beside it~a line was added, deleted, broken or joined~$KEY; 8d
+a blank line gone~a line was added, deleted, broken or joined~$KEY; 2d
+less indentation~the spaces on line 5 changed~$KEY; s/^    put/  put/
+spaces inside a line~the spaces on line 5 changed~$KEY; s/put   by/put by/
+a space at each line's end~on line 1 more changed~$KEY; s/\$/ /
+EOT
+awk -v q='`' '{ sub(q "key-abc123" q, "[removed]") } $0 ~ /and the login/ { sub(/ and the login/, "\nand the login") } { print }' "$OB" > "$J/t" && mv "$J/t" "$OB"; red $ob; once "a line broken in two fails" 1 'a line was added, deleted, broken or joined'
+swap "$OB" "$KEY"; awk '{ printf "%s\r\n", $0 }' "$OB" > "$J/t" && mv "$J/t" "$OB"; red $ob; once "every line ending turned to CRLF fails" 1 'on line 1 more changed'
+swap "$OB" "$KEY"; printf '%s' "$(cat "$OB")" > "$J/t" && mv "$J/t" "$OB"; red $ob; once "the last line's end dropped fails" 1 'the end of its last line changed'
+swap "$OB" "$KEY"; chmod +x "$OB"; red $ob; once "the file made executable fails" 1 'its mode changed'
+for k in 's/superseded/[removed]/' 's/^entry: s1-b/entry: [removed]/' 's/2026-01-01/[removed]/' 's/^what:/[removed]/'; do
+  swap "$CH/s1-b-superseded.md" "$k"; red allostatik/changes/s1-b-superseded.md; once "a line of a change file that the index reads stays: $k" 1 'is one the index reads, so it stays as it was'
+done
+swap "$AL/decisions/001-old.md" 's/.SUPERSEDED s0./[removed] [removed]/'; red allostatik/decisions/001-old.md; once "and so does a converted entry's own mark, with no yes to be had" 1 'so a mark on it would go. It stays as it was$'
+swap "$AL/decisions/001-old.md" 's/hunter2/[removed]/'; red allostatik/decisions/001-old.md; once "beside which a password comes out" 0 '^taken out of: '
+rm "$OB"; red $ob; once "the entry deleted whole fails" 1 '^deleted: '
+swap "$OB" "$KEY"; red $ob; mv "$OB" "$AL/observations/s1-new-name.md"; once "and renamed" 1 '^deleted: '
+ti=allostatik/decisions/s1-title.md; TI="$J/sub/$ti"
+swap "$OB" 's/^The build logs/The [removed] logs/'; red $ob; once "a word out of the sentence the index prints waits for the user" 1 'The line would read: "s1-a-key · The \[removed\] logs in with a key of its own."'
+swap "$TI" 's/key-abc123/[removed]/'; red $ti; once "and one out of a decision's title" 1 'The line would read: "s1-title · The key is \[removed\]"'
+k="$(printf '%s' "$out" | sed -n 's/.*approved: \([0-9a-f]\{12\}\) <name>.*/\1/p')"
+while IFS='~' read -r label want yes; do
+  swap "$TI" 's/key-abc123/[removed]/'; red $ti "$yes"; once "$label" "$want" 's1-title'
+done <<EOT
+the line it prints, copied as it stands, is no one's yes~1~approved: $k <name>: "<their words>"
+nor is one with no words~1~approved: $k Ada: ""
+nor one with no name~1~approved: $k : "yes"
+nor one with another key~1~approved: 0123456789ab Ada: "yes"
+EOT
+swap "$TI" 's/key-abc123/[removed]/'; red $ti "approved: $k Ada: \"yes, take it out\""; once "their name and words are, and are shown to them" 0 'approved by Ada: "yes, take it out"$'
+swap "$TI" 's/key-abc123/[removed]/; s/The key/[removed] key/'; red $ti "approved: $k Ada: \"yes, take it out\""; once "for that line and no other" 1 '^changed: sub/allostatik/decisions/s1-title.md'
+swap "$OB" "$KEY"; red $ob "" s2-earlier; ( cd "$J" && git add -A && git commit -qm red )
+swap "$OB" 's/hunter2[.]/[removed]./'; once "a change file an earlier session wrote covers nothing" 1 '^changed: '
 has "$( cd "$J/sub" && sh allostatik/scripts/build-index.sh )" 'redacted' && bad "the index shows a redaction as a status" || ok "the index reads a redaction as no status of the entry"
+has "$(grep '^- `redacted` says' "$BP/allostatik/changes/README.md")" -F 'Here `entry` is the entry'"'"'s path' && ok "changes/README.md says how a redacted change file names its entry" || bad "changes/README.md does not say that a redacted change file names its entry by path"
 
 # Case 46 (0.6.0): whose word makes a rule. A count alone used to promote an observation, and a decision written down
 # could change a rule the user had not read. Now the third time brings a fix to look at, and a rule's words are seen first.

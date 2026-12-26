@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-check-entries v0.5.2 sha256:22d137b900ee
+# BEGIN allostatik-check-entries v0.5.2 sha256:ceb398151d4b
 # check-entries.sh -- checks on a record kept as one file per entry (D367, D372, D373).
 # Run from the project root:  sh allostatik/scripts/check-entries.sh MODE [ARGS]
 #
@@ -20,6 +20,10 @@
 #   written-once COMMIT      Names every entry, change, log or conversion file that existed at
 #                            COMMIT and has since been changed or deleted. Why: each is written
 #                            once, and a correction is a new file, so two lanes never meet in one.
+#                            One change passes (0.6.0): whole words became [removed], nothing else in
+#                            the entry changed, and a new change file for it says "what: redacted",
+#                            since a password or a key may never be kept. The entry is still named,
+#                            on stderr, so a run that keeps only what failed shows it too.
 #   arrived COMMIT SITTING   Lists the entry, change and log files present now and absent at
 #                            COMMIT whose names do not start with "SITTING-": what other lanes
 #                            added. A lane reads this at its end check, after pulling its parent.
@@ -132,13 +136,37 @@ shape() {
   exit $bad
 }
 
+taken_out() {   # COMMIT FILE: only whole words became [removed], and a redacted change file written since COMMIT names the entry
+  s=${2##*/}; s=${s%.md}; said=""
+  for c in "$A"/changes/*.md; do
+    [ -f "$c" ] && ! g cat-file -e "$1:./$c" 2>/dev/null || continue
+    awk -v s="$s" '{ sub(/\r$/, "") } $0 == "entry: " s { e = 1 } $0 == "what: redacted" { w = 1 } END { if (e && w) print "said" }' "$c" | grep -q said && said=1
+  done
+  [ -n "$said" ] || return 1
+  d=$(g diff --no-color --no-ext-diff --no-textconv --word-diff=porcelain --word-diff-regex='[^[:space:]]+' -U0 "$1" -- ":(top,literal)$2") || un_run "git could not compare $2 with $1"
+  printf '%s\n' "$d" | awk '
+    /^@@/ { on = 1; next }  !on || /^~$/ || /^ / { if (gone) bad = 1; next }
+    /^-/ { if (gone) bad = 1; gone = 1; next }
+    /^[+]/ { x = substr($0, 2); m = gsub(/[[]removed[]][.,;:!?)"`*]*( |$)/, "", x); if (!gone || !m || x != "") bad = 1; gone = 0; n++; next }
+    END { if (n && !bad && !gone) print "only" }' | grep -q only
+}
+
 written_once() {
   [ -n "${1:-}" ] || usage
   g rev-parse -q --verify "$1^{commit}" >/dev/null || { echo "not a commit: $1" >&2; exit 2; }
   ch=$(g -c core.quotePath=false diff --name-status --no-renames "$1" -- $FOLDERS) || un_run "git could not say what changed since $1"
   out=$(printf '%s\n' "$ch" | awk -F'\t' 'NF && $1 != "A" && $2 !~ /\/README\.md$/ { print $1 "\t" $2 }') || un_run "awk could not read what changed since $1"
   [ -z "$out" ] && exit 0
-  printf '%s\n' "$out" | awk -F'\t' '{ print ($1 == "D" ? "deleted: " : "changed: ") $2 }'
+  left=""
+  while IFS='	' read -r how f; do
+    if [ "$how" = M ] && taken_out "$1" "$f"; then echo "taken out of: $f, and a redacted change file says so" >&2
+    else left="$left$how	$f
+"; fi
+  done <<EOT
+$out
+EOT
+  [ -n "$left" ] || exit 0
+  printf '%s' "$left" | awk -F'\t' '{ print ($1 == "D" ? "deleted: " : "changed: ") $2 }'
   echo "written once: these existed at $1 and have since changed; a correction is a new file"
   exit 1
 }

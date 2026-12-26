@@ -1940,6 +1940,42 @@ printf '| Upgrade-kept customization (region routine-core, v%s→v%s, s2) | the 
 ( cd "$J" && sh allostatik/scripts/check-entries.sh stamps ) >/dev/null 2>&1 && python3 "$SR" --project "$J" >/dev/null 2>&1 && ok "and passes both once a row records it" || bad "a recorded rewording of the page still fails"
 has "$(grep '^10[.] ' "$BP/allostatik/routines/upgrade-contract.md")" -F '`routine-core`, the core'"'"'s page, is not one of the seven' && ok "contract rule 10 keeps the page out of the unit that applies whole or not at all" || bad "contract rule 10 reads as if a no to the page stopped the upgrade"
 
+# Case 45 (0.6.0): what may never be kept. An entry is written once, and a password that got into one has to come out all
+# the same. So one change passes the check and no other: whole words became [removed], and a new change file says so.
+say ""
+say "case 45: a password comes out of an entry, and nothing else does (0.6.0)"
+NK="$(sed -n 's/^[*][*]Never kept, in either shape:[*][*] //p' "$BP/$P1")"
+[ -n "$NK" ] && grep -qF "*Never kept:* $NK" "$BP/$CO" && ok "Part 1's rule and the core page's are the same, word for word" || bad "Part 1 and the core page say what is never kept in two ways, or one does not say it"
+for f in decisions observations; do
+  grep -qF '(*Never kept*, in `allostatik/workflow.md`)' "$BP/allostatik/$f/README.md" && ok "$f/README.md names the one exception to written once" || bad "$f/README.md says an entry is never changed, with no exception"
+done
+grep -q '^- `redacted` says' "$BP/allostatik/changes/README.md" && ok "changes/README.md says what a redacted change file is" || bad "changes/README.md does not name the kind of change a redaction is"
+J="$WORK/redact"; rm -rf "$J"; mkdir -p "$J/sub"; cp -R "$WORK/green-sh/." "$J/sub/"
+OB="$J/sub/allostatik/observations/s1-a-key.md"; DE="$J/sub/allostatik/decisions/s1-b.md"; CH="$J/sub/allostatik/changes"
+printf 'The deploy key is `key-abc123`, and the login is hunter2.\n\nThe build uses it.\n' > "$OB"
+printf '| Which key | uses key-abc123 | it works |\n' > "$DE"; printf 'entry: s1-a-key\nwhat: fired\ndate: 2026-01-01\nsitting: s1\ndetail: key-abc123 again\n' > "$CH/s1-a-key-fired.md"
+( cd "$J" && git init -q && git config user.email t@example.com && git config user.name t && git add -A && git commit -qm base )
+red() { printf 'entry: %s\nwhat: redacted\ndate: 2026-01-02\nsitting: s2\ndetail: a key for the build service\n' "$1" > "$CH/s2-$1-redacted.md"; }
+swap() { sed -i.bak "$2" "$1" && rm -f "$1.bak"; }
+once() {   # CASE WANT PATTERN: what written-once does with the tree as it is, which is put back afterwards
+  rc=0; out="$( cd "$J/sub" && sh allostatik/scripts/check-entries.sh written-once HEAD 2>&1 )" || rc=$?
+  [ "$rc" -eq "$2" ] && has "$out" "$3" && ok "$1" || bad "$1 (exit $rc, wanted $2): $out"
+  ( cd "$J" && git checkout -q -- . && git clean -fdq )
+}
+swap "$OB" 's/`key-abc123`,/[removed],/; s/hunter2[.]/[removed]./'; red s1-a-key; once "two words out, and a change file that says so: passes, and the entry is still named" 0 '^taken out of: sub/allostatik/observations/s1-a-key.md, and a redacted change file says so$'
+swap "$DE" 's/key-abc123/[removed]/'; red s1-b; once "the same in a decision's row" 0 '^taken out of: sub/allostatik/decisions/s1-b.md'
+swap "$CH/s1-a-key-fired.md" 's/key-abc123/[removed]/'; red s1-a-key-fired; once "and in an older change file" 0 '^taken out of: sub/allostatik/changes/s1-a-key-fired.md'
+swap "$OB" 's/`key-abc123`,/[removed],/'; once "a word out with no change file fails" 1 '^changed: sub/allostatik/observations/s1-a-key.md'
+swap "$OB" 's/`key-abc123`,/[removed],/; s/uses/used/'; red s1-a-key; once "a word reworded beside it fails" 1 '^changed: '
+swap "$OB" 's/`key-abc123`,/[removed] and more/'; red s1-a-key; once "words put in with it fail" 1 '^changed: '
+swap "$OB" '3d'; red s1-a-key; once "a line deleted, and called a redaction, fails" 1 '^changed: '
+swap "$OB" '1s/deploy //; 1s/$/ [removed]/'; red s1-a-key; once "and a word gone in one place with [removed] put in further on" 1 '^changed: '
+rm "$OB"; red s1-a-key; once "so does the entry deleted whole" 1 '^deleted: '
+swap "$DE" 's/key-abc123/[removed]/'; red s1-a-key; once "a change file for another entry covers nothing" 1 '^changed: sub/allostatik/decisions/s1-b.md'
+swap "$OB" 's/`key-abc123`,/[removed],/'; red s1-a-key; ( cd "$J" && git add -A && git commit -qm red )
+swap "$OB" 's/uses/[removed]/'; once "nor does one an earlier session wrote" 1 '^changed: '
+has "$( cd "$J/sub" && sh allostatik/scripts/build-index.sh )" 'redacted' && bad "the index shows a redaction as a status" || ok "the index reads a redaction as no status of the entry"
+
 SUMMARY=yes
 say "passed: $PASS  failed: $FAIL"
 [ "$FAIL" -eq 0 ]

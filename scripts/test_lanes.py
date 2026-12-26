@@ -789,6 +789,14 @@ class MoreOfTheSteps(Lanes):
         heads = [l for l in out.splitlines() if l.startswith("written once:")]
         self.assertEqual(len(heads), 1, out)
 
+    def test_check_passes_a_word_taken_out_of_an_entry_and_names_the_entry(self):
+        a = self.claimed("a", "alpha", "alpha-1")
+        self.commit_file(a, "allostatik/decisions/s1-first.md", "| First | A [removed] written before any lane. |\n")
+        self.refused(self.lanes(a, "check", "alpha"), "changed: allostatik/decisions/s1-first.md")
+        self.commit_file(a, "allostatik/changes/alpha-1-s1-first-redacted.md",
+                         "entry: s1-first\nwhat: redacted\ndate: 2026-12-06\nsitting: alpha-1\ndetail: a password\n")
+        self.assertIn("taken out of: allostatik/decisions/s1-first.md", self.ok(self.lanes(a, "check", "alpha")))
+
 
 class EndListAndASquashMerge(Lanes):
     def test_list_shows_an_owed_merge_until_the_next_claim(self):

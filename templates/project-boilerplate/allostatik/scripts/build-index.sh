@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-build-index v0.5.2 sha256:dd6b5642c431
+# BEGIN allostatik-build-index v0.5.2 sha256:f62b71ffcdec
 # build-index.sh -- the record's index, built at the start of every session and never saved (D374).
 #
 # Why built and not saved: when every entry is its own file, a saved index goes stale the
@@ -271,7 +271,7 @@ function take(   u) {
     }
     return
   }
-  if (w ~ /^(amended|superseded|retired|corrected)$/) return   # a flag on the entry line itself, not a status (s150)
+  if (w ~ /^(amended|superseded|retired|corrected|redacted)$/) return   # a flag on the entry line itself, not a status; redacted is neither
   if (!(e in top) || d > top[e]) { top[e] = d; st[e] = w; into[e] = i; also[e] = "" }
   else if (d == top[e] && w != st[e] && index(" " also[e] " ", " " w " ") == 0) also[e] = also[e] " " w
 }

@@ -1,4 +1,4 @@
-<!-- BEGIN allostatik-part1 v0.5.2 sha256:4cd0edadf896 -->
+<!-- BEGIN allostatik-part1 v0.5.2 sha256:5a5ff676ad68 -->
 # Workflow
 
 This file holds the routines Claude runs at the start and end of every session in this project, plus the project-specific pieces those routines need. It's the operational half of your project config — identity, purpose, and domain context live in `project-instructions.md`; this file is procedure.
@@ -34,6 +34,8 @@ A project keeps its record (decisions, observations and the session log) in one 
 - **Writing.** Nothing is appended or edited. A new decision, observation or session entry is a new file whose name starts with its sitting (`s148-…`, `s148-outcomes`). A correction is a new entry that names the one it corrects, and a `corrected` change file on the old one, naming the new one in `into`, so the old entry's index line is flagged. Anything that happens to an existing entry (an amendment, a status, a firing, a check that held) is a change file in `changes/`, with its `sitting`. An entry is cited by its file name.
 - **Reading.** The record index is built at the open and never saved: `sh allostatik/scripts/build-index.sh` (open step 4, state (d)).
 - **Checking.** The freshness check is `check-entries.sh fresh` and the stamp check is `check-entries.sh stamps` (drift-check 4 and 5). The open runs `check-entries.sh shape` before it builds the index (open step 3). Before it writes `CLOSED`, the close runs `sh allostatik/scripts/session-check.sh close` (close step 4): `shape` again, this session's log entry, and `written-once`, which names any entry or change file from before the session that has since changed. Written once means a fix is a new file. With lanes on: `lanes.sh check` runs `shape` and `written-once`, from where the sitting's last `claimed` line was written.
+
+**Never kept, in either shape:** passwords, secret keys, and people's private details that the work does not need. One that gets in is taken out of the file, even from an entry written once, and the note of it never says what it was. Tell the user at once: a password that got in is changed and a key replaced, since git keeps the old copy.
 
 ## Session open
 

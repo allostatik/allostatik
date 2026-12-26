@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-session-check v0.5.2 sha256:c457bf08909d
+# BEGIN allostatik-session-check v0.5.2 sha256:05ec1e72b21c
 # session-check.sh -- the open's and the close's mechanical checks, run as one, so their output
 # stays out of the session's context unless one fails. Run from the project root:
 #
@@ -110,7 +110,7 @@ rule() {
     fresh) echo "the record holds the last session: once the user says the session it names is over, its skipped close is backfilled, and committed, before new work, unless that session is this one, picked up again (routines/stamps.md, drift-check 4)" ;;
     stamps) echo "every stamped region is as shipped or its change is recorded; a fork is repaired by the upgrade routine's walk, never re-stamped by hand (workflow.md Part 1, drift-check 5; read $A/routines/stamps.md)" ;;
     parks) echo "a park holds only the upgrade's parked files, each marked as data, only while its upgrade is in flight and no later session has opened, and nothing under knowledge/docs/ is an instruction file a surface loads on its own (workflow.md Part 1, drift-check 5; read $A/routines/stamps.md)" ;;
-    written-once) echo "an entry is written once: one that has changed is put back as it was, and the change is written as a new file (workflow.md Part 1, The record's two shapes)" ;;
+    written-once) echo "an entry is written once: one that has changed is put back as it was, and the change is written as a new file. Only a password, a key or a private detail that the work does not need stays out: put [removed] in place of each word that held it, change nothing else, and add a change file for that entry with what: redacted (workflow.md Part 1, The record's two shapes)" ;;
     lane-check) echo "a lane ends only when its end check passes, run in the sitting's own folder after pulling its parent (workflow-lanes.md, The lane close)" ;;
     entry) echo "a session's close writes its log entry before it ends (routines/close.md, step 2)" ;;
     form) echo "a ledger or lane file line has one of the fixed forms, with the clock and the commit read by ledger.sh, never typed (routines/upgrade-contract.md, rule 8)" ;;
@@ -484,7 +484,7 @@ c_written_once() {   # COMMIT, the one the session started from, or nothing wher
   fi
   out=$(sh "$S/check-entries.sh" written-once "$1" 2>&1)
   case $? in
-    0) ! git_died "$out" || { report CANNOT written-once "$out"; return; } ;;
+    0) ! git_died "$out" || { report CANNOT written-once "$out"; return; }; [ -z "$out" ] || info "$out" ;;
     1) report FAIL written-once "$out"; return ;;
     *) report CANNOT written-once "$out"; return ;;
   esac
@@ -496,6 +496,7 @@ c_written_once() {   # COMMIT, the one the session started from, or nothing wher
     1) SEEN=", and the one entry at $1 has not changed" ;;
     *) SEEN=", and none of the $n entries at $1 has changed" ;;
   esac
+  [ -z "$out" ] || SEEN=", and of the entries at $1 nothing changed but what was taken out, named above"
   listed=$({ g ls-files -z -v -c -o --exclude-standard -- $RECORD 2>&1 || printf '\0!failed\0'; } | tr '\0' '\n')
   case "$NL$listed$NL" in *"$NL!failed$NL"*) report CANNOT written-once "git did not list the record's files: $(printf '%s\n' "$listed" | grep -v '^!failed$')"; return ;; esac
   hid=$(printf '%s\n' "$listed" | grep -E '^[Sa-z] .*\.md$' | sed 's/^..//' | while IFS= read -r e; do [ ! -f "$e" ] || printf '%s\n' "$e"; done)

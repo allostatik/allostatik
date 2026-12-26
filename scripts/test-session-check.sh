@@ -375,6 +375,12 @@ git -C "$P" checkout -q -- allostatik/decisions/s0-old.md; echo 'old' > "$P/allo
 printf 'OPENED s1 2026-01-01 10:00 %s\n' "$c" > "$P/allostatik/session-ledger.md"; echo 'fixed' >> "$P/allostatik/decisions/s0-café.md"; run close
 expect "and is named as it is written, accents and all" 1 '^FAIL written-once:' 'changed: allostatik/decisions/s0-café.md'
 git -C "$P" checkout -q -- allostatik/decisions
+printf 'the login is hunter2, for the build\n' > "$P/allostatik/decisions/s0-login.md"; settle "$P"; c=$(cd "$P" && git rev-parse --short HEAD)
+printf 'OPENED s1 2026-01-01 10:00 %s\n' "$c" > "$P/allostatik/session-ledger.md"; echo 'the login is [removed], for the build' > "$P/allostatik/decisions/s0-login.md"; run close
+expect "a password taken out with nothing to say so fails it, and the rule says what to write" 1 '^FAIL written-once:.*what: redacted' 'changed: allostatik/decisions/s0-login.md'
+printf 'entry: s0-login\nwhat: redacted\ndate: 2026-01-01\nsitting: s1\ndetail: a login\n' > "$P/allostatik/changes/s1-login-redacted.md"; run close "$c"
+expect "with its change file it passes, names the entry, and does not say that nothing changed" 0 '^  taken out of: allostatik/decisions/s0-login.md' "^close checks: OK; s1: its log entry is written, and of the entries at $c nothing changed but what was taken out, named above\$"
+rm "$P/allostatik/changes/s1-login-redacted.md"; git -C "$P" checkout -q -- allostatik/decisions
 printf 'OPENED s1 2026-01-01 10:00\n' > "$P/allostatik/session-ledger.md"; git -C "$P" checkout -q -- allostatik/decisions/s0-old.md; run close
 expect "an OPENED line with no commit cannot be checked: exit 2" 2 '^CANNOT CHECK written-once:'
 run close "$c"

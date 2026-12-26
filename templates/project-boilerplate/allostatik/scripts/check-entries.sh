@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-check-entries v0.5.2 sha256:ff760e4df850
+# BEGIN allostatik-check-entries v0.5.2 sha256:ddeb204a1793
 # check-entries.sh -- checks on a record kept as one file per entry (D367, D372, D373).
 # Run from the project root:  sh allostatik/scripts/check-entries.sh MODE [ARGS]
 #
@@ -150,7 +150,7 @@ shape() {
 named_out() {   # COMMIT: the entries a "redacted" change file written since COMMIT names, a line each: PATH, a tab, what its "approved" line says
   [ -d "$A/changes" ] || return 0
   c=$(LC_ALL=C; export LC_ALL; find "$A/changes" -type f -name '*.md' -exec awk '
-    function out() { if (w == "redacted" && e != "" && f ~ /^[^\/]*\/changes\/[^\/[:cntrl:]]*$/) print f "\t" e "\t" a }
+    function out() { if (w == "redacted" && e !~ /^$|\t/ && f ~ /^[^\/]*\/changes\/[^\/[:cntrl:]]*$/) print f "\t" e "\t" a }
     FNR == 1 { out(); e = w = a = ""; f = FILENAME }
     { sub(/\r$/, "") }  /^entry: / { e = substr($0, 8) }  /^what: / { w = substr($0, 7) }  /^approved: / { a = substr($0, 11) }
     END { out() }' {} +) || un_run "awk could not read the change files"

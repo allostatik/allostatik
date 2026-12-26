@@ -2027,6 +2027,7 @@ nor is one with no words~1~approved: $k Ada: ""
 nor one with no name~1~approved: $k : "yes"
 nor one with another key~1~approved: 0123456789ab Ada: "yes"
 EOT
+swap "$TI" 's/key-abc123/[removed]/'; red "$ti$(printf '\t')$k Ada: \"yes, take it out\""; once "nor one that stands on the entry line" 1 's1-title'
 swap "$TI" 's/key-abc123/[removed]/'; red $ti "approved: $k Ada: \"yes, take it out\""; once "their name and words are, and are shown to them" 0 'approved by Ada: "yes, take it out"$'
 swap "$TI" 's/key-abc123/[removed]/; s/The key/[removed] key/'; red $ti "approved: $k Ada: \"yes, take it out\""; once "for that line and no other" 1 '^changed: sub/allostatik/decisions/s1-title.md'
 swap "$OB" "$KEY"; red $ob "" s2-earlier; ( cd "$J" && git add -A && git commit -qm red )

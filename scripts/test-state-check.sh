@@ -82,7 +82,11 @@ mk unpushed; P=$BASE/unpushed/proj; ( cd "$P" && echo b >> a.txt && git commit -
 expect "an unpushed commit: the branch is not at the push URL as the same object" "$P" 1 '^DIRTY .*not at .*remote.git as the same object: main'
 
 mk untagged; P=$BASE/untagged/proj; ( cd "$P" && git tag -a v2 -m v2 )
-expect "an unpushed tag" "$P" 1 '^DIRTY .*as the same object: v2'
+expect "a tag the remote does not have is named, never judged: pushing one is the user's yes (0.6.0)" "$P" 0 '^OK .*tags not at .*remote.git: v2$'
+( cd "$P" && git tag -a v3 -m v3 && echo b >> a.txt && git commit -q -am more )
+expect "beside a commit that is not pushed, which still is judged" "$P" 1 '^DIRTY .*not at .*remote.git as the same object: main; tags not at .*remote.git: v2, v3$'
+( cd "$P" && git push -q origin main v2 v3 2>/dev/null && git tag -f v2 >/dev/null 2>&1 )
+expect "and one that differs from the remote's still is, too" "$P" 1 '^DIRTY .*as the same object: v2$'
 
 mk detached; P=$BASE/detached/proj; ( cd "$P" && git checkout -q --detach )
 expect "a detached HEAD" "$P" 1 '^DIRTY .*HEAD is detached'
@@ -122,7 +126,7 @@ expect "F5: a stash ref with no reflog" "$P" 1 '^DIRTY .*a stash ref exists'
 
 mk f7; P=$BASE/f7/proj; git init -q --bare "$BASE/f7/elsewhere.git"
 ( cd "$P" && git remote set-url --push origin "$BASE/f7/elsewhere.git" )
-expect "F7: the push URL differs from the fetch URL, and is empty" "$P" 1 '^DIRTY .*not at .*elsewhere.git as the same object: main, v1'
+expect "F7: the push URL differs from the fetch URL, and is empty" "$P" 1 '^DIRTY .*not at .*elsewhere.git as the same object: main; tags not at .*elsewhere.git: v1$'
 
 mk f8; P=$BASE/f8/proj; ( cd "$P" && git remote set-url --push origin "$BASE/f8/no-such-repo.git" )
 expect "F8: a dead push URL is BLOCKED (exit 128), never dirty" "$P" 2 '^BLOCKED .*could not read: ls-remote .*no-such-repo.git: exit 128'
@@ -134,7 +138,7 @@ expect "F10 / B3-1: two remotes; the declared name is one of them" "$P" 0 '^OK  
 
 mk b11; P=$BASE/b11/proj; git init -q --bare "$BASE/b11/second.git"
 ( cd "$P" && git remote set-url --push origin "$BASE/b11/remote.git" && git remote set-url --add --push origin "$BASE/b11/second.git" )
-expect "B1-1: two push URLs; the second lacks every ref" "$P" 1 '^DIRTY .*not at .*second.git as the same object: main, v1'
+expect "B1-1: two push URLs; the second lacks every ref" "$P" 1 '^DIRTY .*not at .*second.git as the same object: main; tags not at .*second.git: v1$'
 ( cd "$P" && git push -q "$BASE/b11/second.git" main v1 2>/dev/null )
 expect "B1-1: both push URLs populated" "$P" 0 '^OK      '
 

@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-state-check v0.5.2 sha256:32c58b276735
+# BEGIN allostatik-state-check v0.5.2 sha256:6d4cfee31a2d
 # state-check.sh — ask git whether every repository this project lists is as a session
 # should find it. Part 1's open (Start clean) and close (commit, push, confirm) run it, and
 # so does the upgrade routine before it writes anything. It reads; it never writes.
@@ -51,11 +51,12 @@
 # and so is every branch not on the remote, whatever its name. Every worktree is still read for
 # uncommitted paths and half-done operations.
 # The remote is asked itself — `ls-remote` at every URL a push would reach — so a stale
-# `origin/*` cannot pass, and every local branch and tag must be there as the same object.
+# `origin/*` cannot pass, and every local branch must be there as the same object.
 # A branch that is only behind is named as behind: with the remote's commit already fetched,
 # it holds nothing the remote lacks. It is DIRTY when the checking folder is on it, since a
 # pull is owed, and printed, never judged, when it is unused here (s164). A tag is never
-# behind: one that differs from the remote's has moved, and is DIRTY.
+# behind: one that differs from the remote's has moved, and is DIRTY. One the remote does not have
+# is printed, never judged, since pushing a tag can publish a release and waits for the user (0.6.0).
 # The repositories are read at the same time, and their lines come in the table's order: most of
 # the wait is for the remotes, and one after another it was half of a clean start (s188). Run from
 # a terminal, where git may stop to ask for a passphrase, they are read one at a time as before.
@@ -336,7 +337,7 @@ check_repo() {
     *) blocked_add "HEAD: exit $head_rc${head_err:+ ($head_err)}" ;;
   esac
 
-  # every local branch and tag, wherever a push would put it, as the same object
+  # every local branch, wherever a push would put it, as the same object, and every tag that is there too
   if [ -n "$name" ]; then
     if run push-urls remote get-url --push --all "$name"; then
       cp "$tmp/out" "$tmp/urls"
@@ -348,9 +349,12 @@ check_repo() {
           if run "ls-remote $su" ls-remote --heads --tags "$url"; then
             missing=$(awk -v R="$tmp/out" '
               FILENAME == R { if ($2 !~ /\^\{\}$/) have[$2] = $1; next }
-              have[$2] != $1 { print $2 }' "$tmp/out" "$tmp/local")
-            left=''; behind=''
+              { new = !($2 in have) }
+              have[$2] != $1 { print (new && $2 ~ /^refs\/tags\// ? "+" : "") $2 }' "$tmp/out" "$tmp/local")
+            left=''; behind=''; tags=''
             for ref in $missing; do
+              case $ref in +*) tags="$tags${ref#+refs/tags/}
+"; continue ;; esac   # a tag the remote does not have: named, never judged
               # only behind: a branch whose remote commit is here (the last fetch) and holds this one.
               # A tag is never read so: one that differs from the remote's has moved, and is named below
               ro=''; case $ref in refs/heads/*) ro=$(awk -v R="$ref" '$2 == R { print $1 }' "$tmp/out") ;; esac
@@ -370,6 +374,7 @@ check_repo() {
               else left="$left$ref
 "; fi
             done
+            [ -n "$tags" ] && note_add "tags not at $su: $(printf '%s' "$tags" | commas)"
             [ -n "$behind" ] && dirty_add "behind $su: $(printf '%s' "$behind" | commas)"
             [ -n "$left" ] && dirty_add "not at $su as the same object: $(printf '%s' "$left" | sed 's#^refs/[^/]*/##' | commas)"
           fi

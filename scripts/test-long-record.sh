@@ -250,7 +250,7 @@ esac
 exec "$REAL" "\$@"
 EOF
 chmod +x "$BASE/slow/git"
-lane_project one; O=$P; lane_project two; git -C "$P" tag late
+lane_project one; O=$P; lane_project two; git -C "$P" branch late
 printf '# W\n\n## Repositories\n\n| Repository | Storage |\n|---|---|\n| `%s` | `remote origin` |\n| `%s` | `remote origin` |\n| `%s` | `remote origin` |\n' "$BASE/none" "$O" "$P" > "$O/allostatik/workflow.md"
 git -C "$O" add -A; git -C "$O" commit -qm rows; git -C "$O" push -q origin main 2>/dev/null
 out=$( cd "$O" && PATH="$BASE/slow:$PATH" $SH allostatik/scripts/state-check.sh 2>&1 </dev/null ); c=$?

@@ -947,7 +947,8 @@ for needle, why in (("status --porcelain --untracked-files=normal --ignore-submo
     if needle not in sc:
         bad.append("state-check.sh does not carry %s" % why)
 for needle, why in (("started this session clean", "that the open's clean start is what makes the commit the session's"),
-                    ("push every branch and tag", "that every branch and tag is pushed, not the current branch only"),
+                    ("push every branch. ", "that every branch is pushed, not the current one only"),
+                    ("A tag is pushed only on the user's yes to that tag", "that a tag waits for the user's yes, since pushing one can publish"),
                     ("sh allostatik/scripts/state-check.sh", "that the close asks git the way the open did"),
                     ("exit 128", "that a blocked push is decided by exit status")):
     if needle not in close6:

@@ -132,7 +132,8 @@ def build():
     # confused the record's own owner within 30 seconds of first reading it.
     L.append("\n## Observations\n")
     L.append("*`Promoted` and `Candidates` are both observations; the split is maturity, not\n"
-             "kind. Promotion means three or more firings across separate sessions.*\n")
+             "kind. Promotion means the user said yes to what an observation became, a rule or\n"
+             "a fix; three firings across separate sessions is when to ask.*\n")
     started, sec, buf, secs = False, None, [], []
     for ln, l in rows(os.path.join(A, "observations.md")):
         l = l.rstrip("\n")

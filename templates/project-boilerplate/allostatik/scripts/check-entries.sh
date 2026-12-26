@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-check-entries v0.5.2 sha256:f95312739f1f
+# BEGIN allostatik-check-entries v0.5.2 sha256:22d137b900ee
 # check-entries.sh -- checks on a record kept as one file per entry (D367, D372, D373).
 # Run from the project root:  sh allostatik/scripts/check-entries.sh MODE [ARGS]
 #
@@ -50,13 +50,15 @@
 #                            whole. Exits 2, un-runnable rather than passed or failed, when all
 #                            it found is that no sha256 tool gives a hash (s152, s187). It checks its own region too, but an edited
 #                            copy can report anything about itself, so Part 1 states a command that
-#                            hashes this script's region without it. The regions are fifteen, and
+#                            hashes this script's region without it. The regions are sixteen, and
 #                            two more where lanes are on: workflow-lanes.md and scripts/lanes.sh.
-#                            Seven of the fifteen are the routine files under routines/ (0.5.0),
+#                            Seven of the sixteen are the routine files under routines/ (0.5.0), and an
+#                            eighth is the core's page beside them, routines/core.md (0.6.0),
 #                            each its whole file, as the lane routine is. A routine file or a script
 #                            that Part 1 names and the project lacks fails (s187), and an install
 #                            from before the release that adds it has a Part 1 that does not name it.
-#                            state-check.sh alone may be absent: a project may decline it.
+#                            state-check.sh and routines/core.md alone may be absent: a project may
+#                            decline either.
 #                            Lanes are on where the project holds lanes.sh, and with lanes off the
 #                            two are not read. A project that holds one of those two files without
 #                            the other fails this check.
@@ -257,8 +259,8 @@ stamps() {
          "state-check $A/scripts/state-check.sh sh" "build-index $A/scripts/build-index.sh sh" \
          "check-entries $A/scripts/check-entries.sh sh" "session-check $A/scripts/session-check.sh sh" \
          "ledger $A/scripts/ledger.sh sh"
-  for r in about close files-shape first-run offer-lanes stamps upgrade-contract; do
-    set -- "$@" "routine-$r $A/routines/$r.md html"   # the routine files, each its whole file (0.5.0)
+  for r in about close core files-shape first-run offer-lanes stamps upgrade-contract; do
+    set -- "$@" "routine-$r $A/routines/$r.md html"   # the routine files, each its whole file (0.5.0), and the core's page (0.6.0)
   done
   # The two lane files are regions only where lanes are on, and lanes are on where the project
   # holds lanes.sh. Both come and go together, so a project that holds one of those two files
@@ -271,8 +273,10 @@ stamps() {
   for spec in "$@"; do
     set -- $spec; name=$1; file=$2; style=$3
     case "$name" in claude-md|agents-md) tag="allostatik" ;; *) tag="allostatik-$name" ;; esac
-    if [ ! -f "$file" ]; then                      # a fence may be absent, and so may state-check.sh, which a project may decline
-      case "$name" in routine-*|build-index|check-entries|session-check|ledger)   # absent before the release that adds it; missing once Part 1 points at it
+    if [ ! -f "$file" ]; then                      # a fence may be absent, and so may state-check.sh and the core's page, which a project may decline
+      case "$name" in
+      routine-core) continue ;;
+      routine-*|build-index|check-entries|session-check|ledger)   # absent before the release that adds it; missing once Part 1 points at it
         awk '/^<!-- BEGIN allostatik-part1/ { f = 1 } /^<!-- END allostatik-part1/ { f = 0 } f' "$A/workflow.md" 2>/dev/null |
           grep -qF "$file" || continue              # Part 1's own text, never a note in Part 2
         echo "region $name ($file): Part 1 points at this file, and it is missing"; bad=1; continue ;;

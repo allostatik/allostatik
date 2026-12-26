@@ -91,6 +91,7 @@ const CORE_FILES = [
   'workflow.md',
   'routines/about.md',
   'routines/close.md',
+  'routines/core.md',
   'routines/files-shape.md',
   'routines/first-run.md',
   'routines/offer-lanes.md',

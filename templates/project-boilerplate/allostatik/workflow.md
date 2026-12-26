@@ -1,9 +1,11 @@
-<!-- BEGIN allostatik-part1 v0.5.2 sha256:a2846bc6e347 -->
+<!-- BEGIN allostatik-part1 v0.5.2 sha256:4cd0edadf896 -->
 # Workflow
 
 This file holds the routines Claude runs at the start and end of every session in this project, plus the project-specific pieces those routines need. It's the operational half of your project config — identity, purpose, and domain context live in `project-instructions.md`; this file is procedure.
 
 Before you change, skip or turn off anything in Part 1 or its routine files, or when the user asks why these routines are shaped as they are or how their firing is guarded, read `allostatik/routines/about.md`.
+
+Where the project has the core's page, `allostatik/routines/core.md`, read it when a rule is to be written, changed or cut, when something has gone wrong again, when you cannot tell whether to act or to ask, before you ask the user for a yes to something hard to undo, or when a figure, a version or a copy of other text goes into an instruction or a knowledge page.
 
 **How each routine works.** Every routine below has a cheap built-in check — a fast way to confirm it did its job. If a check fails, Claude follows the same pattern every time: **halt, surface what failed, and ask** before continuing. The checks fall into five kinds:
 

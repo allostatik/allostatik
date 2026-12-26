@@ -333,9 +333,10 @@ else
 fi
 cls="$(python3 "$SR" --classify "$WORK/green-sh" --root "$ROOT" 2>&1 || true)"
 n_cur="$(printf '%s' "$cls" | grep -c ' CURRENT ' || true)"
-# Fifteen: the six, the seven routine files from 0.5.0, and session-check and ledger from 0.5.1. A fresh
-# install has lanes off, and the two lane files are parts only where lanes are on. Case 28 reads the seventeen.
-[ "$n_cur" -eq 15 ] && ok "fresh install classifies CURRENT on all 15 regions" || { bad "fresh install classification ($n_cur/15 CURRENT)"; printf '%s\n' "$cls"; }
+# Sixteen: the six, the seven routine files from 0.5.0, session-check and ledger from 0.5.1, and the core's page
+# from 0.6.0. A fresh install has lanes off, and the two lane files are parts only where lanes are on. Case 28
+# reads the eighteen.
+[ "$n_cur" -eq 16 ] && ok "fresh install classifies CURRENT on all 16 regions" || { bad "fresh install classification ($n_cur/16 CURRENT)"; printf '%s\n' "$cls"; }
 
 # --- Case 12: CHANGELOG lockstep — the head entry is the package version and names its tag
 # (the release ritual's step 3; without this the #288 shape returns: an expected step misfiled).
@@ -1225,8 +1226,8 @@ L8="$WORK/lanes-on"; rm -rf "$L8"; mkdir -p "$L8"; cp -R "$BP/." "$L8/"
 lanes_over "$L8" && ok "templates/lanes, laid over the boilerplate, gives a project both lane files" || bad "templates/lanes does not hold both lane files at their paths in a project"
 cls="$(python3 "$SR" --classify "$L8" --root "$ROOT" 2>&1)" && rc=0 || rc=$?
 n_cur="$(grep -c ' CURRENT ' <<<"$cls" || true)"
-# Seventeen from 0.5.1: the fifteen every project has, the seven routine files among them, and the two lane files.
-[ "$rc" -eq 0 ] && [ "$n_cur" -eq 17 ] && ok "a project with lanes on classifies CURRENT on all 17 parts" || { bad "lanes-on classification ($n_cur/17 CURRENT, exit $rc)"; printf '%s\n' "$cls"; }
+# Eighteen from 0.6.0: the sixteen a fresh install has, the routine files and the core's page among them, and the two lane files.
+[ "$rc" -eq 0 ] && [ "$n_cur" -eq 18 ] && ok "a project with lanes on classifies CURRENT on all 18 parts" || { bad "lanes-on classification ($n_cur/18 CURRENT, exit $rc)"; printf '%s\n' "$cls"; }
 out="$(python3 "$SR" --project "$L8" 2>&1)" && rc=0 || rc=$?
 for r in "lanes-routine ($LRs)" "lanes ($LSs)"; do
   [ "$rc" -eq 0 ] && has "$out" -F "$r: body hashes to its stamp" && ok "--project verifies the stamp of $r" || bad "--project does not verify the stamp of $r (exit $rc)"
@@ -1243,7 +1244,7 @@ for gone in "$LRs" "$LSs"; do
     && ok "--classify halts (exit 1) with a 'lane files FAULT' row: $here without $gone" \
     || { bad "--classify on $here without $gone: exit $rc, or no FAULT row naming both files"; printf '%s\n' "$cls"; }
   n_cur="$(grep -c ' CURRENT ' <<<"$cls" || true)"
-  [ "$n_cur" -eq 15 ] && ! has "$cls" '^  lanes' && ok "--classify reads the fifteen and neither lane file: $here without $gone" || bad "--classify classified a lane file on the fault ($n_cur CURRENT rows)"
+  [ "$n_cur" -eq 16 ] && ! has "$cls" '^  lanes' && ok "--classify reads the sixteen and neither lane file: $here without $gone" || bad "--classify classified a lane file on the fault ($n_cur CURRENT rows)"
   out="$(python3 "$SR" --project "$J" 2>&1)" && rc=0 || rc=$?
   [ "$rc" -ne 0 ] && has "$out" -F "lane files: $msg" && ok "--project fails and names it: $here without $gone" || bad "--project on $here without $gone: exit $rc, or the fault is not named"
   out="$( cd "$J" && sh allostatik/scripts/check-entries.sh stamps 2>&1 )" && rc=0 || rc=$?
@@ -1572,7 +1573,7 @@ say "case 38: routine files read at their moment, and the start's ratchet (0.5.0
 pts="$(grep -o 'allostatik/routines/[a-z-]*\.md' "$WF" | sort -u || true)"
 n_pts="$(grep -c . <<<"$pts" || true)"
 miss=""; for f in $pts; do [ -f "$BP/$f" ] || miss="$miss $f"; done
-[ "$n_pts" -eq 7 ] && [ -z "$miss" ] && ok "Part 1 points at seven routine files, and each is in the template" || bad "Part 1 points at $n_pts routine file(s); missing from the template:$miss"
+[ "$n_pts" -eq 8 ] && [ -z "$miss" ] && ok "Part 1 points at seven routine files and the core's page, and each is in the template" || bad "Part 1 points at $n_pts file(s) in routines/; missing from the template:$miss"
 extra=""; for f in "$RT"/*.md; do grep -qF "allostatik/routines/${f##*/}" "$WF" || extra="$extra ${f##*/}"; done
 [ -z "$extra" ] && ok "every routine file in the template is one Part 1 points at" || bad "routine file(s) no pointer in Part 1 names:$extra"
 for f in CLAUDE.md AGENTS.md; do
@@ -1583,7 +1584,7 @@ for f in CLAUDE.md AGENTS.md; do
 done
 for k in sh npm pip; do
   same=yes; for f in "$RT"/*.md; do cmp -s "$f" "$WORK/green-$k/allostatik/routines/${f##*/}" || same=no; done
-  [ "$same" = yes ] && ok "$k install places the seven routine files byte-identical to the template" || bad "$k install's routine files differ from the template"
+  [ "$same" = yes ] && ok "$k install places the routine files and the core's page byte-identical to the template" || bad "$k install's routine files differ from the template"
 done
 P="$WORK/routines-stamps"; rm -rf "$P"; cp -R "$WORK/green-sh" "$P"
 rc=0; out="$(cd "$P" && sh allostatik/scripts/check-entries.sh stamps 2>&1)" || rc=$?
@@ -1913,6 +1914,31 @@ has "$(dc 4)" -F 'moment to offer lanes' && ok "the words that offer lanes stay 
 J="$WORK/pick3"; rm -rf "$J"; mkdir -p "$J"; cp -R "$BP/." "$J/"; git -C "$J" init -q
 awk '/^[*][*]Part 2 / { exit } 1' "$BP/$P1" > "$J/$P1"; printf '# x\n' > "$J/allostatik/decisions-and-observations-index.md"
 has "$( ( cd "$J" && sh "$BP/$SCK" open ) 2>&1 )" 'orphan: allostatik/decisions-and-observations-index' && bad "a saved index reads as an orphan where Part 2 does not name it" || ok "a saved index is no orphan, whatever Part 2 says"
+
+# Case 44 (0.6.0): the core's page, allostatik/routines/core.md. It says why the project works as it does, and Part 1
+# sends a session to it only where the project has it. It is stamped and checked whole, as the routine files are, but it
+# is not one of the seven that go with Part 1: an upgrade offers it, and a project that said no passes every check.
+say ""
+say "case 44: the core's page, read at its moments, offered and never forced (0.6.0)"
+CO="allostatik/routines/core.md"
+for f in init.sh installers/npm/bin/allostatik.js installers/pip/src/allostatik/cli.py; do
+  grep -q 'routines/core\.md' "$ROOT/$f" && ok "$f checks that the page landed" || bad "$f does not check that the page landed"
+done
+has "$(grep -F "$CO" "$BP/$P1")" '^Where the project has the core.s page, `allostatik/routines/core.md`, read it when' && ok "Part 1 reads the page only where the project has it, and says when" || bad "Part 1 names the page as if every project had it, or not at all"
+[ "$(wc -c < "$BP/$CO")" -le 6800 ] && ok "the page is under 6,800 bytes, since a session opens it in the middle of its work" || bad "the page has grown to $(wc -c < "$BP/$CO") bytes"
+! grep -qF "$CO" "$BP/CLAUDE.md" "$BP/AGENTS.md" && ok "neither block loads it" || bad "a block loads the page at every start"
+J="$WORK/nocore"; rm -rf "$J"; cp -R "$WORK/green-sh" "$J"; rm -f "$J/$CO"
+out="$( cd "$J" && sh allostatik/scripts/check-entries.sh stamps 2>&1 )" && [ -z "$out" ] && ok "stamps passes a project that declined the page, and prints nothing" || bad "stamps fails or prints where the page was declined: $out"
+out="$(python3 "$SR" --project "$J" 2>&1)" && has "$out" 'routine-core (allostatik/routines/core.md): file not present (skipped' && ok "--project agrees" || bad "--project fails where the page was declined"
+out="$(python3 "$SR" --classify "$J" --root "$ROOT" 2>&1)" && has "$out" 'routine-core ABSENT .*step 4 offers it, unless a skip row says it was declined' && ok "--classify: ABSENT, for step 4 to offer and not for step 3 to place" || bad "--classify misreports a project without the page"
+J="$WORK/owncore"; rm -rf "$J"; cp -R "$WORK/green-sh" "$J"
+sed -i.bak 's/^\*\*Six areas stay fixed\.\*\*/**Six areas stay fixed here.**/' "$J/$CO" && rm -f "$J/$CO.bak"
+h="$(sed '1d;$d' "$J/$CO" | (shasum -a 256 2>/dev/null || sha256sum) | cut -c1-12)"
+! cmp -s "$J/$CO" "$BP/$CO" && ! ( cd "$J" && sh allostatik/scripts/check-entries.sh stamps ) >/dev/null 2>&1 && ! python3 "$SR" --project "$J" >/dev/null 2>&1 \
+  && ok "a page reworded with nothing written down fails both checkers" || bad "a page reworded with nothing written down passes"
+printf '| Upgrade-kept customization (region routine-core, v%s→v%s, s2) | the page in our own words — body sha256:%s | ours |\n' "$V_NPM" "$V_NPM" "$h" > "$J/allostatik/decisions/s2-upgrade-kept-customization-region-routine-core.md"
+( cd "$J" && sh allostatik/scripts/check-entries.sh stamps ) >/dev/null 2>&1 && python3 "$SR" --project "$J" >/dev/null 2>&1 && ok "and passes both once a row records it" || bad "a recorded rewording of the page still fails"
+has "$(grep '^10[.] ' "$BP/allostatik/routines/upgrade-contract.md")" -F '`routine-core`, the core'"'"'s page, is not one of the seven' && ok "contract rule 10 keeps the page out of the unit that applies whole or not at all" || bad "contract rule 10 reads as if a no to the page stopped the upgrade"
 
 SUMMARY=yes
 say "passed: $PASS  failed: $FAIL"

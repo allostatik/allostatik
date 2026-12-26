@@ -1,4 +1,4 @@
-<!-- BEGIN allostatik-part1 v0.5.2 sha256:5a5ff676ad68 -->
+<!-- BEGIN allostatik-part1 v0.5.2 sha256:93d5a05a3732 -->
 # Workflow
 
 This file holds the routines Claude runs at the start and end of every session in this project, plus the project-specific pieces those routines need. It's the operational half of your project config — identity, purpose, and domain context live in `project-instructions.md`; this file is procedure.
@@ -86,7 +86,7 @@ When the user says the session is ending or asks to close it, whenever anyone as
 
 This is the routine that lets the system improve itself — the engine behind "every session is a chance to refine how we work." Three parts:
 
-**Capture as you go.** When a process pattern shows up mid-session — a friction, a recurring snag, something about *how* you're working rather than the work itself — note it as a candidate observation right then, so it isn't lost by close. A candidate becomes a permanent, promoted observation once it recurs enough to be real rather than noise (default: three firings across sessions; *Working notes* in Part 2 can set a different threshold). *Check (output):* the pattern is written down as a candidate, not just mentioned.
+**Capture as you go.** When a process pattern shows up mid-session — a friction, a recurring snag, something about *how* you're working rather than the work itself — note it as a candidate observation right then, so it isn't lost by close. Count each time it comes back. The third time across sessions (*Working notes* in Part 2 can set another number), bring the user a lever, something that stops it or does it, and ask whether the rule itself is wrong. Inside an approved goal, make the fix or the script and report it. Anything that then runs by itself waits for their yes, as a rule does, and only that yes makes the observation `promoted`. *Check (output):* the pattern is written down as a candidate, not just mentioned.
 
 **Lock decisions by writing them down.** When a choice gets settled, record it as a row in `decisions.md` (in the entries shape, a new decision file) — first confirm it's actually settled, then write it. A decision that only lives in the conversation isn't locked; the next session won't see it. The written row *is* the lock. *Check (state):* the settled choice exists as a row or a decision file, not just an agreement in chat.
 

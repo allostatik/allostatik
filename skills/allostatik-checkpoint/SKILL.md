@@ -31,9 +31,10 @@ acknowledged in chat and then lost by close.
    conversation, confirm it's actually settled, then propose the `decisions.md`
    row. Agreement in chat that never becomes a row is not locked — the next
    session won't see it.
-6. **Candidates are not promotions.** An observation becomes permanent on
-   recurrence (default: three firings across sessions, unless the project sets
-   a different threshold) — don't harden a one-off into a rule.
+6. **Candidates are not promotions.** An observation is promoted on the
+   user's yes, asked for when it recurs (default: three firings across sessions,
+   unless the project sets a different threshold) — don't harden a one-off into a
+   rule.
 
 ## Flow
 

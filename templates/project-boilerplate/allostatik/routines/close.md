@@ -1,4 +1,4 @@
-<!-- BEGIN allostatik-routine-close v0.5.2 sha256:afa3f5f828c3 -->
+<!-- BEGIN allostatik-routine-close v0.5.2 sha256:644ee0bd4130 -->
 # Session close, and writing the handoff
 
 *Moved from Part 1 of `allostatik/workflow.md`, so "this file" here means `workflow.md`, and a section named here that is not in this file is there. Read when the session is ending, when the user asks to close it, and whenever anyone asks for a handoff.*
@@ -20,7 +20,7 @@ With lanes on: read the lane routine's part for the close before step 0: it says
     *Check (state):* this session's `OPENED` line exists, **and the user has said the session is ending.**
 1. **Debrief — five questions, asked in full.** *What was our goal?* — say what it was and what happened against it, including any change of direction and why. Then answer the other four yourself: *What did we do well? What did we learn? What could we have done differently? What still puzzles us?* Any answer may be "nothing today." End by asking the user one thing, at the top of the turn if the turn is long: *Anything else to add?* — their additions, never their own set of answers. Your own findings — friction, a higher-level framing the step-by-step view missed, content produced but never saved — are your answers to the last two. Every answer has a home in step 2:
     - what happened → the log entry;
-    - what we learned and could have done differently → `observations.md`;
+    - what we learned and could have done differently → `observations.md`. One that is back for the third time comes with its lever, for the user's yes (*Capture as you go*);
     - what still puzzles us → the log entry, after what happened: this session's own new puzzles only, each asked whether it is worth chasing. One worth chasing becomes a task or a question for the user, with a trigger; the rest stay in the entry as history.
 
     Show each answer as one plain sentence with its home named beside it; write the entry into its file, and don't paste the entry into the turn. The sentence the user approves becomes its entry's first line, the line an index carries; in the log entry that is what happened, and the puzzles follow it. What was read at the close is then what the next session looks up. Before the check, take one pass over the whole session for anything derived but never written into a file: a decision made in chat, a rule agreed, a workaround adopted. Give each a home below.

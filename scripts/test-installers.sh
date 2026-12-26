@@ -1977,6 +1977,15 @@ swap "$OB" 's/`key-abc123`,/[removed],/'; red s1-a-key; ( cd "$J" && git add -A 
 swap "$OB" 's/uses/[removed]/'; once "nor does one an earlier session wrote" 1 '^changed: '
 has "$( cd "$J/sub" && sh allostatik/scripts/build-index.sh )" 'redacted' && bad "the index shows a redaction as a status" || ok "the index reads a redaction as no status of the entry"
 
+# Case 46 (0.6.0): whose word makes a rule. A count alone used to promote an observation, and a decision written down
+# could change a rule the user had not read. Now the third time brings a fix to look at, and a rule's words are seen first.
+say ""
+say "case 46: the user's yes makes a rule, and a count does not (0.6.0)"
+cap="$(grep '^[*][*]Capture as you go[.]' "$BP/$P1")"
+has "$cap" -F 'bring the user a lever' && has "$cap" -F 'only that yes makes the observation `promoted`' && ! has "$cap" -F 'once it recurs enough' && ok "Part 1 brings the user a fix at the third time, and promotes on their yes" || bad "Part 1 still lets a count promote an observation"
+grep -qF 'three firings across separate sessions is when to ask' "$BP/allostatik/observations/README.md" && grep -qF 'for the user'"'"'s yes (*Capture as you go*)' "$BP/allostatik/routines/close.md" && tr '\n' ' ' < "$ROOT/skills/allostatik-checkpoint/SKILL.md" | grep -q "promoted on the  *user's yes" \
+  && ok "observations/README.md, the close and the checkpoint skill say the same" || bad "a page still lets a count promote an observation"
+
 SUMMARY=yes
 say "passed: $PASS  failed: $FAIL"
 [ "$FAIL" -eq 0 ]

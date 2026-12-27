@@ -10,11 +10,11 @@ What changed in each release, written for the person deciding whether to do it n
 
 Some things should change only when you say so. This release writes them down, and has your AI ask in places where it used to go ahead.
 
-- **Passwords stay out of your files.** Your AI no longer keeps a password, a secret key or someone's private details there. If one gets in, your AI takes it out, even of an old entry, and tells you at once so you can change it. Until now, the check at the end of a session told it to put the entry back as it was, password and all.
+- **Passwords stay out of your files.** Your AI no longer keeps a password or a secret key there, or private details the work doesn't need. If one gets in, your AI takes it out, even of an old entry, and tells you at once so you can change it. Until now, the check at the end of a session told it to put the entry back as it was, password and all.
 - **No rule changes without your yes.** You see the exact words, old beside new, before a rule or an instruction is added, changed or removed. A lesson that keeps coming back no longer becomes a rule by being counted. The third time, your AI brings you a fix and asks.
 - **A tag waits for your yes.** A tag is often what publishes a release, and the end of a session used to push every one. Your AI now asks about each tag it made.
 - **You hear what will be pushed.** When your AI asks whether the session is over, it names each branch it is about to push, your main one too. Your yes covers those pushes.
-- **One page says what stays fixed, and why.** It covers six areas, from what waits for you to what is worth keeping. Your AI opens it when it matters, never at every start. The upgrade offers it, and you can say no.
+- **One page says what stays fixed, and why.** It covers six areas, from what waits for you to what is worth keeping. Your AI is told when to open it, so it isn't read at every start. The upgrade offers it, and you can say no.
 - **We promise less, and keep it.** Our pages said that nothing reaches your files without being shown to you first. That wasn't true. At the end of a session your AI shows you how each new entry begins, and writes the rest itself. The pages now promise what happens: no rule or instruction of yours changes unseen, and your AI names the files it wrote. Setup and upgrades still show you everything first.
 
 **Also fixed**
@@ -23,7 +23,7 @@ Some things should change only when you say so. This release writes them down, a
 - **Your own closing steps make it into the commit.** A step of yours that writes a file now runs before the commit, not after it.
 - **This upgrade finds what it leaves behind.** Your AI shows you each line in your own files that this release has overtaken, beside the new one. It changes only what you take.
 - With lanes on, the question at the end names the lane's branch, never the main one.
-- Your AI looks up whether your tool can refuse a move by itself. The instructions used to say which tools can, and that had gone out of date.
+- The page on why the routines are as they are no longer says which tools can refuse a move by themselves. That had gone out of date, so it now says to look it up.
 
 **Why it's worth it.** Your AI works from what your files tell it, so a rule that slipped in unseen steers every session after it. And some things can't be taken back: a published tag, or a password that git keeps in its old copies. Those now wait for you, or reach you at once. Two limits. Most of this is an instruction to your AI, not a lock. And the check can't tell a password from any other word, so it names each entry it let through, for you to look at. On the three older record files there is no such check, and it rests on your AI alone.
 

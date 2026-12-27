@@ -1925,7 +1925,9 @@ CO="allostatik/routines/core.md"
 for f in init.sh installers/npm/bin/allostatik.js installers/pip/src/allostatik/cli.py; do
   grep -q 'routines/core\.md' "$ROOT/$f" && ok "$f checks that the page landed" || bad "$f does not check that the page landed"
 done
-has "$(grep -F "$CO" "$BP/$P1")" '^Where the project has the core.s page, `allostatik/routines/core.md`, read it when' && ok "Part 1 reads the page only where the project has it, and says when" || bad "Part 1 names the page as if every project had it, or not at all"
+has "$(grep -F "$CO" "$BP/$P1")" '^Where the project has the core.s page, `allostatik/routines/core.md`, read it:$' && ok "Part 1 reads the page only where the project has it" || bad "Part 1 names the page as if every project had it, or not at all"
+n="$(awk '/^Where the project has the core.s page, .*read it:$/ { on = 1; next }  on && /^- (when|before) / { n++; next }  on && NF { exit }  END { print n + 0 }' "$BP/$P1")"
+[ "$n" -eq 5 ] && ok "and names its five moments, a line each" || bad "Part 1 names $n moments to read the page, not five"
 [ "$(wc -c < "$BP/$CO")" -le 6800 ] && ok "the page is under 6,800 bytes, since a session opens it in the middle of its work" || bad "the page has grown to $(wc -c < "$BP/$CO") bytes"
 ! grep -qF "$CO" "$BP/CLAUDE.md" "$BP/AGENTS.md" && ok "neither block loads it" || bad "a block loads the page at every start"
 J="$WORK/nocore"; rm -rf "$J"; cp -R "$WORK/green-sh" "$J"; rm -f "$J/$CO"

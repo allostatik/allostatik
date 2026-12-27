@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-state-check v0.5.2 sha256:6d4cfee31a2d
+# BEGIN allostatik-state-check v0.6.0 sha256:6d4cfee31a2d
 # state-check.sh — ask git whether every repository this project lists is as a session
 # should find it. Part 1's open (Start clean) and close (commit, push, confirm) run it, and
 # so does the upgrade routine before it writes anything. It reads; it never writes.

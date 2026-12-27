@@ -1,4 +1,4 @@
-<!-- BEGIN allostatik-routine-core v0.5.2 sha256:b811ecca3b3a -->
+<!-- BEGIN allostatik-routine-core v0.6.0 sha256:b811ecca3b3a -->
 # The core
 
 "The user" is the person this project belongs to.

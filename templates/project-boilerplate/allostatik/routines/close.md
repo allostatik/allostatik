@@ -1,4 +1,4 @@
-<!-- BEGIN allostatik-routine-close v0.5.2 sha256:dd9fea2f677b -->
+<!-- BEGIN allostatik-routine-close v0.6.0 sha256:dd9fea2f677b -->
 # Session close, and writing the handoff
 
 *Moved from Part 1 of `allostatik/workflow.md`, so "this file" here means `workflow.md`, and a section named here that is not in this file is there. Read when the session is ending, when the user asks to close it, and whenever anyone asks for a handoff.*

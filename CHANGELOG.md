@@ -2,6 +2,35 @@
 
 What changed in each release, written for the person deciding whether to do it now. Every entry has the same parts: what's new, why it's worth it, what it costs, and how to upgrade — either the prompt to paste to your AI, or a pointer to the entry that carries it. The routine your AI follows — and the fine print on what an upgrade can and can't touch — is `UPGRADING.md`.
 
+## 0.6.0 — 2026-12-27 — What stays fixed
+
+**Tag:** `v0.6.0`
+
+**What's new**
+
+Some things should change only when you say so. This release writes them down, and has your AI ask in places where it used to go ahead.
+
+- **Passwords stay out of your files.** Your AI no longer keeps a password, a secret key or someone's private details there. If one gets in, your AI takes it out, even of an old entry, and tells you at once so you can change it. Until now, the check at the end of a session told it to put the entry back as it was, password and all.
+- **No rule changes without your yes.** You see the exact words, old beside new, before a rule or an instruction is added, changed or removed. A lesson that keeps coming back no longer becomes a rule by being counted. The third time, your AI brings you a fix and asks.
+- **A tag waits for your yes.** A tag is often what publishes a release, and the end of a session used to push every one. Your AI now asks about each tag it made.
+- **You hear what will be pushed.** When your AI asks whether the session is over, it names each branch it is about to push, your main one too. Your yes covers those pushes.
+- **One page says what stays fixed, and why.** It covers six areas, from what waits for you to what is worth keeping. Your AI opens it when it matters, never at every start. The upgrade offers it, and you can say no.
+- **We promise less, and keep it.** Our pages said that nothing reaches your files without being shown to you first. That wasn't true. At the end of a session your AI shows you how each new entry begins, and writes the rest itself. The pages now promise what happens: no rule or instruction of yours changes unseen, and your AI names the files it wrote. Setup and upgrades still show you everything first.
+
+**Also fixed**
+
+- **The end of a session says where each task stands.** The task's own page is brought up to date for every task the session worked on.
+- **Your own closing steps make it into the commit.** A step of yours that writes a file now runs before the commit, not after it.
+- **This upgrade finds what it leaves behind.** Your AI shows you each line in your own files that this release has overtaken, beside the new one. It changes only what you take.
+- With lanes on, the question at the end names the lane's branch, never the main one.
+- Your AI looks up whether your tool can refuse a move by itself. The instructions used to say which tools can, and that had gone out of date.
+
+**Why it's worth it.** Your AI works from what your files tell it, so a rule that slipped in unseen steers every session after it. And some things can't be taken back: a published tag, or a password that git keeps in its old copies. Those now wait for you, or reach you at once. Two limits. Most of this is an instruction to your AI, not a lock. And the check can't tell a password from any other word, so it names each entry it let through, for you to look at. On the three older record files there is no such check, and it rests on your AI alone.
+
+**What it costs.** One upgrade run. One new file is offered, the page, and you see it whole before you answer. What every session reads at its start grows by about 1,100 bytes, some 2% for a new project. You'll be asked more often: at a new tag, at each change to a rule, the third time something comes back, and when a password has to come out of an entry's title, which every session reads. A tag you forgot no longer holds up the end of a session, only gets named. Some lines in your own files may still say the old thing. One is on tags, under *Repositories* in `allostatik/workflow.md`. The `README.md` in each of `decisions/`, `observations/`, `changes/` and `log/` says that an entry never changes, and the one in `observations/` lets the count make a rule. On the three older record files, look at the first lines of `observations.md` and `log.md`. Your project runs either way. Coming from 0.5.1 or earlier, the entries below apply too.
+
+**To upgrade:** commit and push your project, then paste this to your AI: *Upgrade this project to Allostatik `v0.6.0` — run the upgrade routine under `allostatik/workflow.md` → Upgrade contract, target tag `v0.6.0`.*
+
 ## 0.5.2 — 2026-12-24 — Context engineering
 
 **Tag:** `v0.5.2`

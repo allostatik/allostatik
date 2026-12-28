@@ -2,7 +2,7 @@
 
 What changed in each release, written for the person deciding whether to do it now. Every entry has the same parts: what's new, why it's worth it, what it costs, and how to upgrade — either the prompt to paste to your AI, or a pointer to the entry that carries it. The routine your AI follows — and the fine print on what an upgrade can and can't touch — is `UPGRADING.md`.
 
-## 0.6.0 — 2026-12-27 — What stays fixed
+## 0.6.0 — 2026-12-27 — Your yes
 
 **Tag:** `v0.6.0`
 
@@ -12,8 +12,7 @@ Some things should change only when you say so. This release writes them down, a
 
 - **Passwords stay out of your files.** Your AI no longer keeps a password or a secret key there, or private details the work doesn't need. If one gets in, your AI takes it out, even of an old entry, and tells you at once so you can change it. Until now, the check at the end of a session told it to put the entry back as it was, password and all.
 - **No rule changes without your yes.** You see the exact words, old beside new, before a rule or an instruction is added, changed or removed. A lesson that keeps coming back no longer becomes a rule by being counted. The third time, your AI brings you a fix and asks.
-- **A tag waits for your yes.** A tag is often what publishes a release, and the end of a session used to push every one. Your AI now asks about each tag it made.
-- **You hear what will be pushed.** When your AI asks whether the session is over, it names each branch it is about to push, your main one too. Your yes covers those pushes.
+- **A tag and a push wait for your yes.** A tag is often what publishes a release, and the end of a session used to push every one. Your AI now asks about each tag it made, and names each branch it is about to push, your main one too.
 - **One page says what stays fixed, and why.** It covers six areas, from what waits for you to what is worth keeping. Your AI is told when to open it, so it isn't read at every start. The upgrade offers it, and you can say no.
 - **We promise less, and keep it.** Our pages said that nothing reaches your files without being shown to you first. That wasn't true. At the end of a session your AI shows you how each new entry begins, and writes the rest itself. The pages now promise what happens: no rule or instruction of yours changes unseen, and your AI names the files it wrote. Setup and upgrades still show you everything first.
 

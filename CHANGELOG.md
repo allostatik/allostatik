@@ -23,7 +23,7 @@ Some things should change only when you say so. This release writes them down, a
 - **Your own closing steps make it into the commit.** A step of yours that writes a file now runs before the commit, not after it.
 - **This upgrade finds what it leaves behind.** Your AI shows you each line in your own files that this release has overtaken, beside the new one. It changes only what you take.
 - With lanes on, the question at the end names the lane's branch, never the main one.
-- The page on why the routines are as they are no longer says which tools can refuse a move by themselves. That had gone out of date, so it now says to look it up.
+- The page on why the routines are as they are no longer says that only one tool can refuse a move by itself. That had gone out of date, so it now says to look it up.
 
 **Why it's worth it.** Your AI works from what your files tell it, so a rule that slipped in unseen steers every session after it. And some things can't be taken back: a published tag, or a password that git keeps in its old copies. Those now wait for you, or reach you at once. Two limits. Most of this is an instruction to your AI, not a lock. And the check can't tell a password from any other word, so it names each entry it let through, for you to look at. On the three older record files there is no such check, and it rests on your AI alone.
 

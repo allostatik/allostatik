@@ -38,6 +38,10 @@ What the cases hold, by group:
                       paragraph the guard asks the user, whose yes is a Plan-approved line
   where it cannot run no sha256 tool, a git without merge-tree --write-tree, a project kept
                       in a folder inside its repository
+  a copy that cannot  one made by --single-branch or --depth 1, one that names its branches one
+  see every lane      by one, or one whose history is cut short: every step stops, changes
+                      nothing, and names the command that mends it; the guard's copy and a copy
+                      with no origin run as before
   workers             a task claimed under a lane blocks the lane's end until it is merged
                       and done; list shows the worker until then
   the clean start     state-check.sh reads a held lane's folder and unpushed branch as work
@@ -1756,6 +1760,134 @@ class WhereAStepMustStop(Lanes):
         self.assertIn("usage", out)
         for raw in ("sed:", "awk:", "fatal:", "error:"):
             self.assertNotIn(raw, out)
+
+
+# --- a copy that cannot see every lane ------------------------------------------------------------
+
+class ACopyThatCannotSeeEveryLane(Lanes):
+    """A copy made by git clone --single-branch, or by --depth 1, which implies it, follows main alone, so a
+    fetch passes the other lanes by. Until 0.6.1 lanes.sh read that as no lane: list said none, next gave out
+    a held lane's name and claim took it, while check passed and end closed. A copy whose history is cut
+    short sees every lane and cannot say what is merged. In either, every step now stops with exit 2, changes
+    nothing, and names the command that mends the copy, which these cases run as printed."""
+
+    NARROW = "git remote set-branches --add origin '*'"
+    STEPS = (["list"], ["next", "alpha"], ["claim", "alpha", "alpha-1"], ["claim", "beta", "beta-1"],
+             ["resume", "alpha", "alpha-1.1"], ["end", "alpha", "alpha-1"], ["reopen", "alpha", "alpha-1"],
+             ["release", "alpha", "owner", "gone"], ["check", "alpha"], ["child", "alpha", "gamma", "gamma-1"],
+             ["merge", "gamma"])
+
+    def copy(self, name, *how):
+        """A session in a folder of its own, as clone() makes one, in a copy made as `how` says. From a URL:
+        git ignores --depth for a plain path."""
+        d = os.path.join(self.t, name)
+        home = d + ".home"
+        git(self.t, "clone", "-q", *how, "file://" + self.origin, home)
+        git(home, "checkout", "-q", "--detach")
+        git(home, "worktree", "add", "-q", d, "main")
+        return d
+
+    def stopped(self, result, mend):
+        code, out = result
+        self.assertEqual(code, 2, out)
+        self.assertIn("Nothing changed", out)
+        self.assertTrue(out.rstrip().endswith("run the step again: " + mend), out)
+        return out
+
+    def mend(self, cwd, out):
+        """The command the stop printed, run as printed."""
+        code, o = run(cwd, ["sh", "-c", out.rstrip().rsplit("run the step again: ", 1)[1]])
+        self.assertEqual(code, 0, o)
+
+    def untouched(self, d):
+        self.assertEqual(git(d, "branch", "--show-current").strip(), "main")
+        self.assertEqual(git(d, "branch", "--list", "lane/*").strip(), "")
+        self.assertEqual(git(d, "status", "--porcelain").strip(), "")
+        self.assertFalse(os.path.exists(os.path.join(d + ".home", ".claude", "worktrees")))
+
+    def test_every_step_stops_in_a_single_branch_copy_and_its_mend_shows_the_held_lane(self):
+        self.claimed("a", "alpha", "alpha-1")          # pushed, not merged, as a project's first lane is
+        b = self.copy("b", "--single-branch")
+        for args in self.STEPS:
+            out = self.stopped(self.lanes(b, *args), self.NARROW + " && git fetch origin")
+        self.untouched(b)
+        self.mend(b, out)
+        self.assertIn("alpha: held by alpha-1", self.ok(self.lanes(b, "list")))
+        self.refused(self.lanes(b, "next", "alpha"), "held by alpha-1")
+        self.refused(self.lanes(b, "claim", "alpha", "alpha-1"), "alpha-1 holds alpha already")
+
+    def test_a_depth_1_copy_stops_and_its_mend_brings_every_branch_and_the_history(self):
+        self.claimed("a", "alpha", "alpha-1")
+        b = self.copy("b", "--depth", "1")
+        out = self.stopped(self.lanes(b, "claim", "alpha", "alpha-1"), self.NARROW + " && git fetch --unshallow origin")
+        self.untouched(b)
+        self.mend(b, out)
+        self.assertEqual(git(b, "rev-parse", "--is-shallow-repository").strip(), "false")
+        self.refused(self.lanes(b, "claim", "alpha", "alpha-1"), "alpha-1 holds alpha already")
+
+    def test_a_shallow_copy_of_every_branch_stops_and_is_told_only_to_unshallow(self):
+        self.claimed("a", "alpha", "alpha-1")
+        b = self.copy("b", "--depth", "1", "--no-single-branch")
+        out = self.stopped(self.lanes(b, "list"), "git fetch --unshallow origin")
+        self.assertIn("cannot say what is merged", out)
+        self.assertNotIn("set-branches", out)
+        self.mend(b, out)
+        out = self.ok(self.lanes(b, "list"))
+        self.assertIn("alpha: held by alpha-1", out)
+        self.assertNotIn("fatal:", out)
+
+    def test_a_lane_held_again_after_its_merge_is_not_given_out(self):
+        """main's copy of the lane file says its last sitting ended, and only the lane's branch says it is held again."""
+        a = self.claimed("a", "alpha", "alpha-1")
+        self.ok(self.end(a, "alpha", "alpha-1"))
+        self.push(a, "alpha")
+        self.merge_pr("alpha")
+        self.claimed("a2", "alpha", "alpha-2")
+        b = self.copy("b", "--single-branch")
+        for args in (["next", "alpha"], ["claim", "alpha", "alpha-2"]):
+            self.stopped(self.lanes(b, *args), self.NARROW + " && git fetch origin")
+        self.untouched(b)
+
+    def test_a_copy_that_names_its_branches_one_by_one_stops(self):
+        """Its list cannot hold a lane made after it was written, so it would go blind again."""
+        self.claimed("a", "alpha", "alpha-1")
+        b = self.copy("b", "--single-branch")
+        git(b, "remote", "set-branches", "--add", "origin", "lane/alpha")
+        git(b, "fetch", "-q", "origin")
+        self.stopped(self.lanes(b, "list"), self.NARROW + " && git fetch origin")
+
+    def test_end_and_check_stop_in_the_holders_own_copy_once_it_is_narrowed(self):
+        """The lane's own sitting, in a copy that follows main alone: check would pass and end would close it."""
+        a = self.claimed("a", "alpha", "alpha-1")
+        self.commit_file(a, "allostatik/log/alpha-1-outcomes.md", "Session alpha-1 outcomes.\n")
+        home = a + ".home"
+        git(home, "config", "--replace-all", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main")
+        git(home, "update-ref", "-d", "refs/remotes/origin/lane/alpha")
+        for args in (["check", "alpha"], ["end", "alpha", "alpha-1"]):
+            self.stopped(self.lanes(a, *args), self.NARROW + " && git fetch origin")
+        self.assertNotIn("ended alpha-1", self.lane_file(a, "alpha"))
+
+    def test_a_copy_set_up_as_the_guard_workflow_sets_it_up_runs_as_before(self):
+        """actions/checkout, as allostatik-guard.yml runs it: git init, git remote add origin, then a fetch of every
+        branch by its own refspec, at full depth (read from a run's log, 2026-12-31)."""
+        a = self.claimed("a", "alpha", "alpha-1")
+        self.entry(a, "alpha-1", "work")
+        self.push(a, "alpha")
+        g = os.path.join(self.t, "guard")
+        git(self.t, "init", "-q", g)
+        git(g, "remote", "add", "origin", "file://" + self.origin)
+        git(g, "-c", "protocol.version=2", "fetch", "-q", "--no-tags", "--prune", "--no-recurse-submodules", "origin",
+            "+refs/heads/*:refs/remotes/origin/*", "+refs/tags/*:refs/tags/*")
+        git(g, "checkout", "-q", "-B", "lane/alpha", "refs/remotes/origin/lane/alpha")
+        self.assertIn("check alpha: passed", self.ok(run(g, [SH, "allostatik/scripts/lanes.sh", "check", "alpha"])))
+
+    def test_a_copy_with_no_origin_runs_as_before(self):
+        d = os.path.join(self.t, "alone")
+        git(self.t, "clone", "-q", self.origin, d)
+        git(d, "remote", "remove", "origin")
+        code, out = run(d, [SH, "allostatik/scripts/lanes.sh", "list"])
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("Nothing changed", out)
 
 
 # --- workers under a lane -------------------------------------------------------------------------

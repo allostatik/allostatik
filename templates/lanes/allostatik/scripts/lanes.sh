@@ -56,7 +56,9 @@
 #
 # It reads what the session last fetched (origin/*) and pushes nothing: the session pushes, at
 # once where it can and at its close where it can't. It commits only the lane file, so
-# nothing else the session has staged goes in with it.
+# nothing else the session has staged goes in with it. In a copy that cannot see every lane, as
+# git clone --depth 1 or --single-branch makes, no step runs: it says so, and names the command
+# that mends the copy.
 #
 # A lane file, as the steps write it:
 #   name: alpha
@@ -964,6 +966,28 @@ list() {
   done
   [ $n -gt 0 ] || echo "  none"
 }
+
+# A copy made by git clone --single-branch, or by --depth 1, which implies it, follows main alone: every fetch
+# passes the other sessions' lanes by without a word, and a lane one of them holds would read here as free.
+# A copy whose history is cut short cannot say what is merged. Neither is read as no lane: no step runs.
+# A copy with no origin has no other session's pushed lane to miss, and runs as before.
+sees_lanes() {
+  g config --get remote.origin.url >/dev/null; gx=$?
+  [ $gx -ne 1 ] || return 0                       # 1: no origin here
+  [ $gx -eq 0 ] || dead config
+  fs=$(g config --get-all remote.origin.fetch); gx=$?
+  [ $gx -le 1 ] || dead config
+  cut=$(g rev-parse --is-shallow-repository) || dead rev-parse
+  every=0; printf '%s\n' "$fs" | grep -Eqx '\+?refs/heads/\*:refs/remotes/origin/\*' && every=1
+  [ $every -eq 0 ] || [ "$cut" = true ] || return 0
+  why=""; mend=""
+  [ $every -eq 1 ] || { why="follows only some of origin's branches, so it cannot see every lane, and one another session holds could read here as free"
+    mend="git remote set-branches --add origin '*' && "; }
+  if [ "$cut" = true ]; then why="${why:+$why; and it }has its history cut short, so it cannot say what is merged"; mend="${mend}git fetch --unshallow origin"
+  else mend="${mend}git fetch origin"; fi
+  un_run "lanes: this copy $why. Nothing changed. Mend the copy, then run the step again: $mend"
+}
+case "${1:-}" in claim|next|resume|end|reopen|release|list|check|child|merge) sees_lanes ;; esac
 
 case "${1:-}" in
   claim) shift; claim "$@" ;;

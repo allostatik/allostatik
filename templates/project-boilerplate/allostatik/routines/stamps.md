@@ -1,4 +1,4 @@
-<!-- BEGIN allostatik-routine-stamps v0.6.0 sha256:d151b396580c -->
+<!-- BEGIN allostatik-routine-stamps v0.6.1 sha256:d151b396580c -->
 # Drift-checks 2 to 5: what the open's script reads for you
 
 *Moved from Part 1 of `allostatik/workflow.md`, so "this file" here means `workflow.md`, and a section named here that is not in this file is there. Read when the open's script fails one of drift-checks 2 to 5 or cannot run it, when an `upgrade-v*` park is present, or when no shell here can run it. Checks 2 to 4 are at the end of this file, whole. Step 5's other sentences — the script, the command that checks the two scripts it cannot vouch for, and the check — stay in drift-check step 5 there.*

@@ -2,7 +2,7 @@
 
 What changed in each release, written for the person deciding whether to do it now. Every entry has the same parts: what's new, why it's worth it, what it costs, and how to upgrade — either the prompt to paste to your AI, or a pointer to the entry that carries it. The routine your AI follows — and the fine print on what an upgrade can and can't touch — is `UPGRADING.md`.
 
-## 0.6.1 — 2026-12-31 — Partial copies
+## 0.6.1 — 2026-12-31 — Full copies
 
 **Tag:** `v0.6.1`
 
@@ -10,13 +10,13 @@ What changed in each release, written for the person deciding whether to do it n
 
 One fix, for projects with lanes on.
 
-- **A partial copy stops instead of guessing.** Some copies of a project hold only its main branch, as `git clone --single-branch` or `--depth 1` makes them. In one of those, a lane another session held looked free, and your AI could take it. Now every lane step there stops, changes nothing, and prints the command that brings in the rest. Run it, and the step works.
-- **A copy with its history cut short stops too.** It sees every lane, but can't tell which ones are merged. The command it prints fetches the rest.
-- **The lane routine says lanes need a full copy.** Two sentences, where a lane's sitting starts clean.
+- **A copy that can't see every lane stops instead of guessing.** Some copies of a project follow only some of its branches, as `git clone --single-branch` and `--depth 1` make them. So does a copy set to a list of branches named one by one. In one of those, a lane another session held looked free, and your AI could take it. Now every lane step there stops, changes nothing, and prints the line that brings in the rest. Run it, and the step works.
+- **A copy with its history cut short stops too.** Even when it follows every branch, it can't tell which lanes are merged. The line it prints fetches the rest of the history.
+- **The lane routine says lanes need a full copy, and why.** Two sentences, where a lane's sitting starts clean.
 
-**Why it's worth it.** Two sessions in one lane write over each other's work, and neither one knows. The first project to run lanes from a chat on claude.ai hit this on its first lane, because the chat's copy held only the main branch ([issue 1](https://github.com/allostatik/allostatik/issues/1)). Two limits. The check reads how the copy was made, not what is on GitHub, so a full copy that was never fetched passes, as before. And a few other scripts, the task list among them, still read a partial copy's lanes as they find them, so they can miss one. The lane steps are where the stop holds.
+**Why it's worth it.** Two sessions could hold one lane at once, and neither knew. GitHub refused the second one's push, so nothing was overwritten. But a session that pushes only at its close could find out then, after a whole session's work on a lane it didn't hold. A project running lanes from a chat on claude.ai hit this in its first lane, because the chat's copy held only the main branch ([issue 1](https://github.com/allostatik/allostatik/issues/1)). Two limits. The check reads how the copy is set to fetch, not what is on GitHub, so a full copy that was never fetched passes, as before. And a few other scripts, the task list among them, still read such a copy's lanes as they find them, so they can miss one. The lane steps are where the stop holds.
 
-**What it costs.** One upgrade run. With lanes on, the lane routine grows by 295 bytes, and a partial copy takes one command before its first lane step, which downloads what the copy left out. Without lanes on, the upgrade changes only the version your files carry. Coming from 0.5.2 or earlier, the entries below apply too.
+**What it costs.** One upgrade run. With lanes on, the lane routine grows by 341 bytes, and a copy that stops takes one line, which the stop prints, before its lane steps run. That line downloads what the copy left out. Without lanes on, the upgrade changes only the version your files carry. Coming from 0.5.2 or earlier, the entries below apply too.
 
 **To upgrade:** commit and push your project, then paste this to your AI: *Upgrade this project to Allostatik `v0.6.1` — run the upgrade routine under `allostatik/workflow.md` → Upgrade contract, target tag `v0.6.1`.*
 

@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-lanes v0.6.1 sha256:d9d0970dc7bf
+# BEGIN allostatik-lanes v0.6.1 sha256:903aa44cb415
 # lanes.sh — the lane steps. Several sessions work one
 # project at once, each in its own lane, and none waits on another's close. A lane is a branch,
 # lane/NAME, and a file, allostatik/lanes/NAME.md, that only that lane writes.
@@ -56,9 +56,9 @@
 #
 # It reads what the session last fetched (origin/*) and pushes nothing: the session pushes, at
 # once where it can and at its close where it can't. It commits only the lane file, so
-# nothing else the session has staged goes in with it. In a copy that cannot see every lane, as
-# git clone --depth 1 or --single-branch makes, no step runs: it says so, and names the command
-# that mends the copy.
+# nothing else the session has staged goes in with it. In a copy whose origin follows only some
+# branches, as git clone --single-branch or --depth 1 makes, or whose branches have their history
+# cut short, no step runs: it says so, and names the command that mends the copy.
 #
 # A lane file, as the steps write it:
 #   name: alpha
@@ -969,7 +969,9 @@ list() {
 
 # A copy made by git clone --single-branch, or by --depth 1, which implies it, follows main alone: every fetch
 # passes the other sessions' lanes by without a word, and a lane one of them holds would read here as free.
-# A copy whose history is cut short cannot say what is merged. Neither is read as no lane: no step runs.
+# A copy whose branches have their history cut short cannot say what is merged. Neither is read as no lane:
+# no step runs. A cut-short commit that no branch reaches, left by a branch deleted since, does not count,
+# since no fetch can deepen it.
 # A copy with no origin runs as before: lanes.sh reads lanes from origin alone.
 sees_lanes() {
   g config --get remote.origin.url >/dev/null; gx=$?
@@ -978,6 +980,14 @@ sees_lanes() {
   fs=$(g config --get-all remote.origin.fetch); gx=$?
   [ $gx -le 1 ] || dead config
   cut=$(g rev-parse --is-shallow-repository) || dead rev-parse
+  if [ "$cut" = true ]; then
+    sf=$(g rev-parse --git-path shallow) || dead rev-parse
+    cut=false
+    [ ! -f "$sf" ] || while read -r c; do
+      r=$(g for-each-ref --count=1 --contains="$c" --format=x refs/heads refs/remotes/origin 2>/dev/null) || r=x
+      [ -z "$r" ] || { cut=true; break; }
+    done < "$sf"
+  fi
   every=0; printf '%s\n' "$fs" | grep -Eqx '\+?refs/heads/\*:refs/remotes/origin/\*' && every=1
   [ $every -eq 0 ] || [ "$cut" = true ] || return 0
   why=""; mend=""

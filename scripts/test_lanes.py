@@ -39,9 +39,10 @@ What the cases hold, by group:
   where it cannot run no sha256 tool, a git without merge-tree --write-tree, a project kept
                       in a folder inside its repository
   a copy that cannot  one made by --single-branch or --depth 1, one that names its branches one
-  see every lane      by one, or one whose history is cut short: every step stops, changes
-                      nothing, and names the command that mends it; the guard's copy and a copy
-                      with no origin run as before
+  see every lane      by one, or one whose branches have their history cut short: every step
+                      stops, changes nothing, and names the command that mends it; the guard's
+                      copy, a copy with no origin, and one whose only cut-short commit no branch
+                      reaches run as before
   workers             a task claimed under a lane blocks the lane's end until it is merged
                       and done; list shows the worker until then
   the clean start     state-check.sh reads a held lane's folder and unpushed branch as work
@@ -1767,9 +1768,10 @@ class WhereAStepMustStop(Lanes):
 class ACopyThatCannotSeeEveryLane(Lanes):
     """A copy made by git clone --single-branch, or by --depth 1, which implies it, follows main alone, so a
     fetch passes the other lanes by. Until 0.6.1 lanes.sh read that as no lane: list said none, next gave out
-    a held lane's name and claim took it, while check passed and end closed. A copy whose history is cut
-    short sees every lane and cannot say what is merged. In either, every step now stops with exit 2, changes
-    nothing, and names the command that mends the copy, which these cases run as printed."""
+    a held lane's name and claim took it, while check passed and end closed. A copy whose branches have their
+    history cut short cannot say what is merged. In either, every step now stops with exit 2, changes nothing,
+    and names the command that mends the copy. The cases run every step in both kinds of copy, and the mend
+    as printed."""
 
     NARROW = "git remote set-branches --add origin '*'"
     STEPS = (["list"], ["next", "alpha"], ["claim", "alpha", "alpha-1"], ["claim", "beta", "beta-1"],
@@ -1828,13 +1830,30 @@ class ACopyThatCannotSeeEveryLane(Lanes):
     def test_a_shallow_copy_of_every_branch_stops_and_is_told_only_to_unshallow(self):
         self.claimed("a", "alpha", "alpha-1")
         b = self.copy("b", "--depth", "1", "--no-single-branch")
-        out = self.stopped(self.lanes(b, "list"), "git fetch --unshallow origin")
+        for args in self.STEPS:
+            out = self.stopped(self.lanes(b, *args), "git fetch --unshallow origin")
+        self.untouched(b)
         self.assertIn("cannot say what is merged", out)
         self.assertNotIn("set-branches", out)
         self.mend(b, out)
         out = self.ok(self.lanes(b, "list"))
         self.assertIn("alpha: held by alpha-1", out)
         self.assertNotIn("fatal:", out)
+
+    def test_the_mend_works_where_a_deleted_branch_left_a_cut_short_commit(self):
+        """A branch deleted on origin, and gone from it, leaves its cut-short commit in a shallow copy, where no
+        fetch can deepen it. Once the branches the copy reads have their whole history, the copy runs."""
+        self.commit_file(self.owner, "allostatik/plan.md", "# Plan\n\nA second line.\n")
+        git(self.owner, "push", "-q", "origin", "main")
+        a = self.claimed("a", "alpha", "alpha-1")
+        b = self.copy("b", "--depth", "1", "--no-single-branch")
+        git(a, "push", "-q", "origin", "--delete", "lane/alpha")
+        git(self.origin, "gc", "-q", "--prune=now")
+        git(b, "fetch", "-q", "--prune", "origin")
+        self.mend(b, self.stopped(self.lanes(b, "list"), "git fetch --unshallow origin"))
+        self.assertEqual(git(b, "rev-parse", "--is-shallow-repository").strip(), "true")   # alpha's commit stays cut short
+        self.assertNotIn("fatal:", self.ok(self.lanes(b, "list")))
+        self.ok(self.lanes(b, "next", "alpha"))
 
     def test_a_lane_held_again_after_its_merge_is_not_given_out(self):
         """main's copy of the lane file says its last sitting ended, and only the lane's branch says it is held again."""

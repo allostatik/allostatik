@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-lanes v0.6.1 sha256:e695b7832ba6
+# BEGIN allostatik-lanes v0.6.1 sha256:d9d0970dc7bf
 # lanes.sh — the lane steps. Several sessions work one
 # project at once, each in its own lane, and none waits on another's close. A lane is a branch,
 # lane/NAME, and a file, allostatik/lanes/NAME.md, that only that lane writes.
@@ -970,7 +970,7 @@ list() {
 # A copy made by git clone --single-branch, or by --depth 1, which implies it, follows main alone: every fetch
 # passes the other sessions' lanes by without a word, and a lane one of them holds would read here as free.
 # A copy whose history is cut short cannot say what is merged. Neither is read as no lane: no step runs.
-# A copy with no origin has no other session's pushed lane to miss, and runs as before.
+# A copy with no origin runs as before: lanes.sh reads lanes from origin alone.
 sees_lanes() {
   g config --get remote.origin.url >/dev/null; gx=$?
   [ $gx -ne 1 ] || return 0                       # 1: no origin here

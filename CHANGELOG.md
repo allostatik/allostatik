@@ -12,11 +12,11 @@ One fix, for projects with lanes on.
 
 - **A partial copy stops instead of guessing.** Some copies of a project hold only its main branch, as `git clone --single-branch` or `--depth 1` makes them. In one of those, a lane another session held looked free, and your AI could take it. Now every lane step there stops, changes nothing, and prints the command that brings in the rest. Run it, and the step works.
 - **A copy with its history cut short stops too.** It sees every lane, but can't tell which ones are merged. The command it prints fetches the rest.
-- **The lane routine says lanes need a full copy.** One sentence, where a lane's sitting starts clean.
+- **The lane routine says lanes need a full copy.** Two sentences, where a lane's sitting starts clean.
 
-**Why it's worth it.** Two sessions in one lane write over each other's work, and neither one knows. The first project to run lanes from a chat on claude.ai hit this on its first lane, because the chat's copy held only the main branch ([issue 1](https://github.com/allostatik/allostatik/issues/1)). Two limits. The check reads how the copy was made, not what is on GitHub, so a full copy that was never fetched passes, as before. And the task list and the checks at the start of a session still read a partial copy's lanes as they find them, so they can miss one. The lane steps are where the stop holds.
+**Why it's worth it.** Two sessions in one lane write over each other's work, and neither one knows. The first project to run lanes from a chat on claude.ai hit this on its first lane, because the chat's copy held only the main branch ([issue 1](https://github.com/allostatik/allostatik/issues/1)). Two limits. The check reads how the copy was made, not what is on GitHub, so a full copy that was never fetched passes, as before. And a few other scripts, the task list among them, still read a partial copy's lanes as they find them, so they can miss one. The lane steps are where the stop holds.
 
-**What it costs.** One upgrade run. With lanes on, the lane routine grows by 234 bytes, and a partial copy takes one command before its first lane step. Without lanes on, the upgrade changes only the version your files carry. Coming from 0.5.2 or earlier, the entries below apply too.
+**What it costs.** One upgrade run. With lanes on, the lane routine grows by 234 bytes, and a partial copy takes one command before its first lane step, which downloads what the copy left out. Without lanes on, the upgrade changes only the version your files carry. Coming from 0.5.2 or earlier, the entries below apply too.
 
 **To upgrade:** commit and push your project, then paste this to your AI: *Upgrade this project to Allostatik `v0.6.1` — run the upgrade routine under `allostatik/workflow.md` → Upgrade contract, target tag `v0.6.1`.*
 

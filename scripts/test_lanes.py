@@ -39,10 +39,10 @@ What the cases hold, by group:
   where it cannot run no sha256 tool, a git without merge-tree --write-tree, a project kept
                       in a folder inside its repository
   a copy that cannot  one made by --single-branch or --depth 1, one that names its branches one
-  see every lane      by one, or one whose branches have their history cut short: every step
-                      stops, changes nothing, and names the command that mends it; the guard's
-                      copy, a copy with no origin, and one whose only cut-short commit no branch
-                      reaches run as before
+  see every lane      by one, or one whose lanes, or origin's branches, have their history cut
+                      short: every step stops, changes nothing, and names the command that mends
+                      it; the guard's copy, a copy with no origin, and one whose only cut-short
+                      commit neither origin's branches nor a lane reach, once mended, run as before
   workers             a task claimed under a lane blocks the lane's end until it is merged
                       and done; list shows the worker until then
   the clean start     state-check.sh reads a held lane's folder and unpushed branch as work
@@ -1768,8 +1768,8 @@ class WhereAStepMustStop(Lanes):
 class ACopyThatCannotSeeEveryLane(Lanes):
     """A copy made by git clone --single-branch, or by --depth 1, which implies it, follows main alone, so a
     fetch passes the other lanes by. Until 0.6.1 lanes.sh read that as no lane: list said none, next gave out
-    a held lane's name and claim took it, while check passed and end closed. A copy whose branches have their
-    history cut short cannot say what is merged. In either, every step now stops with exit 2, changes nothing,
+    a held lane's name and claim took it, while check passed and end closed. A copy whose lanes, or origin's
+    branches, have their history cut short cannot say what is merged. In either, every step now stops with exit 2, changes nothing,
     and names the command that mends the copy. The cases run every step in both kinds of copy, and the mend
     as printed."""
 

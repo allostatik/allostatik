@@ -2,7 +2,7 @@
 
 What changed in each release, written for the person deciding whether to do it now. Every entry has the same parts: what's new, why it's worth it, what it costs, and how to upgrade — either the prompt to paste to your AI, or a pointer to the entry that carries it. The routine your AI follows — and the fine print on what an upgrade can and can't touch — is `UPGRADING.md`.
 
-## 0.6.1 — 2026-12-31 — Full copies
+## 0.6.1 — 2027-01-01 — Full copies
 
 **Tag:** `v0.6.1`
 

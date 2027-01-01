@@ -1821,7 +1821,8 @@ class ACopyThatCannotSeeEveryLane(Lanes):
     def test_a_depth_1_copy_stops_and_its_mend_brings_every_branch_and_the_history(self):
         self.claimed("a", "alpha", "alpha-1")
         b = self.copy("b", "--depth", "1")
-        out = self.stopped(self.lanes(b, "claim", "alpha", "alpha-1"), self.NARROW + " && git fetch --unshallow origin")
+        for args in self.STEPS:
+            out = self.stopped(self.lanes(b, *args), self.NARROW + " && git fetch --prune --unshallow origin")
         self.untouched(b)
         self.mend(b, out)
         self.assertEqual(git(b, "rev-parse", "--is-shallow-repository").strip(), "false")
@@ -1831,7 +1832,7 @@ class ACopyThatCannotSeeEveryLane(Lanes):
         self.claimed("a", "alpha", "alpha-1")
         b = self.copy("b", "--depth", "1", "--no-single-branch")
         for args in self.STEPS:
-            out = self.stopped(self.lanes(b, *args), "git fetch --unshallow origin")
+            out = self.stopped(self.lanes(b, *args), "git fetch --prune --unshallow origin")
         self.untouched(b)
         self.assertIn("cannot say what is merged", out)
         self.assertNotIn("set-branches", out)
@@ -1842,15 +1843,17 @@ class ACopyThatCannotSeeEveryLane(Lanes):
 
     def test_the_mend_works_where_a_deleted_branch_left_a_cut_short_commit(self):
         """A branch deleted on origin, and gone from it, leaves its cut-short commit in a shallow copy, where no
-        fetch can deepen it. Once the branches the copy reads have their whole history, the copy runs."""
+        fetch can deepen it, even under a local branch no lane is read through. The copy fetches as git does by
+        default, so the deleted branch's ref stays until the mend prunes it. Then the copy runs."""
         self.commit_file(self.owner, "allostatik/plan.md", "# Plan\n\nA second line.\n")
         git(self.owner, "push", "-q", "origin", "main")
         a = self.claimed("a", "alpha", "alpha-1")
         b = self.copy("b", "--depth", "1", "--no-single-branch")
+        git(b, "branch", "old", "origin/lane/alpha")
         git(a, "push", "-q", "origin", "--delete", "lane/alpha")
         git(self.origin, "gc", "-q", "--prune=now")
-        git(b, "fetch", "-q", "--prune", "origin")
-        self.mend(b, self.stopped(self.lanes(b, "list"), "git fetch --unshallow origin"))
+        git(b, "fetch", "-q", "origin")                   # as git fetches by default: the deleted branch's ref stays
+        self.mend(b, self.stopped(self.lanes(b, "list"), "git fetch --prune --unshallow origin"))
         self.assertEqual(git(b, "rev-parse", "--is-shallow-repository").strip(), "true")   # alpha's commit stays cut short
         self.assertNotIn("fatal:", self.ok(self.lanes(b, "list")))
         self.ok(self.lanes(b, "next", "alpha"))
@@ -1873,7 +1876,9 @@ class ACopyThatCannotSeeEveryLane(Lanes):
         b = self.copy("b", "--single-branch")
         git(b, "remote", "set-branches", "--add", "origin", "lane/alpha")
         git(b, "fetch", "-q", "origin")
-        self.stopped(self.lanes(b, "list"), self.NARROW + " && git fetch origin")
+        for args in self.STEPS:
+            self.stopped(self.lanes(b, *args), self.NARROW + " && git fetch origin")
+        self.untouched(b)
 
     def test_end_and_check_stop_in_the_holders_own_copy_once_it_is_narrowed(self):
         """The lane's own sitting, in a copy that follows main alone: check would pass and end would close it."""

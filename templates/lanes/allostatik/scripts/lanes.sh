@@ -1,5 +1,5 @@
 #!/bin/sh
-# BEGIN allostatik-lanes v0.6.1 sha256:903aa44cb415
+# BEGIN allostatik-lanes v0.6.1 sha256:2c5e3c6366aa
 # lanes.sh — the lane steps. Several sessions work one
 # project at once, each in its own lane, and none waits on another's close. A lane is a branch,
 # lane/NAME, and a file, allostatik/lanes/NAME.md, that only that lane writes.
@@ -970,8 +970,9 @@ list() {
 # A copy made by git clone --single-branch, or by --depth 1, which implies it, follows main alone: every fetch
 # passes the other sessions' lanes by without a word, and a lane one of them holds would read here as free.
 # A copy whose branches have their history cut short cannot say what is merged. Neither is read as no lane:
-# no step runs. A cut-short commit that no branch reaches, left by a branch deleted since, does not count,
-# since no fetch can deepen it.
+# no step runs. Only cut-short commits that origin's branches or a local lane reach count, since no lane is
+# read through any other: a branch deleted on origin can leave one that no fetch can deepen once origin has
+# dropped it, and the mend prunes, so the deleted branch's own ref no longer reaches it.
 # A copy with no origin runs as before: lanes.sh reads lanes from origin alone.
 sees_lanes() {
   g config --get remote.origin.url >/dev/null; gx=$?
@@ -982,18 +983,19 @@ sees_lanes() {
   cut=$(g rev-parse --is-shallow-repository) || dead rev-parse
   if [ "$cut" = true ]; then
     sf=$(g rev-parse --git-path shallow) || dead rev-parse
+    set -- $(sed 's/^/--contains=/' "$sf" 2>/dev/null)
     cut=false
-    [ ! -f "$sf" ] || while read -r c; do
-      r=$(g for-each-ref --count=1 --contains="$c" --format=x refs/heads refs/remotes/origin 2>/dev/null) || r=x
-      [ -z "$r" ] || { cut=true; break; }
-    done < "$sf"
+    if [ $# -gt 0 ]; then
+      r=$(g for-each-ref --count=1 --format=x "$@" refs/remotes/origin refs/heads/lane 2>/dev/null) || r=x
+      [ -z "$r" ] || cut=true
+    fi
   fi
   every=0; printf '%s\n' "$fs" | grep -Eqx '\+?refs/heads/\*:refs/remotes/origin/\*' && every=1
   [ $every -eq 0 ] || [ "$cut" = true ] || return 0
   why=""; mend=""
   [ $every -eq 1 ] || { why="follows only some of origin's branches, so it cannot see every lane, and one another session holds could read here as free"
     mend="git remote set-branches --add origin '*' && "; }
-  if [ "$cut" = true ]; then why="${why:+$why; and it }has its history cut short, so it cannot say what is merged"; mend="${mend}git fetch --unshallow origin"
+  if [ "$cut" = true ]; then why="${why:+$why; and it }has its history cut short, so it cannot say what is merged"; mend="${mend}git fetch --prune --unshallow origin"
   else mend="${mend}git fetch origin"; fi
   un_run "lanes: this copy $why. Nothing changed. Mend the copy, then run the step again: $mend"
 }
